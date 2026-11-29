@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Pardeh.Skinning.Runtime;
 using Pardeh.Skinning.Runtime.Elements;
+using Pardeh.Skinning.Runtime.Menus;
 
 namespace Pardeh.UI.Rendering;
 
@@ -30,6 +31,9 @@ internal sealed class SkinCanvas : Control
 
     /// <summary>Raised for a right click anywhere on the skin.</summary>
     public event EventHandler<PointerPressedEventArgs>? ContextRequestedOnSkin;
+
+    /// <summary>Shows the menu of a zone (the video, a slider, the song's title). False: the app menu is shown instead.</summary>
+    public Func<ZoneHit, bool>? ZoneMenu;
 
     /// <summary>Full screen: draw only the video / visualization, filling the control.</summary>
     public bool FullScreen { get; set; }
@@ -155,7 +159,8 @@ internal sealed class SkinCanvas : Control
                     return;
             }
 
-            ContextRequestedOnSkin?.Invoke(this, e);
+            if (!OpenZoneMenu(p))
+                ContextRequestedOnSkin?.Invoke(this, e);
             return;
         }
 
@@ -455,8 +460,12 @@ internal sealed class SkinCanvas : Control
                 return;
         }
 
-        ContextRequestedOnSkin?.Invoke(this, press);
+        if (!OpenZoneMenu(start))
+            ContextRequestedOnSkin?.Invoke(this, press);
     }
+
+    private bool OpenZoneMenu(Point at) =>
+        View is { } view && MenuZones.Find(view, at.X, at.Y) is { } zone && ZoneMenu?.Invoke(zone) == true;
 
     /// <summary>Touch drags: moving cancels the long-press; over a list it scrolls it. True when handled.</summary>
     private bool TouchMoved(PointerEventArgs e, Point p)

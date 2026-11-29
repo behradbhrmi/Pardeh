@@ -107,7 +107,8 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
         return range <= 0 ? 0 : Math.Clamp((value - Min) / range, 0, 1);
     }
 
-    private double ValueAt(double x, double y)
+    /// <summary>The value at a point of the slider, in its own coordinates.</summary>
+    public double ValueAt(double x, double y)
     {
         var thumb = Image("thumbImage");
         double fraction;

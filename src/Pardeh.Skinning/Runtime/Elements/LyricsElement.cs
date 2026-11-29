@@ -1,5 +1,6 @@
 using Pardeh.Core.LyricsKit;
 using Pardeh.Skinning.Model;
+using Pardeh.Skinning.Runtime.Menus;
 
 namespace Pardeh.Skinning.Runtime.Elements;
 
@@ -745,20 +746,34 @@ public sealed class LyricsElement(SkinView view, SkinNode node, SkinElement? par
         return items;
     }
 
-    private void ShowMenu()
+    /// <summary>The words as text: the tab when it is showing, else the lines. Empty when there are none.</summary>
+    private string CopyableText() => Feed?.Current is not { } shown ? string.Empty
+        : Mode == LyricsMode.Tab ? shown.Tab ?? string.Empty
+        : shown.HasText ? string.Join(Environment.NewLine, shown.Lines.Select(line => line.Text)).Trim() : string.Empty;
+
+    /// <summary>The menu as it is shown: <see cref="MenuItems"/>, then copying, the lyrics' own window and the player menu.</summary>
+    public IReadOnlyList<MenuEntry> Menu()
     {
-        var items = MenuItems();
-        View.Session.Host.ShowPopup(View, [.. items.Select(i => i.Text)], -1, choice =>
+        var session = View.Session;
+        var rows = MenuItems().Select(item => MenuEntry.Item("lyrics." + item.Action, item.Text, () =>
         {
-            if (choice < 0 || choice >= items.Count)
-                return;
-            if (items[choice].Action == "resettiming")
+            if (item.Action == "resettiming")
                 Feed?.SetOffset(0);
             else
-                Command(items[choice].Action);
+                Command(item.Action);
             View.Invalidate();
-        });
+        })).ToList();
+        rows.Add(MenuEntry.Separator);
+        var words = CopyableText();
+        rows.Add(MenuEntry.Item("lyrics.copy", "Copy Lyrics", () => session.Host.RunCommand("copyText", [words])) with { Enabled = words.Length > 0 });
+        if (session.CanShowLyricsWindow?.Invoke() == true)
+            rows.Add(MenuEntry.Item("lyrics.ownWindow", "Show in Own Window", () => session.Host.RunCommand("lyricsWindow", [])) with { DesktopOnly = true });
+        rows.Add(MenuEntry.Separator);
+        rows.Add(MenuEntry.Item("zone.playerMenu", "Player Menu...", () => session.Host.RunCommand("appMenu", [])));
+        return MenuEntries.Tidy(rows);
     }
+
+    private void ShowMenu() => View.Session.Host.ShowMenu(View, Menu());
 
     public override bool OnContextMenu(double x, double y)
     {

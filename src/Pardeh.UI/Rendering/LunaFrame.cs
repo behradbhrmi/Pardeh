@@ -297,6 +297,13 @@ internal sealed class LunaFrame : Decorator
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && e.GetPosition(this).Y < CaptionHeight)
+        {
+            Command?.Invoke("titleMenu", e);
+            e.Handled = true;
+            return;
+        }
+
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         var p = e.GetPosition(this);

@@ -162,6 +162,9 @@ public sealed class SkinSession : IDisposable
     /// <summary>True for a library song whose copies and similar songs the host can list. Null: no such entries.</summary>
     public Func<string, bool>? CanFindCopies { get; set; }
 
+    /// <summary>Whether the lyrics can move to a window of their own here; null or false leaves that row out.</summary>
+    public Func<bool>? CanShowLyricsWindow { get; set; }
+
     /// <summary>The lyrics of the playing track for LYRICS elements, when the host has them (the phone looks).</summary>
     public ILyricsFeed? Lyrics { get; set; }
 

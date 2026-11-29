@@ -151,8 +151,74 @@ public sealed class AppMenuTests : IAsyncLifetime
 
     // ---- The rules ----------------------------------------------------------------------------------
 
-    private static IEnumerable<IReadOnlyList<MenuEntry>> Menus(FakeApp app) =>
-        AppMenus.BarNames.Select(name => AppMenus.Bar(app, name)).Append(AppMenus.App(app)).Append(AppMenus.NowPlayingOptions(app));
+    private static VisualizationTarget Visualizations => new([new MenuChoice("Bars", true, () => { })], () => { }, () => { },
+        [new MenuChoice("Never", true, () => { })]);
+
+    private static IEnumerable<IReadOnlyList<MenuEntry>> Zones(FakeApp app) =>
+    [
+        AppMenus.VideoZone(app), AppMenus.VisualizationZone(app, Visualizations), AppMenus.SeekZone(app, 30), AppMenus.VolumeZone(app),
+        AppMenus.NowPlayingZone(app), AppMenus.TitleBarZone(app, maximized: false),
+    ];
+
+    private static IEnumerable<IReadOnlyList<MenuEntry>> Menus(FakeApp app) => AppMenus.BarNames.Select(name => AppMenus.Bar(app, name))
+        .Append(AppMenus.App(app)).Append(AppMenus.NowPlayingOptions(app)).Concat(Zones(app));
+
+    [Fact]
+    public void Each_zone_has_its_designed_rows_and_leads_to_the_player_menu()
+    {
+        Assert.Equal("transport.playPause view.fullScreen | menu.aspect video.crop video.adjustments video.savePicture | menu.audioTrack menu.subtitles | menu.speed",
+            ZoneIds(AppMenus.VideoZone(_app)));
+        Assert.Equal("view.fullScreen | menu.vizStyle viz.next viz.previous menu.vizAuto", ZoneIds(AppMenus.VisualizationZone(_app, Visualizations)));
+        Assert.Equal("seek.jumpHere seek.markerHere seek.setA seek.setB | playback.jump menu.markers seek.clearSection",
+            ZoneIds(AppMenus.SeekZone(_app, 30)));
+        Assert.Equal("audio.mute | menu.levelling levelling.auto audio.equalizer", ZoneIds(AppMenus.VolumeZone(_app)));
+        Assert.Equal("window.minimize window.maximize | view.alwaysOnTop menu.windowStyle menu.size | window.close",
+            ZoneIds(AppMenus.TitleBarZone(_app, maximized: false)));
+        // A visualization that never changes by itself has no row for it.
+        Assert.DoesNotContain(AppMenus.VisualizationZone(_app, Visualizations with { Automatic = [] }), r => r.Id == "menu.vizAuto");
+        var song = AppMenus.NowPlayingZone(_app);
+        Assert.Contains(song, r => r.Id == "song.properties");
+        Assert.DoesNotContain(song, r => r.Id is "song.play" or "song.remove");
+
+        foreach (var zone in Zones(_app))
+        {
+            zone[^1].Run!();
+            Assert.Equal(AppAction.PlayerMenu, _app.Actions[^1]);
+        }
+    }
+
+    /// <summary>The rows above the last two, which are a separator and the player menu.</summary>
+    private static string ZoneIds(IReadOnlyList<MenuEntry> rows)
+    {
+        Assert.Equal("zone.playerMenu", rows[^1].Id);
+        Assert.Equal(MenuEntryKind.Separator, rows[^2].Kind);
+        return Ids(rows.Take(rows.Count - 2));
+    }
+
+    [Fact]
+    public void The_seek_menu_acts_on_the_time_pointed_at()
+    {
+        var player = _app.Player;
+        MenuEntry At(double seconds, string id) => AppMenus.SeekZone(_app, seconds).Single(r => r.Id == id);
+
+        Assert.Equal("Jump to 00:42", At(42, "seek.jumpHere").Text);
+        At(42, "seek.jumpHere").Run!();
+        Assert.Equal(42, player.CurrentPosition);
+
+        Assert.False(At(80, "seek.setB").Enabled); // no A yet
+        At(60, "seek.setA").Run!();
+        Assert.False(At(60.2, "seek.setB").Enabled); // too close to A
+        At(80, "seek.setB").Run!();
+        Assert.Equal((60.0, 80.0), (player.LoopStart, player.LoopEnd));
+
+        At(120, "seek.jumpHere").Run!(); // out of the section: the repeat ends
+        Assert.Null(player.LoopStart);
+
+        var before = player.CurrentMarkers.Count;
+        At(100, "seek.markerHere").Run!();
+        Assert.Equal(before + 1, player.CurrentMarkers.Count);
+        Assert.Contains(player.CurrentMarkers, m => m.Seconds == 100);
+    }
 
     private static void AssertTidy(IReadOnlyList<MenuEntry> rows)
     {

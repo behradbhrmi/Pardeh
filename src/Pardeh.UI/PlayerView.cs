@@ -124,7 +124,8 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _canvas.PointerReleased += (_, _) => _pendingMove = null;
         if (Environment.GetEnvironmentVariable("PARDEH_DIAG") == "1")
             _canvas.PressLog = Log;
-        _canvas.ContextRequestedOnSkin += (_, _) => ShowAppMenu();
+        _canvas.ContextRequestedOnSkin += (_, _) => ShowSurfaceMenu();
+        _canvas.ZoneMenu = ShowZoneMenu;
 
         // ~60 Hz: smooth video and visualizations (30 ms beat against 24 / 30 fps video and looked jerky).
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => OnTick());
@@ -1209,6 +1210,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         {
             Library = _library, Playlists = _playlists, Resources = _wmpResources, Lyrics = _lyricsFeed, NeedsCleanup = NeedsCleanup, CanFixInfo = CanFixInfo,
             HasOnlineMatch = HasOnlineMatch, CanFindCopies = CanFindCopies,
+            CanShowLyricsWindow = () => !OperatingSystem.IsAndroid() && !((Menus.IAppMenuHost)this).PhoneLook,
         };
         StartupMarks.Mark("session created");
         _session.Start();
@@ -1480,6 +1482,9 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                 break;
             case "close":
                 Close();
+                break;
+            case "titleMenu":
+                OpenEntries(Menus.AppMenus.TitleBarZone(this, _restoreBounds is not null), _frame);
                 break;
             case "drag" when e is not null:
                 BeginWindowMove(e);
@@ -2096,6 +2101,9 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             case "properties" when args.Count >= 1 && args[0] is Pardeh.Core.Playback.MediaItem about:
                 var stored = args.Count > 1 ? args[1] as Pardeh.Core.Library.LibraryItem : null;
                 Dispatcher.UIThread.Post(() => ShowProperties(about, stored));
+                return null;
+            case "lyricswindow":
+                Dispatcher.UIThread.Post(ToggleLyricsWindow);
                 return null;
             case "queueaddfiles":
                 Dispatcher.UIThread.Post(() => _ = AddFilesToQueue());

@@ -13,6 +13,7 @@ internal enum AppAction
     AddSkin, OpenSkinsFolder, SkinChooser, NowPlaying, ToggleEnhancements,
     ShowLyrics, LyricsWindow,
     KeyboardShortcuts, About,
+    PlayerMenu, Minimize, Maximize, CloseWindow,
 }
 
 /// <summary>A row the app names: a skin, a look, a recent address, a subtitle file.</summary>

@@ -8,7 +8,7 @@ namespace Pardeh.UI.Menus;
 /// The app menu (right-click on the background, and the "..." button) and the menu bar, built from the same pieces, so
 /// labels, order, ticks and keys match.
 /// </summary>
-internal static class AppMenus
+internal static partial class AppMenus
 {
     public const double VolumeStep = 5;
 
@@ -333,11 +333,17 @@ internal static class AppMenus
     [
         Aspect(host),
         Crop(host),
-        Act(host, "video.adjustments", "Adjustments...", AppAction.VideoAdjustments, host.CanAdjustVideo),
-        Key(host, "video.savePicture", "Save Picture", KeyCmd.Snapshot, host.Player.HasVideo),
+        Adjustments(host),
+        SavePicture(host),
         Sep,
         Subtitles(host),
     ]);
+
+    private static MenuEntry Adjustments(IAppMenuHost host) =>
+        Act(host, "video.adjustments", "Adjustments...", AppAction.VideoAdjustments, host.CanAdjustVideo);
+
+    private static MenuEntry SavePicture(IAppMenuHost host) =>
+        Key(host, "video.savePicture", "Save Picture", KeyCmd.Snapshot, host.Player.HasVideo);
 
     public static MenuEntry Aspect(IAppMenuHost host)
     {
@@ -462,33 +468,40 @@ internal static class AppMenus
                 Act(host, "view.skinsFolder", "Open Skins Folder", AppAction.OpenSkinsFolder) with { DesktopOnly = true },
                 Act(host, "view.skinChooser", "Skin Chooser", AppAction.SkinChooser),
             ];
-            List<MenuEntry> size =
-            [
-                Key(host, "size.larger", "Larger", KeyCmd.ZoomIn),
-                Key(host, "size.smaller", "Smaller", KeyCmd.ZoomOut),
-                Key(host, "size.actual", "Actual Size", KeyCmd.ZoomReset),
-                Sep,
-                .. AppSettings.SkinZooms.Select(zoom =>
-                    MenuEntry.Radio($"size.zoom:{zoom * 100:0}", $"{zoom * 100:0}%", Math.Abs(host.Zoom - zoom) < 1e-6, () => host.SetZoom(zoom))),
-            ];
             rows.AddRange(
             [
                 MenuEntry.Radio("view.fullMode", "Full Mode", host.FullMode, () => host.Command(KeyCmd.FullMode)) with { Shortcut = KeyCmd.FullMode },
                 MenuEntry.Radio("view.skinMode", "Skin Mode", !host.FullMode, () => host.Command(KeyCmd.SkinMode)) with { Shortcut = KeyCmd.SkinMode },
                 Sub("menu.looks", "Full Mode Look", Choices("view.look", host.Looks)),
                 Sub("menu.skins", "Skins", skins),
-                Sub("menu.windowStyle", "Window Style", Choices("view.windowStyle", host.WindowStyles)) with { DesktopOnly = true },
-                Sub("menu.size", $"Size ({host.Zoom * 100:0}%)", size) with { DesktopOnly = true },
+                WindowStyleMenu(host),
+                SizeMenu(host),
                 Sep,
             ]);
         }
 
-        rows.Add(Check("view.alwaysOnTop", "Always on Top", host.AlwaysOnTop, () => host.Command(KeyCmd.AlwaysOnTop), KeyCmd.AlwaysOnTop) with { DesktopOnly = true });
+        rows.Add(AlwaysOnTop(host));
         if (host.HasDesktopWidget)
             rows.Add(Key(host, "view.widget", "Desktop Widget", KeyCmd.MiniWidget) with { DesktopOnly = true });
         rows.AddRange([Enhancements(host), Sep, Act(host, "view.nowPlaying", "Now Playing", AppAction.NowPlaying)]);
         return rows;
     }
+
+    private static MenuEntry WindowStyleMenu(IAppMenuHost host) =>
+        Sub("menu.windowStyle", "Window Style", Choices("view.windowStyle", host.WindowStyles)) with { DesktopOnly = true };
+
+    private static MenuEntry SizeMenu(IAppMenuHost host) => Sub("menu.size", $"Size ({host.Zoom * 100:0}%)",
+    [
+        Key(host, "size.larger", "Larger", KeyCmd.ZoomIn),
+        Key(host, "size.smaller", "Smaller", KeyCmd.ZoomOut),
+        Key(host, "size.actual", "Actual Size", KeyCmd.ZoomReset),
+        Sep,
+        .. AppSettings.SkinZooms.Select(zoom =>
+            MenuEntry.Radio($"size.zoom:{zoom * 100:0}", $"{zoom * 100:0}%", Math.Abs(host.Zoom - zoom) < 1e-6, () => host.SetZoom(zoom))),
+    ]) with { DesktopOnly = true };
+
+    private static MenuEntry AlwaysOnTop(IAppMenuHost host) =>
+        Check("view.alwaysOnTop", "Always on Top", host.AlwaysOnTop, () => host.Command(KeyCmd.AlwaysOnTop), KeyCmd.AlwaysOnTop) with { DesktopOnly = true };
 
     private static MenuEntry Enhancements(IAppMenuHost host)
     {

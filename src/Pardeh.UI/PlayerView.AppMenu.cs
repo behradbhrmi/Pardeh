@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
 using Pardeh.Core.Input;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Runtime;
@@ -112,6 +114,18 @@ internal sealed partial class PlayerView : IAppMenuHost
                 break;
             case AppAction.About:
                 ShowAbout();
+                break;
+            case AppAction.PlayerMenu: // posted: the menu it was chosen from has to close first
+                Dispatcher.UIThread.Post(ShowAppMenu);
+                break;
+            case AppAction.Minimize:
+                WindowState = WindowState.Minimized;
+                break;
+            case AppAction.Maximize:
+                ToggleMaximize();
+                break;
+            case AppAction.CloseWindow:
+                Close();
                 break;
         }
     }

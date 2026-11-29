@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Pardeh.Skinning.Runtime;
+using Pardeh.Skinning.Runtime.Elements;
 using Pardeh.Skinning.Runtime.Menus;
 using Pardeh.UI.Rendering;
 
@@ -12,7 +13,80 @@ internal sealed partial class PlayerView
 {
     public void ShowMenu(SkinView view, IReadOnlyList<MenuEntry> entries) => OpenEntries(entries);
 
-    private void OpenEntries(IReadOnlyList<MenuEntry> entries) => OpenTracked(BuildMenu(entries), _canvas);
+    private void OpenEntries(IReadOnlyList<MenuEntry> entries) => OpenEntries(entries, _canvas);
+
+    private void OpenEntries(IReadOnlyList<MenuEntry> entries, Control target) => OpenTracked(BuildMenu(entries), target);
+
+    // ---- Zones of the player --------------------------------------------------------------------------
+
+    /// <summary>A right-click that no element or zone took: the app menu, and over a full screen video the video's.</summary>
+    private void ShowSurfaceMenu()
+    {
+        if (_fullScreen && _player.HasVideo)
+            OpenEntries(Menus.AppMenus.VideoZone(this));
+        else
+            ShowAppMenu();
+    }
+
+    private bool ShowZoneMenu(ZoneHit zone)
+    {
+        IReadOnlyList<MenuEntry> entries;
+        switch (zone.Zone)
+        {
+            case MenuZone.Video:
+                entries = Menus.AppMenus.VideoZone(this);
+                break;
+            case MenuZone.Visualization when zone.Element is EffectsElement effects:
+                entries = Menus.AppMenus.VisualizationZone(this, Visualization(effects));
+                break;
+            case MenuZone.Seek when zone.Element is SliderElement seek:
+                entries = Menus.AppMenus.SeekZone(this, seek.ValueAt(zone.X, zone.Y));
+                break;
+            case MenuZone.Volume:
+                entries = Menus.AppMenus.VolumeZone(this);
+                break;
+            case MenuZone.NowPlaying:
+                entries = Menus.AppMenus.NowPlayingZone(this);
+                break;
+            default:
+                return false;
+        }
+
+        OpenEntries(entries);
+        return true;
+    }
+
+    private Menus.VisualizationTarget Visualization(EffectsElement effects)
+    {
+        // The phone looks take the style from VizDirector (saved, with automatic changes); the others from the element.
+        if (effects.HasPicker)
+        {
+            var glass = string.Equals(effects.GetString("palette"), "glass", StringComparison.OrdinalIgnoreCase);
+            var names = glass ? VizStyles.Glass.Select(s => s.Name) : VisualizationCatalog.All.Select(v => v.Title);
+            var current = glass ? VizDirector.GlassCurrent : VizDirector.ClassicCurrent;
+            void Changed() => _vizPicker?.Refresh();
+            return new Menus.VisualizationTarget(
+                names.Select((name, i) => new Menus.MenuChoice(name, i == current, () =>
+                {
+                    VizDirector.Pick(glass, i);
+                    Changed();
+                })).ToList(),
+                () => { VizDirector.Step(glass, 1); Changed(); },
+                () => { VizDirector.Step(glass, -1); Changed(); },
+                new[] { ("off", "Never"), ("track", "With Every Track"), ("cycle", $"Every {VizDirector.CycleSeconds:0} Seconds") }
+                    .Select(mode => new Menus.MenuChoice(mode.Item2, AppSettings.Current.VizAuto == mode.Item1, () =>
+                    {
+                        AppSettings.Current.VizAuto = mode.Item1;
+                        AppSettings.Current.Save();
+                    })).ToList());
+        }
+
+        return new Menus.VisualizationTarget(
+            VisualizationCatalog.All.Select((v, i) => new Menus.MenuChoice(v.Title, effects.EffectIndex == i, () => effects.SelectEffect(i))).ToList(),
+            () => effects.InvokeMember("next", []),
+            () => effects.InvokeMember("previous", []),
+            []);
+    }
 
     private ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries)
     {
