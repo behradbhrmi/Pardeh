@@ -288,17 +288,29 @@ internal sealed partial class SkinRenderer
         }
     }
 
+    /// <summary>
+    /// Fills <paramref name="area"/> with copies of the bitmap from its corner; the last ones reach past it and are
+    /// clipped by the element. Most tiled skin art is a strip one pixel wide or tall, repeated hundreds of times: where
+    /// every column (or row) of the bitmap is the same, one stretched copy gives the same picture. aero10 made 4,500 image
+    /// draws a frame for its strips, which was most of what its window cost the render thread.
+    /// </summary>
     private static void Tile(DrawingContext context, SkinBitmap bitmap, Rect area)
     {
+        double tileW = bitmap.LogicalWidth, tileH = bitmap.LogicalHeight;
+        if (area.Width <= 0 || area.Height <= 0 || tileW <= 0 || tileH <= 0)
+            return;
         var image = BitmapBridge.ToAvalonia(bitmap);
         using var pixelExact = context.PushRenderOptions(OptionsFor(bitmap));
-        double tileW = bitmap.LogicalWidth, tileH = bitmap.LogicalHeight;
-        for (var y = area.Y; y < area.Bottom; y += tileH)
+        var same = TileShape.Of(bitmap);
+        double stepX = same.Across ? Math.Ceiling(area.Width / tileW) * tileW : tileW;
+        double stepY = same.Down ? Math.Ceiling(area.Height / tileH) * tileH : tileH;
+        for (var y = area.Y; y < area.Bottom; y += stepY)
         {
-            for (var x = area.X; x < area.Right; x += tileW)
-                context.DrawImage(image, new Rect(x, y, tileW, tileH));
+            for (var x = area.X; x < area.Right; x += stepX)
+                context.DrawImage(image, new Rect(x, y, stepX, stepY));
         }
     }
+
 
     /// <summary>Full screen: the lowest a subtitle may reach (the top of the controls while they show).</summary>
     private double _subtitleFloor = double.PositiveInfinity;
