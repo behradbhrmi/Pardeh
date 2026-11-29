@@ -218,10 +218,21 @@ internal sealed partial class SkinRenderer
         }
     }
 
+    /// <summary>One cached line in the colour of <paramref name="brush"/>; a brush that is more than a colour is laid out afresh.</summary>
+    private static FormattedText LineIn(string text, Typeface typeface, double size, IBrush brush, double maxWidth) =>
+        brush is ISolidColorBrush { Opacity: >= 1 } solid
+            ? TextCache.Line(text, typeface, size, solid.Color, maxWidth)
+            : new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, brush)
+            {
+                MaxTextWidth = Math.Max(1, maxWidth),
+                MaxLineCount = 1,
+                Trimming = TextTrimming.CharacterEllipsis,
+            };
+
     private static void Fill(DrawingContext context, int? rgb, Rect rect)
     {
         if (rgb is { } color)
-            context.FillRectangle(new SolidColorBrush(ToColor(color)), rect);
+            context.FillRectangle(TextCache.Paint(ToColor(color)), rect);
     }
 
     private static void Draw(DrawingContext context, SkinBitmap? bitmap, double x, double y)
@@ -355,7 +366,7 @@ internal sealed partial class SkinRenderer
             Math.Min(picture.Bottom - formatted.Height - picture.Height * (fullScreen ? 0.1 : 0.05), floor - formatted.Height - 6));
         var outline = formatted.BuildGeometry(origin);
         if (outline is not null)
-            context.DrawGeometry(Brushes.White, new Pen(new SolidColorBrush(Color.FromArgb(230, 0, 0, 0)), Math.Max(2, size / 8), lineJoin: PenLineJoin.Round), outline);
+            context.DrawGeometry(Brushes.White, new Pen(TextCache.Paint(Color.FromArgb(230, 0, 0, 0)), Math.Max(2, size / 8), lineJoin: PenLineJoin.Round), outline);
         context.DrawText(formatted, origin);
     }
 
@@ -414,7 +425,7 @@ internal sealed partial class SkinRenderer
         var height = Math.Min(12, slider.Height);
         var top = (slider.Height - height) / 2;
         double X(double seconds) => Math.Round(slider.Fraction(seconds) * Math.Max(0, slider.Width - thumbWidth) + thumbWidth / 2);
-        var shade = new SolidColorBrush(Color.FromArgb(200, 0, 0, 0));
+        var shade = TextCache.Paint(Color.FromArgb(200, 0, 0, 0));
         void Notch(double seconds, IBrush brush)
         {
             var x = X(seconds);
@@ -426,15 +437,15 @@ internal sealed partial class SkinRenderer
         {
             var b = player.LoopEnd;
             if (b is { } end)
-                context.FillRectangle(new SolidColorBrush(Color.FromArgb(80, 80, 220, 255)), new Rect(X(a), top + 2, Math.Max(0, X(end) - X(a)), height - 4));
+                context.FillRectangle(TextCache.Paint(Color.FromArgb(80, 80, 220, 255)), new Rect(X(a), top + 2, Math.Max(0, X(end) - X(a)), height - 4));
         }
 
         foreach (var marker in markers)
             Notch(marker.Seconds, Brushes.White);
         if (player.LoopStart is { } start)
-            Notch(start, new SolidColorBrush(Color.FromRgb(80, 220, 255)));
+            Notch(start, TextCache.Paint(Color.FromRgb(80, 220, 255)));
         if (player.LoopEnd is { } stop)
-            Notch(stop, new SolidColorBrush(Color.FromRgb(80, 220, 255)));
+            Notch(stop, TextCache.Paint(Color.FromRgb(80, 220, 255)));
     }
 
     private static void DrawSlider(DrawingContext context, SliderElement slider, MediaPlayer? player = null)
@@ -516,7 +527,7 @@ internal sealed partial class SkinRenderer
     private static void DrawAnalyzer(DrawingContext context, AnalyzerElement analyzer)
     {
         var colors = analyzer.Colors;
-        IBrush Brush(int rgb) => new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        IBrush Brush(int rgb) => TextCache.Paint(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
         var bar = Enumerable.Range(0, AnalyzerElement.Rows).Select(row => Brush(colors[2 + row])).ToArray();
         var peak = Brush(colors[23]);
         for (var i = 0; i < AnalyzerElement.Bars; i++)
@@ -553,32 +564,29 @@ internal sealed partial class SkinRenderer
             return;
 
         var style = text.FontStyle.ToLowerInvariant();
-        var typeface = new Typeface(
-            FontFamily.Parse(NormalizeFont(text.FontFamily) + ", Tahoma, Arial"),
+        var typeface = TextCache.Face(NormalizeFont(text.FontFamily) + ", Tahoma, Arial",
             style.Contains("italic") ? FontStyle.Italic : FontStyle.Normal,
             style.Contains("bold") ? FontWeight.Bold : FontWeight.Normal);
-
-        var formatted = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface,
-            text.FontSize * 96 / 72, new SolidColorBrush(ToColor(text.ForegroundColor)));
-        if (style.Contains("underline"))
-            formatted.SetTextDecorations(TextDecorations.Underline);
-
+        var size = text.FontSize * 96 / 72;
+        var color = ToColor(text.ForegroundColor);
+        var underline = style.Contains("underline");
         var width = text.Width;
         var justification = text.Justification.ToLowerInvariant();
 
         // Multi-line or word-wrapped text: lay out inside the element's width, aligning each line.
         if (width > 0 && (value.Contains('\n') || text.GetBool("wordWrap")))
         {
-            formatted.MaxTextWidth = width;
-            formatted.TextAlignment = justification switch
+            var aligned = justification switch
             {
                 "right" => TextAlignment.Right,
                 "center" => TextAlignment.Center,
                 _ => TextAlignment.Left,
             };
-            context.DrawText(formatted, new Point(0, 0));
+            context.DrawText(TextCache.Get(value, typeface, size, color, width, alignment: aligned, underline: underline), new Point(0, 0));
             return;
         }
+
+        var formatted = TextCache.Get(value, typeface, size, color, underline: underline);
 
         var x = justification switch
         {
@@ -648,7 +656,7 @@ internal sealed partial class SkinRenderer
     private static void DrawPlaylist(DrawingContext context, PlaylistElement list, MediaPlayer player)
     {
         if (!list.GetBool("transparentBackground"))
-            context.FillRectangle(new SolidColorBrush(ToColor(list.BackgroundColor)), new Rect(0, 0, list.Width, list.Height));
+            context.FillRectangle(TextCache.Paint(ToColor(list.BackgroundColor)), new Rect(0, 0, list.Width, list.Height));
         var typeface = UiTheme.Typeface();
         var items = player.CurrentPlaylist.Items;
         if (list.Touch)
@@ -671,19 +679,14 @@ internal sealed partial class SkinRenderer
 
             var y = headerH + row * PlaylistElement.RowHeight;
             if (index == list.SelectedIndex)
-                context.FillRectangle(new SolidColorBrush(ToColor(list.SelectionColor)), new Rect(0, y, list.Width, PlaylistElement.RowHeight));
+                context.FillRectangle(TextCache.Paint(ToColor(list.SelectionColor)), new Rect(0, y, list.Width, PlaylistElement.RowHeight));
 
             var playing = index == player.CurrentPlaylist.CurrentIndex && player.CurrentMedia is not null;
-            var brush = new SolidColorBrush(ToColor(playing ? list.PlayingColor : list.ForegroundColor));
+            var ink = ToColor(playing ? list.PlayingColor : list.ForegroundColor);
             var duration = items[index].Duration > TimeSpan.Zero ? MediaPlayer.FormatTime(items[index].Duration.TotalSeconds) : string.Empty;
-            var time = new FormattedText(duration, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, brush);
+            var time = TextCache.Get(duration, typeface, 11, ink);
             var nameWidth = Math.Max(0, list.Width - time.Width - 8);
-            var name = new FormattedText(items[index].Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, brush)
-            {
-                MaxTextWidth = nameWidth,
-                MaxLineCount = 1,
-                Trimming = TextTrimming.CharacterEllipsis,
-            };
+            var name = TextCache.Line(items[index].Name, typeface, 11, ink, nameWidth);
 
             context.DrawText(name, new Point(3, y + 1 + (PlaylistElement.RowHeight - 15) / 2));
             context.DrawText(time, new Point(list.Width - time.Width - 3, y + 1 + (PlaylistElement.RowHeight - 15) / 2));
@@ -694,15 +697,9 @@ internal sealed partial class SkinRenderer
     private static void DrawQueueHeader(DrawingContext context, PlaylistElement list, double height)
     {
         var ink = ToColor(list.ForegroundColor);
-        context.FillRectangle(new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), new Rect(0, 0, list.Width, height));
-        context.FillRectangle(new SolidColorBrush(Color.FromArgb(60, ink.R, ink.G, ink.B)), new Rect(0, height - 1, list.Width, 1));
-        var text = new FormattedText(list.HeaderText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(), 12,
-            new SolidColorBrush(Color.FromArgb(210, ink.R, ink.G, ink.B)))
-        {
-            MaxTextWidth = Math.Max(1, list.Width - 130),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        context.FillRectangle(TextCache.Paint(Color.FromArgb(46, 255, 255, 255)), new Rect(0, 0, list.Width, height));
+        context.FillRectangle(TextCache.Paint(Color.FromArgb(60, ink.R, ink.G, ink.B)), new Rect(0, height - 1, list.Width, 1));
+        var text = TextCache.Line(list.HeaderText, UiTheme.Typeface(), 12, Color.FromArgb(210, ink.R, ink.G, ink.B), list.Width - 130);
         context.DrawText(text, new Point(14, (height - text.Height) / 2));
     }
 
@@ -712,7 +709,7 @@ internal sealed partial class SkinRenderer
         if (list.FluentHearts)
         {
             using (context.PushTransform(Matrix.CreateScale(size / 24, size / 24) * Matrix.CreateTranslation(x, y)))
-                context.DrawGeometry(new SolidColorBrush(Color.Parse("#FF6B8A")), null, FluentIcons.Geo("heart", filled: true));
+                context.DrawGeometry(TextCache.Paint(Color.Parse("#FF6B8A")), null, FluentIcons.Geo("heart", filled: true));
             return;
         }
 
@@ -737,25 +734,20 @@ internal sealed partial class SkinRenderer
         var ink = ToColor(list.ForegroundColor);
         var playingInk = ToColor(list.PlayingColor);
         var dim = Color.FromArgb(160, ink.R, ink.G, ink.B);
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, new SolidColorBrush(color))
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
+            TextCache.Line(text, UiTheme.Typeface(bold), size, color, maxWidth);
 
         if (items.Count == 0)
         {
             context.DrawText(new FormattedText("The playlist is empty.\nAdd music from the Library.", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                UiTheme.Typeface(), 13, new SolidColorBrush(dim)) { MaxTextWidth = Math.Max(1, list.Width - 28) }, new Point(14, 16));
+                UiTheme.Typeface(), 13, TextCache.Paint(dim)) { MaxTextWidth = Math.Max(1, list.Width - 28) }, new Point(14, 16));
             return;
         }
 
         if (shown.Count == 0)
         {
             context.DrawText(new FormattedText("No songs in the queue match the filter.", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                UiTheme.Typeface(), 13, new SolidColorBrush(dim)) { MaxTextWidth = Math.Max(1, list.Width - 28) }, new Point(14, headerH + 16));
+                UiTheme.Typeface(), 13, TextCache.Paint(dim)) { MaxTextWidth = Math.Max(1, list.Width - 28) }, new Point(14, headerH + 16));
             return;
         }
 
@@ -785,16 +777,16 @@ internal sealed partial class SkinRenderer
                         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
                         GradientStops = { new GradientStop(GlassPalette.Parse("#7CC4FF"), 0), new GradientStop(GlassPalette.Parse("#3C93F6"), 0.5), new GradientStop(GlassPalette.Parse("#1D6BE6"), 0.52), new GradientStop(GlassPalette.Parse("#1A5FD8"), 1) },
                     },
-                    new Pen(new SolidColorBrush(GlassPalette.Parse("#9ED2FF")), 1), new RoundedRect(bar, 3));
+                    new Pen(TextCache.Paint(GlassPalette.Parse("#9ED2FF")), 1), new RoundedRect(bar, 3));
             }
             else if (playing)
             {
-                context.FillRectangle(new SolidColorBrush(ToColor(list.PlayingBackground)), new Rect(0, y, list.Width, rowH));
-                context.FillRectangle(new SolidColorBrush(playingInk), new Rect(0, y + 6, 3, rowH - 12));
+                context.FillRectangle(TextCache.Paint(ToColor(list.PlayingBackground)), new Rect(0, y, list.Width, rowH));
+                context.FillRectangle(TextCache.Paint(playingInk), new Rect(0, y + 6, 3, rowH - 12));
             }
             else if (index == list.SelectedIndex)
             {
-                context.FillRectangle(new SolidColorBrush(ToColor(list.SelectionColor)), new Rect(0, y, list.Width, rowH));
+                context.FillRectangle(TextCache.Paint(ToColor(list.SelectionColor)), new Rect(0, y, list.Width, rowH));
             }
 
             var item = items[index];
@@ -829,17 +821,17 @@ internal sealed partial class SkinRenderer
             if (favorite)
                 DrawFavoriteMark(context, list, list.Width - rightPad - (duration?.Width ?? 0) - 22 - (numbered && playing ? 33 : 0), y + (rowH - 16) / 2, 16);
             if (!numbered)
-                context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(40, ink.R, ink.G, ink.B)), 1), new Point(12, y + rowH - 0.5), new Point(list.Width, y + rowH - 0.5));
+                context.DrawLine(new Pen(TextCache.Paint(Color.FromArgb(40, ink.R, ink.G, ink.B)), 1), new Point(12, y + rowH - 0.5), new Point(list.Width, y + rowH - 0.5));
         }
 
         // numbered: a thin scrollbar at the right edge when the list does not fit.
         if (list.GetBool("numbered") && shown.Count > list.VisibleRows)
         {
             var track = new Rect(list.Width - 7, 3, 4, list.Height - 6);
-            context.DrawRectangle(new SolidColorBrush(GlassPalette.Map(Color.FromArgb(70, 5, 20, 80))), null, new RoundedRect(track, 2));
+            context.DrawRectangle(TextCache.Paint(GlassPalette.Map(Color.FromArgb(70, 5, 20, 80))), null, new RoundedRect(track, 2));
             var thumbH = Math.Max(16, track.Height * list.VisibleRows / shown.Count);
             var thumbY = track.Y + (track.Height - thumbH) * list.ScrollOffset / Math.Max(1, shown.Count - list.VisibleRows);
-            context.DrawRectangle(new SolidColorBrush(GlassPalette.Parse("#7DB4FA")), null, new RoundedRect(new Rect(track.X, thumbY, track.Width, thumbH), 2));
+            context.DrawRectangle(TextCache.Paint(GlassPalette.Parse("#7DB4FA")), null, new RoundedRect(new Rect(track.X, thumbY, track.Width, thumbH), 2));
         }
 
         if (list.JumpVisible)
@@ -865,16 +857,16 @@ internal sealed partial class SkinRenderer
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(Color.FromArgb(235, GlassPalette.Parse("#3C93F6").R, GlassPalette.Parse("#3C93F6").G, GlassPalette.Parse("#3C93F6").B), 0), new GradientStop(Color.FromArgb(235, GlassPalette.Parse("#1A5FD8").R, GlassPalette.Parse("#1A5FD8").G, GlassPalette.Parse("#1A5FD8").B), 1) },
             }
-            : new SolidColorBrush(Color.FromArgb(215, 30, 34, 44));
-        var rim = new Pen(new SolidColorBrush(glass ? GlassPalette.Parse("#BBDCFF") : Color.FromArgb(120, ink.R, ink.G, ink.B)), 1.2);
+            : TextCache.Paint(Color.FromArgb(215, 30, 34, 44));
+        var rim = new Pen(TextCache.Paint(glass ? GlassPalette.Parse("#BBDCFF") : Color.FromArgb(120, ink.R, ink.G, ink.B)), 1.2);
         context.DrawRectangle(fill, rim, new RoundedRect(capsule, size / 2));
         // A soft highlight along the top half, like the glossy pills.
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)), null, new RoundedRect(new Rect(capsule.X + 2, capsule.Y + 2, capsule.Width - 4, capsule.Height * 0.4), size / 2 - 2));
+        context.DrawRectangle(TextCache.Paint(Color.FromArgb(34, 255, 255, 255)), null, new RoundedRect(new Rect(capsule.X + 2, capsule.Y + 2, capsule.Width - 4, capsule.Height * 0.4), size / 2 - 2));
         for (var button = 0; button < 3; button++)
         {
             var (bx, by, bs) = list.JumpRect(button);
             if (button > 0)
-                context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1), new Point(bx + 7, by), new Point(bx + bs - 7, by));
+                context.DrawLine(new Pen(TextCache.Paint(Color.FromArgb(70, 255, 255, 255)), 1), new Point(bx + 7, by), new Point(bx + bs - 7, by));
             var stroke = new Pen(Brushes.White, 1.9, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             using (context.PushTransform(Matrix.CreateScale(bs * 0.6 / 24, bs * 0.6 / 24) * Matrix.CreateTranslation(bx + bs * 0.2, by + bs * 0.2)))
                 context.DrawGeometry(null, stroke, Geometry.Parse(glyphs[button]));
@@ -909,22 +901,22 @@ internal sealed partial class SkinRenderer
         }
     }
 
-    private static readonly IBrush LibraryBack = new SolidColorBrush(Color.Parse("#1F2A5C"));
-    private static readonly IBrush LibraryHeader = new SolidColorBrush(Color.Parse("#ECE9D8"));
-    private static readonly IBrush LibraryHeaderInk = new SolidColorBrush(Color.Parse("#000000"));
+    private static readonly IBrush LibraryBack = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#1F2A5C"));
+    private static readonly IBrush LibraryHeader = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#ECE9D8"));
+    private static readonly IBrush LibraryHeaderInk = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#000000"));
     private static readonly IBrush LibraryInk = Brushes.White;
-    private static readonly IBrush LibraryPlaying = new SolidColorBrush(Color.Parse("#7FFF00"));
-    private static readonly IBrush LibrarySelection = new SolidColorBrush(Color.Parse("#0A246A"));
-    private static readonly IBrush LibraryTreeSelection = new SolidColorBrush(Color.Parse("#ECE9D8"));
-    private static readonly IPen LibraryRule = new Pen(new SolidColorBrush(Color.Parse("#ACA899")), 1);
+    private static readonly IBrush LibraryPlaying = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#7FFF00"));
+    private static readonly IBrush LibrarySelection = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#0A246A"));
+    private static readonly IBrush LibraryTreeSelection = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#ECE9D8"));
+    private static readonly IPen LibraryRule = new Avalonia.Media.Immutable.ImmutablePen(new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#ACA899")), 1);
 
     // The classic library's colours (measured from a 2003 screenshot).
-    private static readonly IBrush LibraryHeaderBand = new SolidColorBrush(Color.Parse("#E9E7CE"));
-    private static readonly IBrush LibraryPlayingInk = new SolidColorBrush(Color.Parse("#9ACD32"));
-    private static readonly IBrush LibraryDisabledInk = new SolidColorBrush(Color.Parse("#8E99D0"));
-    private static readonly IBrush LibraryHintInk = new SolidColorBrush(Color.Parse("#C9D3F0"));
-    private static readonly IBrush LibraryStarInk = new SolidColorBrush(Color.Parse("#F5C518"));
-    private static readonly IBrush LibraryStarDim = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255));
+    private static readonly IBrush LibraryHeaderBand = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#E9E7CE"));
+    private static readonly IBrush LibraryPlayingInk = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#9ACD32"));
+    private static readonly IBrush LibraryDisabledInk = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#8E99D0"));
+    private static readonly IBrush LibraryHintInk = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#C9D3F0"));
+    private static readonly IBrush LibraryStarInk = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#F5C518"));
+    private static readonly IBrush LibraryStarDim = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(70, 255, 255, 255));
 
     /// <summary>The phone layout of the library (LIBRARY phone="true"): one column, touch rows, a compact toolbar.</summary>
     private static void DrawPhoneLibrary(DrawingContext context, LibraryElement library, MediaPlayer player)
@@ -938,15 +930,10 @@ internal sealed partial class SkinRenderer
         var dimC = Hue("libDim", "#9D9D9D");
         var selC = Hue("libSel", "#3A3A3A");
         var accentC = Hue("libAccent", "#60CDFF");
-        IBrush Fill(Color c) => new SolidColorBrush(c);
+        IBrush Fill(Color c) => TextCache.Paint(c);
         var rule = new Pen(Fill(Color.FromArgb(70, dimC.R, dimC.G, dimC.B)), 1);
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false, bool wrap = false) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, Fill(color))
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = wrap ? 0 : 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false, bool wrap = false) =>
+            TextCache.Get(text, UiTheme.Typeface(bold), size, color, Math.Max(1, maxWidth), maxLines: wrap ? 0 : 1, ellipsis: true);
 
         var listTop = barH;
         var bodyBottom = h - footH;
@@ -1116,14 +1103,8 @@ internal sealed partial class SkinRenderer
         var listX = library.ListLeft;
         var listTop = toolbarH + headerH;
         var bodyBottom = h - footerH;
-        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            UiTheme.Typeface(bold), 11, brush)
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false) =>
+            LineIn(text, UiTheme.Typeface(bold), 11, brush, maxWidth);
 
         var session = library.View.Session;
         var pane = own?.Back ?? (light ? Brushes.White : Tinted(session, "#202C66"));
@@ -1273,7 +1254,7 @@ internal sealed partial class SkinRenderer
     private static void DrawSmallArrow(DrawingContext context, Point center, IBrush brush) =>
         context.DrawGeometry(brush, null, Poly(new Point(center.X - 3, center.Y - 1.5), new Point(center.X + 3, center.Y - 1.5), new Point(center.X, center.Y + 1.5)));
 
-    private static IBrush Solid(string color) => new SolidColorBrush(Color.Parse(color));
+    private static IBrush Solid(string color) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(color));
 
     /// <summary>A colour of the glass look through the skin colour setting (<see cref="GlassPalette"/>); other looks are returned as they are.</summary>
     private static Color Tinted(Color color, bool glass) => glass ? GlassPalette.Map(color) : color;
@@ -1284,7 +1265,7 @@ internal sealed partial class SkinRenderer
         var hue = SkinValue.ToDouble(session.MediaCenter.GetMember("backHueShift"));
         var saturation = SkinValue.ToDouble(session.MediaCenter.GetMember("backSaturation"), 1);
         var rgb = Pardeh.Skinning.Imaging.SkinBitmap.ShiftColor(int.Parse(color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber), hue, saturation);
-        return new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        return TextCache.Paint(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
     }
 
     private static Geometry Poly(params Point[] points)
@@ -1312,8 +1293,8 @@ internal sealed partial class SkinRenderer
         context.FillRectangle(ink, new Rect(centre.X - 1, centre.Y + (match ? -radius * 0.65 : radius * 0.34), 2, 2));
     }
 
-    private static readonly IBrush CleanupMarkFill = new SolidColorBrush(Color.Parse("#FFB300"));
-    private static readonly IBrush MatchMarkFill = new SolidColorBrush(Color.Parse("#1668D8"));
+    private static readonly IBrush CleanupMarkFill = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#FFB300"));
+    private static readonly IBrush MatchMarkFill = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#1668D8"));
 
     private static void DrawLibraryToolIcon(DrawingContext context, string key, Rect r, bool enabled)
     {
@@ -1415,24 +1396,18 @@ internal sealed partial class SkinRenderer
     {
         var center = session.MediaCenter;
         IBrush Shade(string name, string fallback) =>
-            new SolidColorBrush(Tinted(Color.Parse(SkinValue.ToText(center.GetMember(name)) is { Length: 7 } c ? c : fallback), glass));
+            TextCache.Paint(Tinted(Color.Parse(SkinValue.ToText(center.GetMember(name)) is { Length: 7 } c ? c : fallback), glass));
         var dark = Shade("appColorDark", "#212741");
         var medium = Shade("appColorMedium", "#394472");
         var light = Shade("appColorLight", "#6071BF");
         if (own is not null)
-            (dark, medium, light) = (own.Bar, own.Bar, new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)));
-        FormattedText Text(string text, double maxWidth, bool bold = false, double size = 11) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            UiTheme.Typeface(bold), size, Brushes.White)
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+            (dark, medium, light) = (own.Bar, own.Bar, TextCache.Paint(Color.FromArgb(36, 255, 255, 255)));
+        FormattedText Text(string text, double maxWidth, bool bold = false, double size = 11) =>
+            TextCache.Line(text, UiTheme.Typeface(bold), size, Colors.White, maxWidth);
 
         var modern = AppSettings.Current.ModernToolbars && !blueBand;
-        context.FillRectangle(blueBand ? new SolidColorBrush(Tinted(Color.Parse("#3D6BC9"), glass)) : modern ? dark : medium, new Rect(0, 0, w, toolbarH));
-        context.DrawLine(new Pen(modern ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : blueBand ? new SolidColorBrush(Tinted(Color.Parse("#7B9BE8"), glass)) : light, 1), new Point(0, toolbarH - 0.5), new Point(w, toolbarH - 0.5));
+        context.FillRectangle(blueBand ? TextCache.Paint(Tinted(Color.Parse("#3D6BC9"), glass)) : modern ? dark : medium, new Rect(0, 0, w, toolbarH));
+        context.DrawLine(new Pen(modern ? TextCache.Paint(Color.FromArgb(40, 255, 255, 255)) : blueBand ? TextCache.Paint(Tinted(Color.Parse("#7B9BE8"), glass)) : light, 1), new Point(0, toolbarH - 0.5), new Point(w, toolbarH - 0.5));
         var title = Text(titleText, Math.Max(80, w * 0.4), bold: true, size: 12);
         if (modern)
         {
@@ -1454,7 +1429,7 @@ internal sealed partial class SkinRenderer
                 if (mx + bw > w - 4)
                     break;
                 if (i == pressed)
-                    context.DrawRectangle(new SolidColorBrush(Color.FromArgb(48, 255, 255, 255)), null, new Rect(mx, 4, bw, toolbarH - 8), 4, 4);
+                    context.DrawRectangle(TextCache.Paint(Color.FromArgb(48, 255, 255, 255)), null, new Rect(mx, 4, bw, toolbarH - 8), 4, 4);
                 context.DrawText(label, new Point(mx + 10, (toolbarH - label.Height) / 2));
                 bounds.Add((mx, bw));
                 mx += bw + 2;
@@ -1473,7 +1448,7 @@ internal sealed partial class SkinRenderer
             if (x + bw > w - 4)
                 break;
             var rect = new Rect(x + 0.5, 5.5, bw, toolbarH - 11);
-            context.DrawRectangle(i == pressed ? dark : light, new Pen(new SolidColorBrush(Color.FromArgb(160, 255, 255, 255)), 1), rect, 3, 3);
+            context.DrawRectangle(i == pressed ? dark : light, new Pen(TextCache.Paint(Color.FromArgb(160, 255, 255, 255)), 1), rect, 3, 3);
             context.DrawText(label, new Point(x + 7, (toolbarH - label.Height) / 2));
             bounds.Add((x, bw));
             x += bw + 6;
@@ -1489,20 +1464,14 @@ internal sealed partial class SkinRenderer
         var center = pane.View.Session.MediaCenter;
         var glassPane = pane.GetBool("glass");
         IBrush Shade(string name, string fallback) =>
-            new SolidColorBrush(Tinted(Color.Parse(SkinValue.ToText(center.GetMember(name)) is { Length: 7 } c ? c : fallback), glassPane));
+            TextCache.Paint(Tinted(Color.Parse(SkinValue.ToText(center.GetMember(name)) is { Length: 7 } c ? c : fallback), glassPane));
         var dark = Shade("appColorDark", "#212741");
         var medium = Shade("appColorMedium", "#394472");
         var light = Shade("appColorLight", "#6071BF");
 
         double w = pane.Width, h = pane.Height, listW = pane.ListWidth, bodyBottom = h - footerH;
-        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false, double size = 11) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            UiTheme.Typeface(bold), size, brush)
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false, double size = 11) =>
+            LineIn(text, UiTheme.Typeface(bold), size, brush, maxWidth);
 
         // Opt-in pale palette (LISTPANE light="true"): the WMP 10 look. Defaults keep the dark blue one.
         var pale = pane.GetBool("light");
@@ -1572,7 +1541,7 @@ internal sealed partial class SkinRenderer
             }
 
             if (rows.Count == 0)
-                context.DrawText(Text(model.Status, own?.Dim ?? (pale ? Solid("#1B3A8C") : new SolidColorBrush(Tinted(Color.Parse("#C9D3F0"), glass))), listW - 20), new Point(10, listTop + 10));
+                context.DrawText(Text(model.Status, own?.Dim ?? (pale ? Solid("#1B3A8C") : TextCache.Paint(Tinted(Color.Parse("#C9D3F0"), glass))), listW - 20), new Point(10, listTop + 10));
         }
 
         // Details panel: preview and description of the selected row.
@@ -1596,14 +1565,14 @@ internal sealed partial class SkinRenderer
             var lines = model.Details(pane.Selected < 0 ? active : pane.Selected).Split('\n');
             for (var i = 0; i < lines.Length && textTop + 14 < h; i++)
             {
-                var line = Text(lines[i], own is not null ? (i == 0 ? own.Ink : own.Dim) : pale ? Solid(i == 0 ? "#1B2A55" : "#2B3F78") : i == 0 ? Brushes.White : new SolidColorBrush(Color.Parse("#C9D3F0")), panel.Width - 20, bold: i == 0);
+                var line = Text(lines[i], own is not null ? (i == 0 ? own.Ink : own.Dim) : pale ? Solid(i == 0 ? "#1B2A55" : "#2B3F78") : i == 0 ? Brushes.White : TextCache.Paint(Color.Parse("#C9D3F0")), panel.Width - 20, bold: i == 0);
                 context.DrawText(line, new Point(panel.X + 10, textTop));
                 textTop += 15;
             }
         }
 
         // Footer.
-        context.FillRectangle(own?.Bar ?? (pale ? Solid("#DCE6F8") : glass ? Solid(GlassPalette.Map("#0B2D88")) : new SolidColorBrush(Color.Parse("#0E1430"))), new Rect(0, bodyBottom, listW, footerH));
+        context.FillRectangle(own?.Bar ?? (pale ? Solid("#DCE6F8") : glass ? Solid(GlassPalette.Map("#0B2D88")) : TextCache.Paint(Color.Parse("#0E1430"))), new Rect(0, bodyBottom, listW, footerH));
         context.DrawText(Text(model.Status, own?.BarInk ?? rowInk, listW - 12), new Point(6, bodyBottom + 2));
     }
 
@@ -1618,10 +1587,10 @@ internal sealed partial class SkinRenderer
             if (element.GetString("libBack") is not { Length: > 0 })
                 return null;
             Color Read(string name, string fallback) => Color.Parse(element.GetString(name) is { Length: > 0 } s ? s : fallback);
-            IBrush Brush(string name, string fallback) => new SolidColorBrush(Read(name, fallback));
+            IBrush Brush(string name, string fallback) => TextCache.Paint(Read(name, fallback));
             var dim = Read("libDim", "#9D9D9D");
             return new PaneColors(Brush("libBack", "#1C1C1C"), Brush("libBar", "#202020"), Brush("libBarInk", "#FFFFFF"), Brush("libInk", "#FFFFFF"),
-                new SolidColorBrush(dim), new SolidColorBrush(Color.FromArgb(80, dim.R, dim.G, dim.B)), Brush("libSel", "#3A3A3A"), Brush("libAccent", "#60CDFF"));
+                TextCache.Paint(dim), TextCache.Paint(Color.FromArgb(80, dim.R, dim.G, dim.B)), Brush("libSel", "#3A3A3A"), Brush("libAccent", "#60CDFF"));
         }
     }
 
@@ -1635,7 +1604,7 @@ internal sealed partial class SkinRenderer
         else
         {
             context.FillRectangle(Brushes.White, rect);
-            context.DrawRectangle(new Pen(new SolidColorBrush(Color.FromRgb(127, 157, 185)), 1), rect.Deflate(0.5));
+            context.DrawRectangle(new Pen(TextCache.Paint(Color.FromRgb(127, 157, 185)), 1), rect.Deflate(0.5));
         }
 
         // The playlist icon: a small page with a play triangle (drawn; the original is an icon resource).
@@ -1659,7 +1628,7 @@ internal sealed partial class SkinRenderer
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
                 EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(Colors.White, 0), new GradientStop(Color.FromRgb(196, 212, 240), 1) },
-            }, new Pen(new SolidColorBrush(Color.FromRgb(88, 118, 178)), 1), page);
+            }, new Pen(TextCache.Paint(Color.FromRgb(88, 118, 178)), 1), page);
             var play = new StreamGeometry();
             using (var g = play.Open())
             {
@@ -1669,7 +1638,7 @@ internal sealed partial class SkinRenderer
                 g.EndFigure(true);
             }
 
-            context.FillRectangle(new SolidColorBrush(Color.FromRgb(40, 80, 170)), new Rect(iconX + 2, iconY + 3, 7, 8));
+            context.FillRectangle(TextCache.Paint(Color.FromRgb(40, 80, 170)), new Rect(iconX + 2, iconY + 3, 7, 8));
             context.DrawGeometry(Brushes.White, null, play);
         }
 
@@ -1678,7 +1647,7 @@ internal sealed partial class SkinRenderer
         var name = player.CurrentPlaylist.Name is { Length: > 0 } n ? n : "Now Playing";
         // Text and arrow colour: foregroundColor (Pardeh's Fluent full mode), else black like the original.
         IBrush ink = SkinValue.ParseColor(dropDown.GetString("foregroundColor")) is { } rgb
-            ? new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb))
+            ? TextCache.Paint(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb))
             : Brushes.Black;
         var text = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             UiTheme.Typeface(), 11, ink)

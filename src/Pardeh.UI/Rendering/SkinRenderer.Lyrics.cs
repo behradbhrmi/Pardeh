@@ -63,7 +63,7 @@ internal sealed partial class SkinRenderer
         var wrap = element.WrapWidth;
         var typeface = LyricsTypeface(element, bold: true);
         var block = lyrics.Direction;
-        var ink = new SolidColorBrush(ToColor(element.InkColor));
+        var ink = TextCache.Paint(ToColor(element.InkColor));
         var count = lyrics.Lines.Count;
         var lines = new FormattedText?[count];
         var rtl = new bool[count];
@@ -114,7 +114,7 @@ internal sealed partial class SkinRenderer
         {
             if (paint.Texts.Count > 80)
                 paint.Texts.Clear();
-            ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, new SolidColorBrush(color));
+            ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, TextCache.Paint(color));
             if (maxWidth > 0)
             {
                 ft.MaxTextWidth = maxWidth;
@@ -138,7 +138,7 @@ internal sealed partial class SkinRenderer
             return;
         var zones = element.Zones;
         if (element.BackColor is { } back)
-            context.FillRectangle(new SolidColorBrush(ToColor(back)), new Rect(0, 0, w, h));
+            context.FillRectangle(TextCache.Paint(ToColor(back)), new Rect(0, 0, w, h));
 
         switch (mode)
         {
@@ -176,7 +176,7 @@ internal sealed partial class SkinRenderer
 
     internal static void LayOutTab(LyricsElement element, Lyrics lyrics, string tab, LyricsPaint paint)
     {
-        var ink = new SolidColorBrush(ToColor(element.InkColor));
+        var ink = TextCache.Paint(ToColor(element.InkColor));
         FormattedText Make(string text, double size) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, TabFace, size, ink);
 
         var size = Math.Max(8, element.LineFontSize * 0.82);
@@ -272,7 +272,7 @@ internal sealed partial class SkinRenderer
         {
             paint.AccentLine = index;
             paint.FillChars = -1;
-            paint.Accent = new FormattedText(lyrics.Lines[index].Text, CultureInfo.CurrentUICulture, text.FlowDirection, LyricsTypeface(element, bold: true), element.LineFontSize, new SolidColorBrush(Accent(element)))
+            paint.Accent = new FormattedText(lyrics.Lines[index].Text, CultureInfo.CurrentUICulture, text.FlowDirection, LyricsTypeface(element, bold: true), element.LineFontSize, TextCache.Paint(Accent(element)))
             {
                 MaxTextWidth = element.WrapWidth,
                 TextAlignment = element.CenterLines ? TextAlignment.Center : TextAlignment.Start,
@@ -327,8 +327,8 @@ internal sealed partial class SkinRenderer
     private void DrawLyricsToolbar(DrawingContext context, LyricsElement element, LyricsPaint paint, IReadOnlyList<LyricsZone> zones)
     {
         var barTop = element.Height - element.ToolbarHeight;
-        context.FillRectangle(new SolidColorBrush(Color.FromArgb(46, 0, 0, 0)), new Rect(0, barTop, element.Width, element.ToolbarHeight));
-        context.FillRectangle(new SolidColorBrush(Plate(element, 70)), new Rect(0, barTop, element.Width, 1));
+        context.FillRectangle(TextCache.Paint(Color.FromArgb(46, 0, 0, 0)), new Rect(0, barTop, element.Width, element.ToolbarHeight));
+        context.FillRectangle(TextCache.Paint(Plate(element, 70)), new Rect(0, barTop, element.Width, 1));
 
         var tabShown = element.Mode == LyricsMode.Tab;
         var source = tabShown ? "Tab" : element.SourceText;
@@ -336,7 +336,7 @@ internal sealed partial class SkinRenderer
         {
             var label = !tabShown && element.Feed?.Current is { Synced: false } ? source + " - plain text" : source;
             var note = CachedText(paint, label, 10.5, false, Ink(element, element.HasChordBar ? 0.7 : 0.75));
-            context.DrawRectangle(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), null, new RoundedRect(new Rect(10, 6, note.Width + 12, note.Height + 4), 8));
+            context.DrawRectangle(TextCache.Paint(Color.FromArgb(120, 0, 0, 0)), null, new RoundedRect(new Rect(10, 6, note.Width + 12, note.Height + 4), 8));
             context.DrawText(note, new Point(16, 8));
         }
 
@@ -365,7 +365,7 @@ internal sealed partial class SkinRenderer
         var center = rect.Center;
         var ink = Ink(element, pressed ? 1 : 0.95);
         if (pressed)
-            context.DrawEllipse(new SolidColorBrush(Plate(element, 60)), null, center, 17, 17);
+            context.DrawEllipse(TextCache.Paint(Plate(element, 60)), null, center, 17, 17);
 
         if (element.FluentIcons)
         {
@@ -387,7 +387,7 @@ internal sealed partial class SkinRenderer
         var bottom = Plate(element, pressed ? 110 : 60);
         context.DrawRectangle(
             new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(top, 0), new GradientStop(bottom, 1) } },
-            new Pen(new SolidColorBrush(Plate(element, 190)), 1), new RoundedRect(plate, 7));
+            new Pen(TextCache.Paint(Plate(element, 190)), 1), new RoundedRect(plate, 7));
         var glyphInk = Ink(element, 1);
         switch (kind)
         {
@@ -397,7 +397,7 @@ internal sealed partial class SkinRenderer
             case LyricsZoneKind.SizePlus: Glyph("A", 19, true); break;
             case LyricsZoneKind.More:
                 for (var d = -1; d <= 1; d++)
-                    context.DrawEllipse(new SolidColorBrush(glyphInk), null, new Point(center.X + d * 7, center.Y), 2.2, 2.2);
+                    context.DrawEllipse(TextCache.Paint(glyphInk), null, new Point(center.X + d * 7, center.Y), 2.2, 2.2);
                 break;
         }
 
@@ -411,7 +411,7 @@ internal sealed partial class SkinRenderer
     private static void DrawFluentIcon(DrawingContext context, string name, Point center, double size, Color ink)
     {
         using (context.PushTransform(Matrix.CreateScale(size / 24, size / 24) * Matrix.CreateTranslation(center.X - size / 2, center.Y - size / 2)))
-            context.DrawGeometry(new SolidColorBrush(ink), null, FluentIcons.Geo(name));
+            context.DrawGeometry(TextCache.Paint(ink), null, FluentIcons.Geo(name));
     }
 
     private void DrawLyricsPill(DrawingContext context, LyricsElement element, LyricsPaint paint, LyricsZone zone, string label, bool primary, bool small)
@@ -420,9 +420,9 @@ internal sealed partial class SkinRenderer
         var pressed = element.PressedKind == zone.Kind;
         var radius = rect.Height / 2;
         var fill = primary ? Plate(element, pressed ? 110 : 80) : Plate(element, pressed ? 90 : 55);
-        var back = new SolidColorBrush(Color.FromArgb(small ? (byte)110 : (byte)70, 0, 0, 0));
+        var back = TextCache.Paint(Color.FromArgb(small ? (byte)110 : (byte)70, 0, 0, 0));
         context.DrawRectangle(back, null, new RoundedRect(rect, radius));
-        context.DrawRectangle(new SolidColorBrush(fill), new Pen(new SolidColorBrush(primary ? Accent(element, 0.9) : Plate(element, 120)), 1), new RoundedRect(rect, radius));
+        context.DrawRectangle(TextCache.Paint(fill), new Pen(TextCache.Paint(primary ? Accent(element, 0.9) : Plate(element, 120)), 1), new RoundedRect(rect, radius));
         var text = CachedText(paint, label, small ? 13 : 14.5, true, Ink(element, 1));
         context.DrawText(text, new Point(rect.X + (rect.Width - text.Width) / 2, rect.Y + (rect.Height - text.Height) / 2));
     }
@@ -442,8 +442,8 @@ internal sealed partial class SkinRenderer
             g.EndFigure(false);
         }
 
-        context.DrawEllipse(null, new Pen(new SolidColorBrush(Ink(element, 0.18)), 3), center, r, r);
-        context.DrawGeometry(null, new Pen(new SolidColorBrush(Accent(element)), 3, lineCap: PenLineCap.Round), arc);
+        context.DrawEllipse(null, new Pen(TextCache.Paint(Ink(element, 0.18)), 3), center, r, r);
+        context.DrawGeometry(null, new Pen(TextCache.Paint(Accent(element)), 3, lineCap: PenLineCap.Round), arc);
         var text = CachedText(paint, "Looking for lyrics...", 14, false, Ink(element, 0.85));
         context.DrawText(text, new Point((element.Width - text.Width) / 2, center.Y + r + 12));
     }

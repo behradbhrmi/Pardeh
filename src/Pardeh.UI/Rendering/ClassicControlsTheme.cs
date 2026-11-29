@@ -21,11 +21,11 @@ internal static class ClassicControlsTheme
 {
     private const double Size = 17;
 
-    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse("#F7F6F1"));
-    private static readonly IBrush PartBorder = new SolidColorBrush(Color.Parse("#B6C8F2"));
-    private static readonly IBrush Arrow = new SolidColorBrush(Color.Parse("#4D6185"));
-    private static readonly IBrush Grip = new SolidColorBrush(Color.Parse("#EEF4FE"));
-    private static readonly IBrush GripShadow = new SolidColorBrush(Color.Parse("#8CB0F8"));
+    private static readonly IBrush TrackBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#F7F6F1"));
+    private static readonly IBrush PartBorder = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#B6C8F2"));
+    private static readonly IBrush Arrow = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#4D6185"));
+    private static readonly IBrush Grip = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#EEF4FE"));
+    private static readonly IBrush GripShadow = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#8CB0F8"));
 
     private static IBrush PartFace(bool vertical) => new LinearGradientBrush
     {

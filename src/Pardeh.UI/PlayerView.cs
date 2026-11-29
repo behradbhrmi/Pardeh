@@ -150,19 +150,77 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _canvas.ZoneMenu = ShowZoneMenu;
         _canvas.PointerPressed += (_, _) => DismissQuickPanel();
 
-        // ~60 Hz: smooth video and visualizations (30 ms beat against 24 / 30 fps video and looked jerky).
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => OnTick());
+        // The full rate only while something plays, moves or is used: see FramePacer.
+        _timer = new DispatcherTimer(Pardeh.UI.FramePacer.Fast, DispatcherPriority.Render, (_, _) => OnTick());
+        WakeOnActivity();
         // Android: with the screen off or the app in the background nothing is drawn, so nothing animates (live bars, visualizer): the
-        // tick slows to 4 Hz (the player still needs it) and stops invalidating the canvas.
+        // tick slows down (the player still needs it) and stops invalidating the canvas.
         AppVisibility.Changed += visible => Dispatcher.UIThread.Post(() => ApplyVisibility(visible));
     }
 
     private void ApplyVisibility(bool visible)
     {
-        _timer.Interval = TimeSpan.FromMilliseconds(visible ? 15 : 250);
-        if (visible)
-            _canvas.InvalidateVisual();
+        if (!visible)
+            return; // the next tick slows itself down
+        WakeTick();
+        _canvas.InvalidateVisual();
     }
+
+    // ---- How often the tick runs and the window is drawn ----------------------------------------
+
+    private readonly Pardeh.UI.FramePacer _pacer = new();
+    private SkinSession? _drawnSession;
+    private long _drawnChanges;
+
+    /// <summary>Anything the user does, and anything the player reports, brings the full rate back at once.</summary>
+    private void WakeOnActivity()
+    {
+        const Avalonia.Interactivity.RoutingStrategies early = Avalonia.Interactivity.RoutingStrategies.Tunnel;
+        AddHandler(PointerMovedEvent, (_, _) => WakeTick(), early, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, _) => WakeTick(), early, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, _) => WakeTick(), early, handledEventsToo: true);
+        AddHandler(PointerWheelChangedEvent, (_, _) => WakeTick(), early, handledEventsToo: true);
+        AddHandler(KeyDownEvent, (_, _) => WakeTick(), early, handledEventsToo: true);
+        SizeChanged += (_, _) => WakeTick();
+        _player.PlayStateChanged += (_, _) => Dispatcher.UIThread.Post(WakeTick);
+        _player.CurrentMediaChanged += (_, _) => Dispatcher.UIThread.Post(WakeTick);
+        _player.StatusChanged += (_, _) => Dispatcher.UIThread.Post(WakeTick);
+    }
+
+    private void WakeTick()
+    {
+        if (_pacer.Wake(_clock.Elapsed))
+            SetTickInterval(Pardeh.UI.FramePacer.Fast);
+    }
+
+    private void SetTickInterval(TimeSpan interval)
+    {
+        if (_timer.Interval != interval) // setting it starts the wait again, so only when it differs
+            _timer.Interval = interval;
+    }
+
+    /// <summary>Sets how soon the next tick comes, and says whether this one should draw the window.</summary>
+    private bool PaceTick(TimeSpan now, bool visible)
+    {
+        var playing = _player.PlayState is PlayState.Playing or PlayState.ScanForward or PlayState.ScanReverse
+            or PlayState.Buffering or PlayState.Waiting or PlayState.Transitioning or PlayState.Reconnecting;
+        var changes = _session?.ChangeCount ?? 0;
+        var changed = !ReferenceEquals(_session, _drawnSession) || changes != _drawnChanges;
+        var moving = _session?.CurrentView?.IsAnimating == true || _noticeCenter.Current is not null || _canvas.IsScrolling
+            || (_fullScreen && _canvas.Controls.IsShown) || (SnapshotPath is not null && !_snapshotTaken);
+        var pace = _pacer.Next(now, visible, playing, moving, changed);
+        SetTickInterval(pace.Interval);
+        if (pace.Draw)
+        {
+            _drawnSession = _session;
+            _drawnChanges = changes;
+        }
+
+        return pace.Draw;
+    }
+
+    private static readonly string? SnapshotPath = Environment.GetEnvironmentVariable("PARDEH_SNAPSHOT") is { Length: > 0 } wanted ? wanted : null;
+    private static readonly bool Diagnosing = Environment.GetEnvironmentVariable("PARDEH_DIAG") == "1";
 
     // ---- The host window (desktop) or top level (single view) ------------------------------------
 
@@ -1266,7 +1324,11 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _lyrics.Tick();
         UpdateNotices(now);
         if (!AppVisibility.Foreground)
+        {
+            PaceTick(now, visible: false);
             return; // in the background: no drawing, no animation
+        }
+
         if (_fullScreen)
         {
             // Menus take the canvas's cursor: hiding it with the controls would hide it over an open menu too.
@@ -1276,12 +1338,14 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         }
         UpdateShape();
         UpdateResizeGrips();
-        _canvas.InvalidateVisual();
+        // A minimized window is as good as in the background, but the desktop lyrics below it stay on screen.
+        if (PaceTick(now, visible: Shell is not { WindowState: WindowState.Minimized }))
+            _canvas.InvalidateVisual();
         UpdateSettingsOverlay();
         UpdateDesktopLyrics(elapsed);
         UpdateNetworkBanner();
         TakeSnapshotIfRequested(now);
-        if (Environment.GetEnvironmentVariable("PARDEH_DIAG") == "1" && now - _lastDiag > TimeSpan.FromSeconds(1))
+        if (Diagnosing && now - _lastDiag > TimeSpan.FromSeconds(1))
         {
             _lastDiag = now;
             Log($"diag window={Shell?.Width}x{Shell?.Height} client={ClientSize} view={_session?.CurrentView?.Root.Width}x{_session?.CurrentView?.Root.Height} scaling={RenderScaling} pixelScale={PixelScale} layoutScale={LayoutScale} state={WindowState}");
@@ -1294,7 +1358,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     /// </summary>
     private void TakeSnapshotIfRequested(TimeSpan now)
     {
-        if (_snapshotTaken || Environment.GetEnvironmentVariable("PARDEH_SNAPSHOT") is not { Length: > 0 } path)
+        if (_snapshotTaken || SnapshotPath is not { } path)
             return;
         var delay = double.TryParse(Environment.GetEnvironmentVariable("PARDEH_SNAPSHOT_DELAY"), System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 3;
         if (now.TotalSeconds < delay || AwaitingSnapshotKeys(now) || _session?.CurrentView is not { } view)

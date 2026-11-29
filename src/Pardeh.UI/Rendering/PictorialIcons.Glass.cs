@@ -116,7 +116,7 @@ internal static partial class PictorialIcons
             s.Pale(geo, 0);
     }
 
-    private static readonly IBrush TileShadow = new SolidColorBrush(Color.FromArgb(90, 2, 14, 70));
+    private static readonly IBrush TileShadow = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(90, 2, 14, 70));
 
     private static void Tile(Sheet s, Action<Sheet> glyph)
     {

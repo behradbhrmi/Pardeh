@@ -551,6 +551,9 @@ internal sealed class SkinCanvas : Control
         InvalidateVisual();
     }
 
+    /// <summary>A list is scrolling under a finger, or still coasting after one.</summary>
+    public bool IsScrolling => _scrolling || _fling is not null;
+
     // Kinetic scrolling: a quick flick keeps the list moving after the finger lifts, slowing down by friction.
     private DispatcherTimer? _fling;
     private double _velocity;

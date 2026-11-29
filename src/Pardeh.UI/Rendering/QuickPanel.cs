@@ -136,7 +136,7 @@ internal sealed class QuickPanel : UserControl
         Show(tab);
     }
 
-    private static IBrush Brush(string color) => new SolidColorBrush(Color.Parse(color));
+    private static IBrush Brush(string color) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(color));
 
     public void Show(string tab)
     {

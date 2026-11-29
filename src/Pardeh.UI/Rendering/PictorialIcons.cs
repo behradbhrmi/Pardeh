@@ -166,15 +166,15 @@ internal static partial class PictorialIcons
     private static readonly IBrush ShadowBrush = new RadialGradientBrush
     {
         GradientStops = { new GradientStop(Color.FromArgb(110, 0, 8, 40), 0), new GradientStop(Color.FromArgb(0, 0, 8, 40), 1) },
-    };
+    }.ToImmutable();
 
     private static readonly IBrush GlossBrush = new LinearGradientBrush
     {
         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
         GradientStops = { new GradientStop(Color.FromArgb(200, 255, 255, 255), 0), new GradientStop(Color.FromArgb(50, 255, 255, 255), 1) },
-    };
+    }.ToImmutable();
 
-    private static readonly IPen HaloPen = new Pen(new SolidColorBrush(Color.FromArgb(175, 232, 245, 255)), 8.4, lineJoin: PenLineJoin.Round);
+    private static readonly IPen HaloPen = new Avalonia.Media.Immutable.ImmutablePen(new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(175, 232, 245, 255)), 8.4, lineJoin: PenLineJoin.Round);
 
     private static Geometry Geo(string data)
     {
@@ -191,7 +191,7 @@ internal static partial class PictorialIcons
         if (!SolidCache.TryGetValue(key, out var brush))
         {
             var c = K(color);
-            SolidCache[key] = brush = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+            SolidCache[key] = brush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
         }
 
         return brush;
@@ -201,11 +201,11 @@ internal static partial class PictorialIcons
     {
         var key = (_tint ? "~" + color : color, width);
         if (!PenCache.TryGetValue(key, out var pen))
-            PenCache[key] = pen = new Pen(Solid(color), width, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            PenCache[key] = pen = new Avalonia.Media.Immutable.ImmutablePen((IImmutableBrush)Solid(color), width, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         return pen;
     }
 
-    private static IPen PenOf(string color, double width, byte alpha) => new Pen(Solid(color, alpha), width, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static IPen PenOf(string color, double width, byte alpha) => new Avalonia.Media.Immutable.ImmutablePen((IImmutableBrush)Solid(color, alpha), width, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
 
     private static string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 

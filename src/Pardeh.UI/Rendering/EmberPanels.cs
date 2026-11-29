@@ -61,7 +61,7 @@ internal static class EmberStyle
     public static readonly IBrush Accent = Brush("#E5801F");
     public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-    public static IBrush Brush(string color) => new SolidColorBrush(Color.Parse(color));
+    public static IBrush Brush(string color) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(color));
 
     public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null) =>
         new() { Text = glyph, FontFamily = Icons, FontSize = size, Foreground = brush ?? Soft, VerticalAlignment = VerticalAlignment.Center };

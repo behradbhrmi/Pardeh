@@ -38,7 +38,7 @@ internal readonly record struct LiveBarsLook(Color Low, Color High, Color Tip, b
 /// <summary>Vector drawing of the small live equaliser glyphs (the playing row's bars, the bottom bar's visualization button).</summary>
 internal static class LiveBars
 {
-    private static readonly Dictionary<uint, SolidColorBrush> Brushes = [];
+    private static readonly Dictionary<uint, IBrush> Brushes = [];
 
     internal static IBrush Fill(Color c)
     {
@@ -48,7 +48,7 @@ internal static class LiveBars
             if (Brushes.Count > 200)
                 Brushes.Clear();
             if (!Brushes.TryGetValue(key, out var brush))
-                Brushes[key] = brush = new SolidColorBrush(c);
+                Brushes[key] = brush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(c);
             return brush;
         }
     }

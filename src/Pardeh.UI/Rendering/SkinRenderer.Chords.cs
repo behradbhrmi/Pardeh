@@ -26,8 +26,8 @@ internal sealed partial class SkinRenderer
         var wrap = element.WrapWidth;
         var words = LyricsTypeface(element, bold: true);
         var spelling = element.Feed?.ChordSpelling ?? ChordSpelling.Auto;
-        var ink = new SolidColorBrush(ToColor(element.InkColor));
-        var accent = new SolidColorBrush(Accent(element));
+        var ink = TextCache.Paint(ToColor(element.InkColor));
+        var accent = TextCache.Paint(Accent(element));
         var culture = CultureInfo.CurrentUICulture;
         var rtl = flow == FlowDirection.RightToLeft;
 
@@ -127,15 +127,15 @@ internal sealed partial class SkinRenderer
     /// <summary>The bar above the toolbar: transpose down / up (tap the key to go back to 0), spelling, hide or show.</summary>
     private void DrawChordBar(DrawingContext context, LyricsElement element, LyricsPaint paint, IReadOnlyList<LyricsZone> zones, double top)
     {
-        context.FillRectangle(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), new Rect(0, top, element.Width, element.ChordBarHeight));
-        context.FillRectangle(new SolidColorBrush(Plate(element, 50)), new Rect(0, top, element.Width, 1));
+        context.FillRectangle(TextCache.Paint(Color.FromArgb(70, 0, 0, 0)), new Rect(0, top, element.Width, element.ChordBarHeight));
+        context.FillRectangle(TextCache.Paint(Plate(element, 50)), new Rect(0, top, element.Width, 1));
         foreach (var zone in zones)
         {
             if (zone.Kind is not (LyricsZoneKind.ChordDown or LyricsZoneKind.ChordKey or LyricsZoneKind.ChordUp or LyricsZoneKind.ChordSpelling or LyricsZoneKind.ChordToggle or LyricsZoneKind.TabToggle))
                 continue;
             var rect = new Rect(zone.X, zone.Y, zone.W, zone.H).Deflate(new Thickness(2.5, 4));
             var pressed = element.PressedKind == zone.Kind;
-            context.DrawRectangle(new SolidColorBrush(Plate(element, pressed ? 100 : 40)), new Pen(new SolidColorBrush(Plate(element, 110)), 1), new RoundedRect(rect, 9));
+            context.DrawRectangle(TextCache.Paint(Plate(element, pressed ? 100 : 40)), new Pen(TextCache.Paint(Plate(element, 110)), 1), new RoundedRect(rect, 9));
             var step = zone.Kind is LyricsZoneKind.ChordDown or LyricsZoneKind.ChordUp;
             var label = CachedText(paint, element.LabelOf(zone.Kind), step ? 18 : 12.5, true, Ink(element, 1));
             context.DrawText(label, new Point(rect.X + (rect.Width - label.Width) / 2, rect.Y + (rect.Height - label.Height) / 2));
