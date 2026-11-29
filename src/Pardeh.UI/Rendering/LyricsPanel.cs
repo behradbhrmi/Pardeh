@@ -154,6 +154,9 @@ internal sealed class LyricsPanel : UserControl, IDisposable
 
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
 
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) =>
+            new ContextMenu { ItemsSource = MenuRenderer.Build(entries) }.Open(panel._canvas);
+
         public void ShowMessage(string text) => main.ShowMessage(text);
 
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => main.MeasureText(text, fontFamily, sizePoints, bold);

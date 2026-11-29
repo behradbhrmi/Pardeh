@@ -116,6 +116,50 @@ public sealed class Playlist
 
     // ---- Whole-queue operations (phone queue menu). None of them restarts playback: the current item stays the current item. ----
 
+    /// <summary>
+    /// Puts an item right after the current one (first when nothing is current), adding it if it is not in the list. It
+    /// is what plays next under shuffle too: the rest of the shuffle order stays as it was.
+    /// </summary>
+    public void PlayNext(MediaItem item) => PlayNext([item]);
+
+    /// <summary>The same for several items, which then play in the order given. The current item is skipped.</summary>
+    public void PlayNext(IEnumerable<MediaItem> items)
+    {
+        var current = Current;
+        var moved = new HashSet<MediaItem>(ReferenceEqualityComparer.Instance);
+        var block = items.Where(m => !ReferenceEquals(m, current) && moved.Add(m)).ToList();
+        if (block.Count == 0)
+            return;
+
+        // Both orders are worked on as items, then turned back into positions once: a large group stays quick.
+        var upcoming = _shuffleOrder?.Select(i => _items[i]).Where(m => !moved.Contains(m)).ToList();
+        _items.RemoveAll(moved.Contains);
+        var currentAt = current is null ? -1 : _items.FindIndex(m => ReferenceEquals(m, current));
+        _items.InsertRange(currentAt + 1, block);
+        foreach (var item in block)
+            AddedOrderOf(item);
+        SortedBy = null;
+        if (current is not null)
+            CurrentIndex = currentAt;
+        if (upcoming is not null)
+        {
+            var after = current is null ? 0 : upcoming.FindIndex(m => ReferenceEquals(m, current)) + 1;
+            upcoming.InsertRange(after, block);
+            // An item object listed twice keeps both of its positions.
+            var positions = new Dictionary<MediaItem, Queue<int>>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < _items.Count; i++)
+            {
+                if (!positions.TryGetValue(_items[i], out var places))
+                    positions[_items[i]] = places = new Queue<int>();
+                places.Enqueue(i);
+            }
+
+            _shuffleOrder = upcoming.Select(m => positions[m].Dequeue()).ToList();
+        }
+
+        Notify();
+    }
+
     private long _addCounter;
 
     /// <summary>The order the items were added in (for <see cref="RestoreAddedOrder"/>); an item gets its number when first seen.</summary>

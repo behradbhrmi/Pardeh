@@ -1,6 +1,7 @@
 using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Model;
+using Pardeh.Skinning.Runtime.Menus;
 
 namespace Pardeh.Skinning.Runtime.Elements;
 
@@ -274,16 +275,17 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
 
         var selected = nodes.FirstOrDefault(n => n.Key == SelectedNodeKey) ?? nodes.First(n => n.Key == "music");
         SelectedNodeKey = selected.Key;
-        IEnumerable<LibraryItem> tracks = selected.Key switch
-        {
-            "nowplaying" => View.Session.Player.CurrentPlaylist.Items.Select(ToLibraryItem),
-            _ when selected.Key.StartsWith("playlist:", StringComparison.Ordinal) => PlaylistItems(selected.Key["playlist:".Length..], items),
-            _ when selected.Filter is { } filter => Sort(items.Where(filter)),
-            _ => [],
-        };
-        _tracks = tracks.ToList();
+        _tracks = TracksOf(selected, items).ToList();
         SelectedTrack = Math.Min(SelectedTrack, _tracks.Count - 1);
     }
+
+    private IEnumerable<LibraryItem> TracksOf(LibraryNode node, IReadOnlyList<LibraryItem> library) => node.Key switch
+    {
+        "nowplaying" => View.Session.Player.CurrentPlaylist.Items.Select(ToLibraryItem),
+        _ when node.Key.StartsWith("playlist:", StringComparison.Ordinal) => PlaylistItems(node.Key["playlist:".Length..], library),
+        _ when node.Filter is { } filter => Sort(library.Where(filter)),
+        _ => [],
+    };
 
     /// <summary>What the list says when it is empty.</summary>
     public string EmptyText => SelectedNodeKey switch
@@ -551,71 +553,97 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
             PlayFrom(track);
     }
 
-    /// <summary>Right-click on a track: Play, Add to Now Playing, Delete, Open File Location.</summary>
+    /// <summary>
+    /// Right-click or long press: a track has the song menu (<see cref="SongMenu"/>), a node of the tree the menu of its
+    /// group (<see cref="GroupMenu"/>), and Now Playing the queue's.
+    /// </summary>
     public override bool OnContextMenu(double x, double y)
     {
-        if (x < ListLeft || y < ListTop || y >= Height - BottomBarHeight || (Phone && !ShowList))
+        if (y < ListTop || y >= Height - BottomBarHeight)
+            return false;
+        if (x < TreeWidth)
+            return NodeMenu(TreeScroll + (int)((y - ListTop) / RowH));
+        if (x < ListLeft || (Phone && !ShowList))
             return false;
         var index = TrackScroll + (int)((y - ListTop) / RowH);
         if (index >= _tracks.Count)
             return false;
         SelectedTrack = index;
         View.Invalidate();
-        List<string> items = ["Play", "Add to Now Playing", "Rate", "Edit Info...", RemoveLabel, "Open File Location"];
-        var fixable = View.Session.CanFixInfo?.Invoke(_tracks[index].Path) == true;
-        if (fixable)
-            items.Add("Fix Info...");
-        var path = _tracks[index].Path;
-        var findAt = View.Session.CanFindCopies?.Invoke(path) == true ? items.Count : -1;
-        if (findAt >= 0)
-            items.Add("Find Copies and Similar...");
-        View.Session.Host.ShowPopup(View, items, -1, choice =>
-        {
-            if (choice >= 0 && choice == findAt)
-            {
-                View.Session.Host.RunCommand("findCopies", [path]);
-                return;
-            }
-
-            switch (choice)
-            {
-                case 0: PlayFrom(SelectedTrack); break;
-                case 1: Press("queue"); break;
-                case 2: ShowRateMenu(); break;
-                case 3: EditInfo(); break;
-                case 4: Press("delete"); break;
-                case 5: Press("reveal"); break;
-                case 6 when fixable: FixInfo(); break;
-            }
-        });
+        View.Session.Host.ShowMenu(View, SongMenu.Build(View.Session, View, TrackTarget(index)));
         return true;
+    }
+
+    /// <summary>The menu of a tree node, which stays unselected. False for a node that holds no songs of its own.</summary>
+    private bool NodeMenu(int index)
+    {
+        var nodes = Nodes;
+        if (index < 0 || index >= nodes.Count)
+            return false;
+        var node = nodes[index];
+        if (node.Key == "nowplaying")
+        {
+            View.Session.Host.ShowMenu(View, QueueMenu.Build(View.Session, View));
+            return true;
+        }
+
+        var playlist = node.Key.StartsWith("playlist:", StringComparison.Ordinal) ? node.Key["playlist:".Length..] : null;
+        if (playlist is null && node.Filter is null)
+            return false;
+        var tracks = TracksOf(node, View.Session.Library?.Items ?? []).Select(t => t.ToMediaItem()).ToList();
+        if (playlist is null && tracks.Count == 0)
+            return false;
+        View.Session.Host.ShowMenu(View, GroupMenu.Build(View.Session, View, new GroupTarget(tracks)
+        {
+            Playlist = playlist,
+            PlaylistChanged = name =>
+            {
+                // Follow a renamed or copied playlist; leave a deleted one only if it was open.
+                if (name is not null)
+                    Select("playlist:" + name);
+                else if (SelectedNodeKey == node.Key)
+                    Select("playlists");
+                else
+                    Invalidate();
+            },
+        }));
+        return true;
+    }
+
+    private SongTarget TrackTarget(int index)
+    {
+        var track = _tracks[index];
+        var place = SelectedNodeKey == "nowplaying" ? SongPlace.Queue
+            : SelectedNodeKey.StartsWith("playlist:", StringComparison.Ordinal) ? SongPlace.SavedPlaylist
+            : SongPlace.Library;
+        // Under Now Playing the menu is about the queue's own item, so Play Next moves it instead of adding another.
+        var queued = place == SongPlace.Queue
+            ? View.Session.Player.CurrentPlaylist.Items.FirstOrDefault(i => string.Equals(i.Source, track.Path, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        // The row is looked up again when a choice is made: the list may have changed while the menu was open.
+        void With(Action act)
+        {
+            var row = _tracks.FindIndex(t => string.Equals(t.Path, track.Path, StringComparison.OrdinalIgnoreCase));
+            if (row < 0)
+                return;
+            SelectedTrack = row;
+            act();
+        }
+
+        // Now Playing and saved playlists are always listed in their stored order, so a row can move by its position.
+        var movable = place != SongPlace.Library;
+        return new SongTarget(queued ?? track.ToMediaItem(), place,
+            Play: () => With(() => PlayFrom(SelectedTrack)),
+            Remove: () => With(() => Press("delete")))
+        {
+            MoveUp = movable && index > 0 ? () => With(() => Press("up")) : null,
+            MoveDown = movable && index < _tracks.Count - 1 ? () => With(() => Press("down")) : null,
+        };
     }
 
     /// <summary>Width of one star in the Rating column (the renderer draws them this wide).</summary>
     public const double StarWidth = 11;
-
-    private void ShowRateMenu()
-    {
-        if (SelectedTrack < 0 || SelectedTrack >= _tracks.Count)
-            return;
-        var path = _tracks[SelectedTrack].Path;
-        string[] ratings = ["★★★★★  5 stars", "★★★★  4 stars", "★★★  3 stars", "★★  2 stars", "★  1 star", "Unrated"];
-        View.Session.Host.ShowPopup(View, ratings, -1, choice =>
-        {
-            if (choice >= 0)
-                View.Session.Library?.SetRating(path, choice == 5 ? 0 : 5 - choice);
-            _dirty = true;
-            View.Invalidate();
-        });
-    }
-
-    /// <summary>Edit Info: the host's tag editor for the selected track; the library rescans it afterwards.</summary>
-    private void EditInfo()
-    {
-        if (SelectedTrack < 0 || SelectedTrack >= _tracks.Count)
-            return;
-        View.Session.Host.RunCommand("editTags", [_tracks[SelectedTrack].Path]);
-    }
 
     private void FixInfo()
     {
@@ -640,10 +668,6 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
         BadgeAt(x, y) is not (>= 0 and var marked) ? base.ToolTipAt(x, y)
         : View.Session.HasOnlineMatch?.Invoke(_tracks[marked].Path) == true ? "Match found online. Click to look at it."
         : "Needs cleanup. Click to look at it.";
-
-    private string RemoveLabel => SelectedNodeKey == "nowplaying" ? "Remove from Now Playing"
-        : SelectedNodeKey.StartsWith("playlist:", StringComparison.Ordinal) ? "Remove from Playlist"
-        : "Delete from Library";
 
     public override double TouchScrollStep => Phone ? PhoneRowHeight : base.TouchScrollStep;
 

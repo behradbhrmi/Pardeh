@@ -57,6 +57,11 @@ internal static class EmberStyle
     public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null) =>
         new() { Text = glyph, FontFamily = Icons, FontSize = size, Foreground = brush ?? Soft, VerticalAlignment = VerticalAlignment.Center };
 
+    /// <summary>
+    /// A left click, a tap or a pen tip. A right press must not run what a row or button does: it is for a menu.
+    /// </summary>
+    public static bool IsPrimary(PointerPressedEventArgs e) => e.GetCurrentPoint(null).Properties.IsLeftButtonPressed;
+
     /// <summary>A borderless icon button with a soft hover square.</summary>
     public static Border IconButton(string glyph, string tip, Action click, IBrush? brush = null)
     {
@@ -72,7 +77,7 @@ internal static class EmberStyle
         ToolTip.SetTip(button, tip);
         button.PointerEntered += (_, _) => button.Background = Hover;
         button.PointerExited += (_, _) => button.Background = Brushes.Transparent;
-        button.PointerPressed += (_, e) => { e.Handled = true; click(); };
+        button.PointerPressed += (_, e) => { if (!IsPrimary(e)) return; e.Handled = true; click(); };
         return button;
     }
 
@@ -102,6 +107,8 @@ internal static class EmberStyle
         row.PointerExited += (_, _) => row.Background = Brushes.Transparent;
         row.PointerPressed += (_, e) =>
         {
+            if (!IsPrimary(e))
+                return;
             if (e.ClickCount >= 2)
                 (doubleClick ?? click)?.Invoke();
             else
@@ -125,7 +132,7 @@ internal static class EmberStyle
         var row = new Border { Height = 40, CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Background = Brushes.Transparent, Child = grid, Cursor = new Cursor(StandardCursorType.Hand) };
         row.PointerEntered += (_, _) => row.Background = Hover;
         row.PointerExited += (_, _) => row.Background = Brushes.Transparent;
-        row.PointerPressed += (_, _) => click();
+        row.PointerPressed += (_, e) => { if (IsPrimary(e)) click(); };
         return row;
     }
 
@@ -149,7 +156,7 @@ internal static class EmberStyle
             var chevron = Glyph("", 12);
             Grid.SetColumn(chevron, 1);
             grid.Children.Add(chevron);
-            grid.PointerPressed += (_, _) => open();
+            grid.PointerPressed += (_, e) => { if (IsPrimary(e)) open(); };
         }
 
         return grid;
@@ -228,7 +235,7 @@ internal sealed class EmberLibraryPanel : UserControl
         Grid.SetColumn(_crumb, 2);
         _crumb.Margin = new Thickness(8, 0, 0, 0);
         var more = EmberStyle.IconButton("", "More", () => { });
-        more.PointerPressed += (_, _) => MoreMenu(more);
+        more.PointerPressed += (_, e) => { if (EmberStyle.IsPrimary(e)) MoreMenu(more); };
         Grid.SetColumn(more, 3);
         var popOut = EmberStyle.IconButton("", "Open as a full page", () => _host.ShowPage(Page is "network" ? "radio" : "library"));
         Grid.SetColumn(popOut, 4);
@@ -544,7 +551,7 @@ internal sealed class EmberQueuePanel : UserControl
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Children = { new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, label } }, underline },
             };
-            cell.PointerPressed += (_, _) => Show(key);
+            cell.PointerPressed += (_, e) => { if (EmberStyle.IsPrimary(e)) Show(key); };
             Grid.SetColumn(cell, i);
             header.Children.Add(cell);
             _tabs.Add((key, underline, label, icon));
@@ -631,6 +638,8 @@ internal sealed class EmberQueuePanel : UserControl
             var row = QueueRow(items[i].Name, items[i].Duration.TotalSeconds > 0 ? EmberStyle.Time(items[i].Duration.TotalSeconds) : string.Empty, current, index == _selected);
             row.PointerPressed += (_, e) =>
             {
+                if (!EmberStyle.IsPrimary(e))
+                    return;
                 if (e.ClickCount >= 2)
                 {
                     player.PlayItem(index);
@@ -695,6 +704,8 @@ internal sealed class EmberQueuePanel : UserControl
             var row = QueueRow($"Bookmark {i + 1}", EmberStyle.Time(seconds) is { Length: > 0 } t ? t : "00:00", false, i == _selected);
             row.PointerPressed += (_, e) =>
             {
+                if (!EmberStyle.IsPrimary(e))
+                    return;
                 _selected = index;
                 player.CurrentPosition = seconds;
                 if (e.ClickCount < 2)
@@ -731,7 +742,7 @@ internal sealed class EmberQueuePanel : UserControl
         {
             var chapter = chapters[i];
             var row = QueueRow(chapter.Title, EmberStyle.Time(chapter.Start.TotalSeconds) is { Length: > 0 } t ? t : "00:00", i == current, false);
-            row.PointerPressed += (_, _) => player.CurrentPosition = chapter.Start.TotalSeconds;
+            row.PointerPressed += (_, e) => { if (EmberStyle.IsPrimary(e)) player.CurrentPosition = chapter.Start.TotalSeconds; };
             page.Children.Add(row);
         }
 

@@ -30,6 +30,12 @@ public interface ISkinHost
 
     void ShowPopup(SkinView view, IReadOnlyList<string> items, int selectedIndex, Action<int> onSelected);
 
+    /// <summary>
+    /// A context menu of Pardeh's own, with submenus, ticks and greyed rows. <see cref="ShowPopup"/> stays for skin scripts
+    /// and drop-down lists, which choose by position.
+    /// </summary>
+    void ShowMenu(SkinView view, IReadOnlyList<Menus.MenuEntry> entries);
+
     /// <summary>Shows a menu and waits for the choice (the classic POPUP.show()). Returns the index, or -1.</summary>
     int ShowPopupModal(SkinView view, IReadOnlyList<string> items);
 

@@ -51,6 +51,51 @@ public sealed class PlaylistStore(string folder)
         File.WriteAllLines(PathFor(name), ["#EXTM3U", .. sources], new UTF8Encoding(false));
     }
 
+    /// <summary>
+    /// Adds a source at the end of a playlist, creating it if needed. Unlike <see cref="Save"/> it keeps the comment lines
+    /// already in the file.
+    /// </summary>
+    public void Append(string name, string source) => Append(name, [source]);
+
+    public void Append(string name, IEnumerable<string> sources)
+    {
+        Directory.CreateDirectory(Folder);
+        var lines = ReadLines(name);
+        if (lines.Count == 0)
+            lines.Add("#EXTM3U");
+        lines.AddRange(sources);
+        WriteLines(name, lines);
+    }
+
+    /// <summary>The playlist's file.</summary>
+    public string FilePath(string name) => PathFor(name);
+
+    /// <summary>Renames a playlist. False, with nothing changed, when it is gone or another one has the new name.</summary>
+    public bool Rename(string name, string newName)
+    {
+        var from = PathFor(name);
+        var to = PathFor(newName);
+        var onlyCase = string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
+        if (!File.Exists(from) || (!onlyCase && File.Exists(to)))
+            return false;
+        File.Move(from, to);
+        return true;
+    }
+
+    /// <summary>Copies a playlist under the first free "name (2)". Returns the new name, or null when it is gone.</summary>
+    public string? Duplicate(string name)
+    {
+        var from = PathFor(name);
+        if (!File.Exists(from))
+            return null;
+        var number = 2;
+        while (File.Exists(PathFor($"{name} ({number})")))
+            number++;
+        var copy = $"{name} ({number})";
+        File.Copy(from, PathFor(copy));
+        return copy;
+    }
+
     /// <summary>Where a source is listed: playlist name and line number (comments and all).</summary>
     public IReadOnlyList<PlaylistLine> FindEntries(string source)
     {

@@ -60,6 +60,8 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         }
 
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
+        public List<IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry>> ContextMenus { get; } = [];
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) => ContextMenus.Add(entries);
         public void ShowMessage(string text) { }
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.75;
 
@@ -394,15 +396,21 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         var playlist = (PlaylistElement)view.FindById("ipl")!;
         var y = playlist.HeaderHeight + PlaylistElement.RowHeight * 1.5; // the second row
 
-        host.Choices.Enqueue(1); // Add to favourites
-        Assert.True(playlist.OnContextMenu(20, y));
-        Assert.Contains("Add to favourites", host.Menus[^1]);
+        Pardeh.Skinning.Runtime.Menus.MenuEntry Favourite()
+        {
+            Assert.True(playlist.OnContextMenu(20, y));
+            return host.ContextMenus[^1].Single(e => e.Id == "song.favourite");
+        }
+
+        var off = Favourite();
+        Assert.False(off.Checked);
+        off.Run!();
         Assert.True(store.IsFavorite("/music/alpha.mp3"));
         Assert.True(player.IsFavorite(player.CurrentPlaylist.Items[1]));
 
-        host.Choices.Enqueue(1); // Remove from favourites
-        Assert.True(playlist.OnContextMenu(20, y));
-        Assert.Contains("Remove from favourites", host.Menus[^1]);
+        var on = Favourite();
+        Assert.True(on.Checked);
+        on.Run!();
         Assert.False(store.IsFavorite("/music/alpha.mp3"));
 
         // Above the first row (the header band) there is no row to act on.

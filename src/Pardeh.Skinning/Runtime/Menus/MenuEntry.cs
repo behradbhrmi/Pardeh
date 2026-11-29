@@ -1,0 +1,68 @@
+namespace Pardeh.Skinning.Runtime.Menus;
+
+public enum MenuEntryKind { Action, Check, Radio, Submenu, Separator }
+
+/// <summary>
+/// One row of a context menu, with no UI toolkit types: the app draws it, tests read it. <see cref="Id"/> names the action
+/// ("song.playNext") wherever it appears; the text may change with the state or the place, the id does not.
+/// </summary>
+public sealed record MenuEntry
+{
+    public MenuEntryKind Kind { get; private init; }
+
+    public string Id { get; private init; } = string.Empty;
+
+    public string Text { get; private init; } = string.Empty;
+
+    public Action? Run { get; private init; }
+
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>A ticked <see cref="MenuEntryKind.Check"/> or the chosen <see cref="MenuEntryKind.Radio"/>.</summary>
+    public bool Checked { get; private init; }
+
+    /// <summary>What a double-click on the target does: drawn bold.</summary>
+    public bool IsDefault { get; init; }
+
+    /// <summary>A keymap command id (<see cref="Pardeh.Core.Input.KeyCmd"/>) whose key is shown beside the row.</summary>
+    public string? Shortcut { get; init; }
+
+    public IReadOnlyList<MenuEntry> Children { get; private init; } = [];
+
+    public static MenuEntry Item(string id, string text, Action run) => new() { Kind = MenuEntryKind.Action, Id = id, Text = text, Run = run };
+
+    public static MenuEntry Check(string id, string text, bool on, Action run) =>
+        new() { Kind = MenuEntryKind.Check, Id = id, Text = text, Checked = on, Run = run };
+
+    public static MenuEntry Radio(string id, string text, bool chosen, Action run) =>
+        new() { Kind = MenuEntryKind.Radio, Id = id, Text = text, Checked = chosen, Run = run };
+
+    public static MenuEntry Submenu(string id, string text, IEnumerable<MenuEntry> children) =>
+        new() { Kind = MenuEntryKind.Submenu, Id = id, Text = text, Children = MenuEntries.Tidy(children) };
+
+    public static MenuEntry Separator { get; } = new() { Kind = MenuEntryKind.Separator };
+}
+
+public static class MenuEntries
+{
+    /// <summary>
+    /// Drops separators that would be first, last or doubled, and submenus with nothing in them, so a builder can leave
+    /// rows out without looking at what is around them.
+    /// </summary>
+    public static IReadOnlyList<MenuEntry> Tidy(IEnumerable<MenuEntry> entries)
+    {
+        var kept = new List<MenuEntry>();
+        foreach (var entry in entries)
+        {
+            if (entry.Kind == MenuEntryKind.Submenu && entry.Children.Count == 0)
+                continue;
+            if (entry.Kind == MenuEntryKind.Separator && (kept.Count == 0 || kept[^1].Kind == MenuEntryKind.Separator))
+                continue;
+            kept.Add(entry);
+        }
+
+        if (kept.Count > 0 && kept[^1].Kind == MenuEntryKind.Separator)
+            kept.RemoveAt(kept.Count - 1);
+        return kept;
+    }
+}

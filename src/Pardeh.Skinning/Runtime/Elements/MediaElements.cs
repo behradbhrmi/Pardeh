@@ -1,6 +1,7 @@
 using Pardeh.Skinning.Imaging;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Model;
+using Pardeh.Skinning.Runtime.Menus;
 using Pardeh.Skinning.Runtime.Scripting;
 
 namespace Pardeh.Skinning.Runtime.Elements;
@@ -394,43 +395,55 @@ public sealed class PlaylistElement(SkinView view, SkinNode node, SkinElement? p
     }
 
     /// <summary>
-    /// Long press or right-click on an item: Play, Add to / Remove from favourites, Remove, Move Up, Move Down, and for a
-    /// file of the library, what can be done with the song.
+    /// Long press or right-click: an item has the song menu (<see cref="SongMenu"/>), the empty space below the items the
+    /// queue's (<see cref="QueueMenu"/>).
     /// </summary>
     public override bool OnContextMenu(double x, double y)
     {
-        var player = View.Session.Player;
-        var list = player.CurrentPlaylist;
+        var list = View.Session.Player.CurrentPlaylist;
         var index = IndexAt(y);
-        if (index < 0 || index >= list.Count || JumpAt(x, y) >= 0)
+        if (y < HeaderHeight || JumpAt(x, y) >= 0)
             return false;
+        if (index < 0 || index >= list.Count)
+        {
+            View.Session.Host.ShowMenu(View, QueueMenu.Build(View.Session, View, list.CurrentIndex >= 0 ? ScrollToCurrent : null));
+            return true;
+        }
+
         SelectedIndex = index;
         View.Invalidate();
         var item = list.Items[index];
-        var favorite = player.IsFavorite(item);
-        List<string> items = ["Play", favorite ? "Remove from favourites" : "Add to favourites", "Remove from list", "Move up", "Move down"];
-        // Only files can be fixed, not streams.
-        var fixAt = View.Session.CanFixInfo?.Invoke(item.Source) == true ? items.Count : -1;
-        if (fixAt >= 0)
-            items.Add("Fix Info...");
-        var findAt = View.Session.CanFindCopies?.Invoke(item.Source) == true ? items.Count : -1;
-        if (findAt >= 0)
-            items.Add("Find Copies and Similar...");
-        View.Session.Host.ShowPopup(View, items, -1, choice =>
-        {
-            switch (choice)
-            {
-                case 0: player.PlayItem(index); break;
-                case 1 when player.Favorites is not null: player.SetFavorite(!favorite, item); break;
-                case 2: list.RemoveAt(index); SelectedIndex = -1; break;
-                case 3 when index > 0: list.Move(index, index - 1); SelectedIndex = index - 1; break;
-                case 4 when index < list.Count - 1: list.Move(index, index + 1); SelectedIndex = index + 1; break;
-                case >= 0 when choice == fixAt: View.Session.Host.RunCommand("fixInfo", [item.Source]); break;
-                case >= 0 when choice == findAt: View.Session.Host.RunCommand("findCopies", [item.Source]); break;
-            }
 
+        // The row is looked up again when a choice is made: the list may have changed while the menu was open.
+        int Row() => list.Items.ToList().FindIndex(i => ReferenceEquals(i, item));
+        void With(Action<int> act)
+        {
+            if (Row() is >= 0 and var row)
+                act(row);
             View.Invalidate();
-        });
+        }
+
+        Action? Move(int step) => index + step >= 0 && index + step < list.Count
+            ? () => With(row =>
+            {
+                if (row + step < 0 || row + step >= list.Count)
+                    return;
+                list.Move(row, row + step);
+                SelectedIndex = row + step;
+            })
+            : null;
+
+        View.Session.Host.ShowMenu(View, SongMenu.Build(View.Session, View, new SongTarget(item, SongPlace.Queue,
+            Play: () => With(View.Session.Player.PlayItem),
+            Remove: () => With(row =>
+            {
+                list.RemoveAt(row);
+                SelectedIndex = -1;
+            }))
+        {
+            MoveUp = Move(-1),
+            MoveDown = Move(1),
+        }));
         return true;
     }
 

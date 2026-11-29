@@ -1482,12 +1482,7 @@ internal sealed partial class MobileLibraryView : UserControl
     [
         .. _host.CanFixInfo(item.Path) ? new (string, Action)[] { ("Fix info...", () => _host.FixInfo(item.Path)) } : [],
         ("Play", () => _player.OpenItems([item.ToMediaItem()], 0)),
-        ("Play next", () =>
-        {
-            var list = _player.CurrentPlaylist;
-            list.Add(item.ToMediaItem());
-            list.Move(list.Count - 1, Math.Min(list.Count - 1, list.CurrentIndex + 1));
-        }),
+        ("Play next", () => _player.CurrentPlaylist.PlayNext(item.ToMediaItem())),
         ("Add to queue", () => _player.CurrentPlaylist.Add(item.ToMediaItem())),
         ("Add to playlist...", () => PlaylistPicker(item)),
         (IsFavorite(item.Path) ? "Remove from favourites" : "Add to favourites", () => ToggleFavorite(item)),

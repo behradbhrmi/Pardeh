@@ -133,6 +133,8 @@ internal sealed class SkinPreview(IImageDecoder decoder, Func<WmpResources?> res
         public void LaunchUrl(string url) { }
         public void ShowPopup(SkinView view, IReadOnlyList<string> items, int selectedIndex, Action<int> onSelected) { }
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
+
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) { }
         public void ShowMessage(string text) { }
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.6;
         public object? RunCommand(string name, IReadOnlyList<object?> args) => null;

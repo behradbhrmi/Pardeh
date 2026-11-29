@@ -1325,11 +1325,12 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     /// <summary>
     /// PARDEH_SNAPSHOT_MENU=View (or View/3: also open item 3's submenu) opens that menu-bar menu and renders it
     /// to &lt;snapshot&gt;-menu.png (and -submenu.png), to check menu styling without screen capture.
+    /// Song, Queue and Group render those context menus for the queue as it is.
     /// </summary>
     private void SnapshotMenu(string spec, string path)
     {
         var parts = spec.Split('/');
-        var menu = new ContextMenu { ItemsSource = MenuItems(parts[0]) };
+        var menu = new ContextMenu { ItemsSource = SnapshotContextMenu(parts[0]) ?? MenuItems(parts[0]) };
         menu.Open(_framed ? _frame : _canvas);
         var stem = Path.Combine(Path.GetDirectoryName(path) ?? ".", Path.GetFileNameWithoutExtension(path));
 
@@ -1360,7 +1361,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                         Save(menu, stem + "-menu-selected.png");
                         Log($"Submenu snapshot saved to {stem}-submenu.png");
                     }
-                }, TimeSpan.FromMilliseconds(600));
+                }, TimeSpan.FromMilliseconds(2500));
             }
         }, TimeSpan.FromMilliseconds(600));
     }
@@ -2178,6 +2179,13 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             case "libraryaddfiles":
                 Dispatcher.UIThread.Post(AddFilesToLibrary);
                 return null;
+            case "appmenu": // a zone's own menu leads back to the app menu; posted, so that menu has closed
+                Dispatcher.UIThread.Post(ShowAppMenu);
+                return null;
+            case "copytext":
+                var copied = Arg(0);
+                Dispatcher.UIThread.Post(() => CopyText(copied));
+                return null;
             case "reveal":
                 var revealPath = Arg(0);
                 if (File.Exists(revealPath))
@@ -2442,10 +2450,10 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     private static readonly string[] DesktopOnlyItems = ["Title Bar and Menu Bar", "Exit", "Always on top", "Minimize", "Maximize"];
 
     /// <summary>Android: drops the window-only items (title bar, exit …) and separators left dangling.</summary>
-    private static object[] WithoutDesktopItems(object[] items)
+    internal static object[] WithoutDesktopItems(object[] items)
     {
         var kept = new List<object>();
-        foreach (var item in items.Where(i => i is not MenuItem { Header: string h } || !DesktopOnlyItems.Contains(h)))
+        foreach (var item in items.Where(i => i is not MenuItem { Header: string h } || !DesktopOnlyItems.Contains(h, StringComparer.OrdinalIgnoreCase)))
         {
             if (item is Separator && (kept.Count == 0 || kept[^1] is Separator))
                 continue;
