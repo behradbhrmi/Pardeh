@@ -294,7 +294,7 @@ internal sealed partial class SkinRenderer
     /// every column (or row) of the bitmap is the same, one stretched copy gives the same picture. aero10 made 4,500 image
     /// draws a frame for its strips, which was most of what its window cost the render thread.
     /// </summary>
-    private static void Tile(DrawingContext context, SkinBitmap bitmap, Rect area)
+    internal static void Tile(DrawingContext context, SkinBitmap bitmap, Rect area)
     {
         double tileW = bitmap.LogicalWidth, tileH = bitmap.LogicalHeight;
         if (area.Width <= 0 || area.Height <= 0 || tileW <= 0 || tileH <= 0)
