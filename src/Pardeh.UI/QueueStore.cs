@@ -47,7 +47,7 @@ internal sealed class QueueStore
                 }
 
                 if (changed)
-                    File.WriteAllText(FilePath, JsonSerializer.Serialize(state with { Items = items, Index = Math.Clamp(index, 0, Math.Max(0, items.Count - 1)) }));
+                    Pardeh.Core.Storage.DataFiles.Write(FilePath, JsonSerializer.Serialize(state with { Items = items, Index = Math.Clamp(index, 0, Math.Max(0, items.Count - 1)) }));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -57,6 +57,10 @@ internal sealed class QueueStore
 
     private readonly MediaPlayer _player;
     private string? _lastJson;
+    private readonly Pardeh.Core.Storage.BackgroundFile _file = new(FilePath);
+
+    /// <summary>Writes a queue still waiting to be saved: when the app closes or goes to the background.</summary>
+    public void Flush() => _file.Flush();
 
     public QueueStore(MediaPlayer player) => _player = player;
 
@@ -83,8 +87,8 @@ internal sealed class QueueStore
             if (json == _lastJson)
                 return;
             _lastJson = json;
-            Directory.CreateDirectory(AppPaths.DataDirectory);
-            File.WriteAllText(FilePath, json);
+            // Saved every few seconds while playing, from the UI thread: the writing happens elsewhere.
+            _file.Save(() => System.Text.Encoding.UTF8.GetBytes(json));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

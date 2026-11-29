@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Pardeh.Core.Playback;
+using Pardeh.Core.Storage;
 
 namespace Pardeh.Core.Library;
 
@@ -62,7 +63,13 @@ public sealed class MediaLibrary
     {
         _reader = reader;
         _cachePath = cachePath;
+        _cache = new BackgroundFile(cachePath);
     }
+
+    private readonly BackgroundFile _cache;
+
+    /// <summary>Writes a play count still waiting to be saved: when the app closes or goes to the background.</summary>
+    public void Flush() => _cache.Flush();
 
     /// <summary>Folders the library watches (default: the user's Music and Videos folders).</summary>
     public List<string> Folders { get; } =
@@ -492,8 +499,7 @@ public sealed class MediaLibrary
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new Settings(Folders.ToList(), _files.ToList(), _removed.ToList())));
+            DataFiles.Write(SettingsPath, JsonSerializer.Serialize(new Settings(Folders.ToList(), _files.ToList(), _removed.ToList())));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -569,9 +575,9 @@ public sealed class MediaLibrary
     public void SetRating(string path, int stars) => Update(path, item => item with { Rating = Math.Clamp(stars, 0, 5) });
 
     /// <summary>Counts a play (called when an item starts).</summary>
-    public void RecordPlay(string path) => Update(path, item => item with { PlayCount = item.PlayCount + 1, LastPlayed = DateTime.UtcNow });
+    public void RecordPlay(string path) => Update(path, item => item with { PlayCount = item.PlayCount + 1, LastPlayed = DateTime.UtcNow }, atOnce: false);
 
-    private void Update(string path, Func<LibraryItem, LibraryItem> change)
+    private void Update(string path, Func<LibraryItem, LibraryItem> change, bool atOnce = true)
     {
         List<LibraryItem> items;
         lock (_gate)
@@ -584,7 +590,12 @@ public sealed class MediaLibrary
             _items = items;
         }
 
-        SaveCache(items);
+        // What the user gave a track is on disk before this returns. A play count comes with every track that starts, on the UI
+        // thread: the whole library is not written while that waits.
+        if (atOnce)
+            SaveCache(items);
+        else
+            QueueCache(items);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -626,15 +637,13 @@ public sealed class MediaLibrary
         _rescanSoon?.Dispose();
         _rescanSoon = new Timer(_ => ScanAsync(), null, TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
     }
+    // A published list is never changed afterwards (every change makes a new one), so it can be written from any thread.
+    private void QueueCache(List<LibraryItem> items) => _cache.Save(() => JsonSerializer.SerializeToUtf8Bytes(items));
+
+    /// <summary>Writes the library before returning, for the changes that must not be lost.</summary>
     private void SaveCache(List<LibraryItem> items)
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
-            File.WriteAllText(_cachePath, JsonSerializer.Serialize(items));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        QueueCache(items);
+        _cache.Flush();
     }
 }

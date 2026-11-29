@@ -324,8 +324,7 @@ public sealed class AppSettings
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDirectory);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            Pardeh.Core.Storage.DataFiles.Write(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

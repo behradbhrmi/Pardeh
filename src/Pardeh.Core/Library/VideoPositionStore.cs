@@ -87,8 +87,8 @@ public sealed class VideoPositionStore
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_entries));
+            // Written every few seconds while a video plays: swapped in whole, without waiting for the disk.
+            Storage.DataFiles.Write(_path, JsonSerializer.Serialize(_entries), toDisk: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -131,7 +131,13 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         AppVisibility.Changed += foreground =>
         {
             if (!foreground)
-                Dispatcher.UIThread.Post(_player.SaveVideoPosition);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    // A phone may end the app while it is in the background: nothing stays waiting to be written.
+                    _player.SaveVideoPosition();
+                    _library.Flush();
+                    _queueStore?.Flush();
+                });
         };
         _player.ReplayGain = Enum.TryParse<Pardeh.Core.Playback.ReplayGainMode>(AppSettings.Current.ReplayGain, true, out var levelling) ? levelling : Pardeh.Core.Playback.ReplayGainMode.Off;
         StartNotices();
@@ -1727,7 +1733,9 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         StopDuplicates();
         _queueTimer?.Stop();
         _queueStore?.Save();
+        _queueStore?.Flush();
         _player.SaveVideoPosition();
+        _library.Flush();
         _player.Loudness?.Dispose();
         _integration?.Dispose();
         _timer.Stop();

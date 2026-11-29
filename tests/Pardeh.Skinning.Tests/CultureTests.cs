@@ -141,6 +141,7 @@ public sealed class CultureTests : IDisposable
         first.LoadCache();
         first.SetRating(path, 4);
         first.RecordPlay(path);
+        first.Flush(); // a play count is written in the background; the app does this when it closes
 
         var second = new MediaLibrary(new FakeInfoReader(), cache);
         second.LoadCache();
