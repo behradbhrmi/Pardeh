@@ -609,6 +609,10 @@ internal sealed class SkinCanvas : Control
         return null;
     }
 
+    // Each Cursor holds a native handle: made once, not on every hover.
+    private static readonly Lazy<Cursor> HandCursor = new(() => new Cursor(StandardCursorType.Hand));
+    private static readonly Lazy<Cursor> ResizeCursor = new(() => new Cursor(StandardCursorType.BottomRightCorner));
+
     private void SetHovered(SkinElement? element)
     {
         if (element == _hovered)
@@ -619,10 +623,10 @@ internal sealed class SkinCanvas : Control
         Cursor = element is null || !OperatingSystem.IsAndroid() && element.MovesWindow
             ? Cursor.Default
             : string.Equals(element.Cursor, "sizenwse", StringComparison.OrdinalIgnoreCase)
-                ? new Cursor(StandardCursorType.BottomRightCorner)
+                ? ResizeCursor.Value
                 : string.Equals(element.Cursor, "system", StringComparison.OrdinalIgnoreCase)
                     ? Cursor.Default
-                    : new Cursor(StandardCursorType.Hand);
+                    : HandCursor.Value;
         InvalidateVisual();
     }
 

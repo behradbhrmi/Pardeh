@@ -78,14 +78,30 @@ internal sealed class NavaPlayer : IDisposable
 
     private static TimeSpan Max0(TimeSpan t) => t < TimeSpan.Zero ? TimeSpan.Zero : t;
 
+    private static readonly TimeSpan PositionWait = TimeSpan.FromMilliseconds(5);
+    private long _lastPosition; // ticks
+
     public TimeSpan Position
     {
         get
         {
             if (Volatile.Read(ref _pendingSeek) is >= 0 and var seeking)
                 return TimeSpan.FromSeconds(seeking); // a seek is in progress: show where it is going
-            lock (_sync)
-                return Max0((_reader?.CurrentTime ?? TimeSpan.Zero) - TimeSpan.FromSeconds(_stretcher?.PendingSourceSeconds ?? 0));
+            // The audio thread holds the lock while it decodes, disk reads included. On a slow drive that can take seconds, and
+            // the interface asks many times a second: it waits only a moment, then gets the last place read (the sound is not
+            // moving either).
+            if (!_sync.TryEnter(PositionWait))
+                return TimeSpan.FromTicks(Volatile.Read(ref _lastPosition));
+            try
+            {
+                var now = Max0((_reader?.CurrentTime ?? TimeSpan.Zero) - TimeSpan.FromSeconds(_stretcher?.PendingSourceSeconds ?? 0));
+                Volatile.Write(ref _lastPosition, now.Ticks);
+                return now;
+            }
+            finally
+            {
+                _sync.Exit();
+            }
         }
         set
         {
@@ -94,6 +110,7 @@ internal sealed class NavaPlayer : IDisposable
             if (_reader is not { } reader)
                 return;
             var clamped = value < TimeSpan.Zero ? TimeSpan.Zero : value > reader.TotalTime ? reader.TotalTime : value;
+            Volatile.Write(ref _lastPosition, clamped.Ticks); // never the place before the seek, even while the lock is busy after it
             Volatile.Write(ref _pendingSeek, clamped.TotalSeconds);
             StartSeekWorker();
         }
@@ -245,6 +262,7 @@ internal sealed class NavaPlayer : IDisposable
             _reader = reader;
             _stretcher = stretcher;
             _pipeline = pipeline;
+            _lastPosition = 0;
         }
 
         _readAhead = opened as ReadAheadSource;
@@ -280,6 +298,7 @@ internal sealed class NavaPlayer : IDisposable
             _reader = null;
             _readAhead = null;
             _pipeline = null;
+            _lastPosition = 0;
         }
     }
 
@@ -564,6 +583,7 @@ internal sealed class NavaPlayer : IDisposable
     {
         Interlocked.Increment(ref _trackGeneration);
         Volatile.Write(ref _pendingSeek, -1); // a seek still waiting belonged to the track that ended
+        Volatile.Write(ref _lastPosition, 0);
         _chapters = chapters;
         _tracks.Clear();
         _tracks.AddRange(tracks);
