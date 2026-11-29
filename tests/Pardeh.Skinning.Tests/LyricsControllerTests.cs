@@ -307,6 +307,8 @@ public sealed class LyricsControllerTests : IDisposable
         var controller = Create(_ => Four());
         _playback.Play(Track("one"));
         await WaitUntil(() => controller.Current is not null);
+        // The lyrics are there a moment before they are announced, on the loading thread: wait for the announcement too.
+        await WaitUntil(() => _events.Contains(LyricsChangeKind.Lyrics));
         controller.Dispose();
         _events.Clear();
 
