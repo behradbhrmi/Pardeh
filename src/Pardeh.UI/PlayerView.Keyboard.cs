@@ -50,6 +50,12 @@ internal sealed partial class PlayerView
             return;
         }
 
+        if (e.Key == Key.Escape && !_fullScreen && DismissQuickPanel())
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (Keymaps.ChordOf(e) is { } chord && Keymaps.Current.CommandFor(chord) is { } command && RunKeyCommand(command))
             e.Handled = true;
         // The Menu key and Shift+F10 open a menu, unless a keymap gave them to something else.

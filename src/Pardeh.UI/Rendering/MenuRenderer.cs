@@ -53,23 +53,30 @@ internal static class MenuRenderer
     private static string Escape(string text) => text.Replace("_", "__");
 
     /// <summary>
-    /// The rows' texts, each with an underscore before its access key: the first letter of a word that no row above has
-    /// taken, else any free letter. Only Latin letters; a row with none free has no key.
+    /// The rows' texts, each with an underscore before its access key. First each row, from the top, takes the first letter
+    /// of one of its words; then the rows left take any free letter, so that a word's first letter is never lost to a
+    /// letter from the middle of a row above. Only Latin letters; a row with none free has no key.
     /// </summary>
     internal static List<string> WithAccessKeys(IReadOnlyList<MenuEntry> entries)
     {
         var taken = new HashSet<char>();
-        return entries.Select(entry =>
+        var keys = new int?[entries.Count];
+        foreach (var wordStartsOnly in new[] { true, false })
         {
-            var text = entry.Text;
-            bool Free(int i) => char.IsAsciiLetter(text[i]) && !taken.Contains(char.ToUpperInvariant(text[i]));
-            var letters = Enumerable.Range(0, text.Length).ToList();
-            var at = letters.Where(i => (i == 0 || text[i - 1] is ' ' or '-' or '"') && Free(i)).Concat(letters.Where(Free)).Cast<int?>().FirstOrDefault();
-            if (at is not { } key || entry.Kind == MenuEntryKind.Separator)
-                return Escape(text);
-            taken.Add(char.ToUpperInvariant(text[key]));
-            return Escape(text[..key]) + "_" + Escape(text[key..]);
-        }).ToList();
+            for (var row = 0; row < entries.Count; row++)
+            {
+                var text = entries[row].Text;
+                for (var i = 0; keys[row] is null && i < text.Length; i++)
+                {
+                    if (char.IsAsciiLetter(text[i]) && (!wordStartsOnly || i == 0 || text[i - 1] is ' ' or '-' or '"') && taken.Add(char.ToUpperInvariant(text[i])))
+                        keys[row] = i;
+                }
+            }
+        }
+
+        return entries.Select((entry, row) => keys[row] is { } key
+            ? Escape(entry.Text[..key]) + "_" + Escape(entry.Text[key..])
+            : Escape(entry.Text)).ToList();
     }
 
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");

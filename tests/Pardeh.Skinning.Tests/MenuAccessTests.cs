@@ -25,6 +25,10 @@ public sealed class MenuAccessTests
     }
 
     [Fact]
+    public void A_words_first_letter_is_not_lost_to_a_letter_inside_a_row_above() =>
+        Assert.Equal(["_Pause", "Pl_ayback", "_Lyrics"], MenuRenderer.WithAccessKeys([Item("a", "Pause"), Item("b", "Playback"), Item("c", "Lyrics")]));
+
+    [Fact]
     public void A_row_whose_letters_are_all_taken_has_none()
     {
         var headers = MenuRenderer.WithAccessKeys([Item("a", "A"), Item("b", "B"), Item("c", "Ab")]);

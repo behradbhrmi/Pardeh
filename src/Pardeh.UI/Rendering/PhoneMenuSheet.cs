@@ -35,7 +35,13 @@ internal sealed class PhoneMenuSheet : UserControl
         DockPanel.SetDock(_back, Dock.Left);
         head.Children.AddRange([_back, new Border { Padding = new Thickness(16, 0), Child = _title }]);
         DockPanel.SetDock(head, Dock.Top);
-        _scroll = new ScrollViewer { Content = _rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        // No scrollbar: the rows are dragged, and a bar would lie over their chevrons.
+        _scroll = new ScrollViewer
+        {
+            Content = _rows,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
+        };
         _panel = new Border
         {
             Background = new SolidColorBrush(theme.Card),

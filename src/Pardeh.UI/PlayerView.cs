@@ -126,6 +126,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             _canvas.PressLog = Log;
         _canvas.ContextRequestedOnSkin += (_, _) => ShowSurfaceMenu();
         _canvas.ZoneMenu = ShowZoneMenu;
+        _canvas.PointerPressed += (_, _) => DismissQuickPanel();
 
         // ~60 Hz: smooth video and visualizations (30 ms beat against 24 / 30 fps video and looked jerky).
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => OnTick());

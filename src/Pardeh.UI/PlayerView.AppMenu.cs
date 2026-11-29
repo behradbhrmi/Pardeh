@@ -145,7 +145,23 @@ internal sealed partial class PlayerView : IAppMenuHost
         else if (((IAppMenuHost)this).PhoneLook)
             ShowPane("skins");
         else if (_quickPanel is not { IsVisible: true, Tab: "video" })
+        {
             ToggleQuickPanel("video");
+            // Ember has a button that closes its panel; elsewhere Esc or a press on the player does.
+            _quickPanelDismisses = CurrentFullModeKey() != "ember";
+        }
+    }
+
+    private bool _quickPanelDismisses;
+
+    /// <summary>Closes the video panel opened from a menu, where the look has no button for it. False when it is not open.</summary>
+    private bool DismissQuickPanel()
+    {
+        if (!_quickPanelDismisses || _quickPanel is not { IsVisible: true })
+            return false;
+        _quickPanelDismisses = false;
+        CloseQuickPanel();
+        return true;
     }
 
     IReadOnlyList<MenuChoice> IAppMenuHost.RecentAddresses =>

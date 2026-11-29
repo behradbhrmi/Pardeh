@@ -28,7 +28,12 @@ internal sealed class LyricsPanel : UserControl, IDisposable
         InWindow = inWindow;
         var package = WmzLoader.FromFiles(
             new() { ["lyrics.wms"] = Encoding.UTF8.GetBytes(Markup(theme, inWindow, width, height)) }, "pardeh://lyrics-panel");
-        _session = new SkinSession(package, player, new PanelHost(this, main, command), new AvaloniaImageDecoder(), new NoPreferences()) { Lyrics = feed };
+        _session = new SkinSession(package, player, new PanelHost(this, main, command), new AvaloniaImageDecoder(), new NoPreferences())
+        {
+            Lyrics = feed,
+            // Over the video the menu can move the lyrics out; their own window is already that.
+            CanShowLyricsWindow = () => !inWindow,
+        };
         _session.Start();
         _canvas.View = _session.CurrentView;
         Content = _canvas;
@@ -154,13 +159,12 @@ internal sealed class LyricsPanel : UserControl, IDisposable
 
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
 
-        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) =>
-            // This is the lyrics' own window, and the player menu belongs to the player's.
-            MenuKeyboard.Attach(new ContextMenu
-            {
-                ItemsSource = MenuRenderer.Build(Pardeh.Skinning.Runtime.Menus.MenuEntries.Tidy(entries.Where(e => e.Id is not ("lyrics.ownWindow" or "zone.playerMenu"))),
-                    UiTheme.ModernMenuLook, accessKeys: true),
-            }).Open(panel._canvas);
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries)
+        {
+            // The player menu belongs to the player's window, so the lyrics' own window leaves it out.
+            var rows = Pardeh.Skinning.Runtime.Menus.MenuEntries.Tidy(entries.Where(e => !panel.InWindow || e.Id != "zone.playerMenu"));
+            MenuKeyboard.Attach(new ContextMenu { ItemsSource = MenuRenderer.Build(rows, UiTheme.ModernMenuLook, accessKeys: true) }).Open(panel._canvas);
+        }
 
         public void ShowMessage(string text) => main.ShowMessage(text);
 
@@ -174,7 +178,8 @@ internal sealed class LyricsPanel : UserControl, IDisposable
                 return null;
             }
 
-            return name.Equals("lyrics", StringComparison.OrdinalIgnoreCase) ? main.RunCommand(name, args) : null;
+            // The lyrics themselves, and what their menu asks of the player.
+            return name.ToLowerInvariant() is "lyrics" or "copytext" or "lyricswindow" or "appmenu" ? main.RunCommand(name, args) : null;
         }
 
         public void Log(string message) => main.Log(message);
