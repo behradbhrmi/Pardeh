@@ -29,7 +29,7 @@ internal sealed partial class SkinRenderer
         var selected = index == list.SelectedIndex;
         var rightPad = 14.0 + (list.JumpVisible ? PlaylistElement.JumpGutter - 6 : 0);
 
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
+        CachedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
             TextCache.Line(text, UiTheme.Typeface(bold), size, color, maxWidth);
 
         var card = new Rect(6, y + 2, list.Width - 12 - (list.JumpVisible ? PlaylistElement.JumpGutter - 6 : 0), rowH - 4);

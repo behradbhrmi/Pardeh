@@ -27,7 +27,7 @@ internal sealed partial class FullScreenControls
         var title = media?.Name ?? string.Empty;
         // Only a name made from the file's name is tidied: a title tag is what its author wrote.
         if (video && settings.FullScreenCleanTitle && media is not null && IsFileName(media))
-            title = PlaybackText.CleanVideoTitle(title);
+            title = Tidied(title);
 
         var chips = new List<Chip>();
         if (video)
@@ -82,6 +82,16 @@ internal sealed partial class FullScreenControls
             : settings.FullScreenShowRemaining ? "−" + MediaPlayer.FormatTime(Math.Ceiling(duration - position))
             : MediaPlayer.FormatTime(duration);
         return new Facts(title, chips, PlaybackText.EndsAt(Now(), position, duration, player.Rate), chapterText, total, right, MediaPlayer.FormatTime(position));
+    }
+
+    private (string Name, string Title) _tidied = (string.Empty, string.Empty);
+
+    /// <summary>The name tidied into a title, worked out once for each name: it takes several searches, and this is asked every frame.</summary>
+    private string Tidied(string name)
+    {
+        if (!string.Equals(_tidied.Name, name, StringComparison.Ordinal))
+            _tidied = (name, PlaybackText.CleanVideoTitle(name));
+        return _tidied.Title;
     }
 
     private static bool IsFileName(MediaItem media) =>
@@ -187,7 +197,7 @@ internal sealed partial class FullScreenControls
                 var rail = new Rect(_volume.X, area.Center.Y - 2, _volume.Width, 4);
                 context.DrawRectangle(Rail, null, rail, 2, 2);
                 context.DrawRectangle(theme.AccentBrush, null, new Rect(rail.X, rail.Y, rail.Width * level, rail.Height), 2, 2);
-                context.DrawEllipse(theme.AccentBrush, new Pen(theme.Ink, 2), new Point(rail.X + rail.Width * level, area.Center.Y), 5.5, 5.5);
+                context.DrawEllipse(theme.AccentBrush, Stroke(theme.Ink, 2), new Point(rail.X + rail.Width * level, area.Center.Y), 5.5, 5.5);
             }),
             new Item("percent", 42, 9, (context, theme, area) =>
                 TextAt(context, Format(string.Create(CultureInfo.InvariantCulture, $"{(player.Mute ? 0 : player.Volume):0}%"), 12.5, theme.Dim), area.X + 2, area.Center.Y)),
@@ -359,7 +369,7 @@ internal sealed partial class FullScreenControls
             context.FillRectangle(MarkerInk, new Rect(At(marker.Seconds) - 1.5, rail.Y - 7, 3, 6));
 
         var held = _dragging == "seek" || (_pointer is { } p && _seek.Inflate(new Thickness(2, 4)).Contains(p));
-        context.DrawEllipse(theme.AccentBrush, new Pen(theme.Ink, 3), new Point(knob, rail.Center.Y), held ? 8 : 6.5, held ? 8 : 6.5);
+        context.DrawEllipse(theme.AccentBrush, Stroke(theme.Ink, 3), new Point(knob, rail.Center.Y), held ? 8 : 6.5, held ? 8 : 6.5);
     }
 
     private void DrawThinLine(DrawingContext context, Size area, MediaPlayer player)
@@ -412,7 +422,7 @@ internal sealed partial class FullScreenControls
             if (!fits.Contains(chip))
                 continue;
             var box = new Rect(x, centreY - 10, text.Width + 14, 20);
-            context.DrawRectangle(ChipBack, new Pen(chip.State ? theme.AccentBrush : theme.Edge, 1), box, 3, 3);
+            context.DrawRectangle(ChipBack, Stroke(chip.State ? theme.AccentBrush : theme.Edge), box, 3, 3);
             TextAt(context, text, x + 7, centreY);
             x += box.Width + 6;
         }
@@ -451,7 +461,7 @@ internal sealed partial class FullScreenControls
         const double height = 94;
         var bar = new Rect(0, area.Height - height, area.Width, height);
         context.FillRectangle(theme.Surface, bar);
-        context.DrawLine(new Pen(theme.Edge, 1), bar.TopLeft, bar.TopRight);
+        context.DrawLine(Stroke(theme.Edge), bar.TopLeft, bar.TopRight);
         _regions.Add(bar);
         _topInset = 0;
         _bottomInset = height;

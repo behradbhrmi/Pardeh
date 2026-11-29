@@ -219,15 +219,15 @@ internal sealed partial class SkinRenderer
     }
 
     /// <summary>One cached line in the colour of <paramref name="brush"/>; a brush that is more than a colour is laid out afresh.</summary>
-    private static FormattedText LineIn(string text, Typeface typeface, double size, IBrush brush, double maxWidth) =>
+    private static CachedText LineIn(string text, Typeface typeface, double size, IBrush brush, double maxWidth) =>
         brush is ISolidColorBrush { Opacity: >= 1 } solid
             ? TextCache.Line(text, typeface, size, solid.Color, maxWidth)
-            : new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, brush)
+            : new CachedText(new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, brush)
             {
                 MaxTextWidth = Math.Max(1, maxWidth),
                 MaxLineCount = 1,
                 Trimming = TextTrimming.CharacterEllipsis,
-            };
+            });
 
     private static void Fill(DrawingContext context, int? rgb, Rect rect)
     {
@@ -351,23 +351,52 @@ internal sealed partial class SkinRenderer
         }
     }
 
+    /// <summary>
+    /// The last subtitle drawn, laid out and outlined. A line stays on screen for seconds, and shaping it and tracing its
+    /// outline again on every frame cost more than drawing it.
+    /// </summary>
+    private sealed record Subtitle(string Text, double Size, double Width, CultureInfo Culture, CachedText Words, Geometry? Outline, IPen Pen);
+
+    [ThreadStatic]
+    private static Subtitle? _subtitle;
+
+    private static Subtitle LayOutSubtitle(string text, double size, double width)
+    {
+        if (_subtitle is { } kept && kept.Size == size && kept.Width == width && string.Equals(kept.Text, text, StringComparison.Ordinal)
+            && ReferenceEquals(kept.Culture, CultureInfo.CurrentUICulture))
+            return kept;
+        var face = TextCache.Face("Segoe UI", FontStyle.Normal, FontWeight.SemiBold);
+        // The outline is traced once with the text's box at the corner, and moved to where the text goes.
+        var direction = Pardeh.Core.Playback.Subtitles.IsRightToLeft(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        var traced = new FormattedText(text, CultureInfo.CurrentUICulture, direction, face, size, Brushes.White)
+        {
+            MaxTextWidth = width,
+            TextAlignment = TextAlignment.Center,
+        };
+        return _subtitle = new Subtitle(text, size, width, CultureInfo.CurrentUICulture,
+            direction == FlowDirection.RightToLeft
+                ? TextCache.Block(text, face, size, Brushes.White, direction, width, TextAlignment.Center)
+                : TextCache.Get(text, face, size, Colors.White, width, alignment: TextAlignment.Center),
+            traced.BuildGeometry(default),
+            TextCache.Pen(Color.FromArgb(230, 0, 0, 0), Math.Max(2, size / 8), join: PenLineJoin.Round));
+    }
+
     /// <summary>Subtitles: white with a dark outline, centred near the bottom of the picture, sized to it.</summary>
     private static void DrawSubtitle(DrawingContext context, string text, Rect picture, bool fullScreen, double floor)
     {
         var size = Math.Clamp(picture.Height / 18, 11, 44);
-        var direction = Pardeh.Core.Playback.Subtitles.IsRightToLeft(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, direction,
-            new Typeface("Segoe UI", FontStyle.Normal, FontWeight.SemiBold), size, Brushes.White)
+        var width = Math.Max(1, picture.Width * 0.9);
+        var subtitle = LayOutSubtitle(text, size, width);
+        var height = subtitle.Words.Height;
+        var origin = new Point(picture.X + (picture.Width - width) / 2,
+            Math.Min(picture.Bottom - height - picture.Height * (fullScreen ? 0.1 : 0.05), floor - height - 6));
+        if (subtitle.Outline is not null)
         {
-            MaxTextWidth = Math.Max(1, picture.Width * 0.9),
-            TextAlignment = TextAlignment.Center,
-        };
-        var origin = new Point(picture.X + (picture.Width - formatted.MaxTextWidth) / 2,
-            Math.Min(picture.Bottom - formatted.Height - picture.Height * (fullScreen ? 0.1 : 0.05), floor - formatted.Height - 6));
-        var outline = formatted.BuildGeometry(origin);
-        if (outline is not null)
-            context.DrawGeometry(Brushes.White, new Pen(TextCache.Paint(Color.FromArgb(230, 0, 0, 0)), Math.Max(2, size / 8), lineJoin: PenLineJoin.Round), outline);
-        context.DrawText(formatted, origin);
+            using (context.PushTransform(Matrix.CreateTranslation(origin.X, origin.Y)))
+                context.DrawGeometry(Brushes.White, subtitle.Pen, subtitle.Outline);
+        }
+
+        context.DrawText(subtitle.Words, origin);
     }
 
     private (double, double, double, double) _videoAdjustKey;
@@ -734,7 +763,7 @@ internal sealed partial class SkinRenderer
         var ink = ToColor(list.ForegroundColor);
         var playingInk = ToColor(list.PlayingColor);
         var dim = Color.FromArgb(160, ink.R, ink.G, ink.B);
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
+        CachedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
             TextCache.Line(text, UiTheme.Typeface(bold), size, color, maxWidth);
 
         if (items.Count == 0)
@@ -932,7 +961,7 @@ internal sealed partial class SkinRenderer
         var accentC = Hue("libAccent", "#60CDFF");
         IBrush Fill(Color c) => TextCache.Paint(c);
         var rule = new Pen(Fill(Color.FromArgb(70, dimC.R, dimC.G, dimC.B)), 1);
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false, bool wrap = false) =>
+        CachedText Text(string text, Color color, double maxWidth, double size, bool bold = false, bool wrap = false) =>
             TextCache.Get(text, UiTheme.Typeface(bold), size, color, Math.Max(1, maxWidth), maxLines: wrap ? 0 : 1, ellipsis: true);
 
         var listTop = barH;
@@ -1103,7 +1132,7 @@ internal sealed partial class SkinRenderer
         var listX = library.ListLeft;
         var listTop = toolbarH + headerH;
         var bodyBottom = h - footerH;
-        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false) =>
+        CachedText Text(string text, IBrush brush, double maxWidth, bool bold = false) =>
             LineIn(text, UiTheme.Typeface(bold), 11, brush, maxWidth);
 
         var session = library.View.Session;
@@ -1254,7 +1283,10 @@ internal sealed partial class SkinRenderer
     private static void DrawSmallArrow(DrawingContext context, Point center, IBrush brush) =>
         context.DrawGeometry(brush, null, Poly(new Point(center.X - 3, center.Y - 1.5), new Point(center.X + 3, center.Y - 1.5), new Point(center.X, center.Y + 1.5)));
 
-    private static IBrush Solid(string color) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(color));
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IBrush> SolidBrushes = new(StringComparer.Ordinal);
+
+    /// <summary>The brush of a colour written as text, read once: lists ask for the same few for every row of every frame.</summary>
+    private static IBrush Solid(string color) => SolidBrushes.GetOrAdd(color, static c => TextCache.Paint(Color.Parse(c)));
 
     /// <summary>A colour of the glass look through the skin colour setting (<see cref="GlassPalette"/>); other looks are returned as they are.</summary>
     private static Color Tinted(Color color, bool glass) => glass ? GlassPalette.Map(color) : color;
@@ -1402,7 +1434,7 @@ internal sealed partial class SkinRenderer
         var light = Shade("appColorLight", "#6071BF");
         if (own is not null)
             (dark, medium, light) = (own.Bar, own.Bar, TextCache.Paint(Color.FromArgb(36, 255, 255, 255)));
-        FormattedText Text(string text, double maxWidth, bool bold = false, double size = 11) =>
+        CachedText Text(string text, double maxWidth, bool bold = false, double size = 11) =>
             TextCache.Line(text, UiTheme.Typeface(bold), size, Colors.White, maxWidth);
 
         var modern = AppSettings.Current.ModernToolbars && !blueBand;
@@ -1412,13 +1444,7 @@ internal sealed partial class SkinRenderer
         if (modern)
         {
             // Flat Windows 11 command bar: semibold title, borderless text buttons, a soft fill only when pressed.
-            title = new FormattedText(titleText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface(UiTheme.Family, FontStyle.Normal, FontWeight.SemiBold), 13, Brushes.White)
-            {
-                MaxTextWidth = Math.Max(80, w * 0.4),
-                MaxLineCount = 1,
-                Trimming = TextTrimming.CharacterEllipsis,
-            };
+            title = TextCache.Line(titleText, new Typeface(UiTheme.Family, FontStyle.Normal, FontWeight.SemiBold), 13, Colors.White, Math.Max(80, w * 0.4));
             context.DrawText(title, new Point(10, (toolbarH - title.Height) / 2));
             bounds.Clear();
             var mx = 10 + title.Width + 20;
@@ -1470,7 +1496,7 @@ internal sealed partial class SkinRenderer
         var light = Shade("appColorLight", "#6071BF");
 
         double w = pane.Width, h = pane.Height, listW = pane.ListWidth, bodyBottom = h - footerH;
-        FormattedText Text(string text, IBrush brush, double maxWidth, bool bold = false, double size = 11) =>
+        CachedText Text(string text, IBrush brush, double maxWidth, bool bold = false, double size = 11) =>
             LineIn(text, UiTheme.Typeface(bold), size, brush, maxWidth);
 
         // Opt-in pale palette (LISTPANE light="true"): the WMP 10 look. Defaults keep the dark blue one.
@@ -1649,13 +1675,7 @@ internal sealed partial class SkinRenderer
         IBrush ink = SkinValue.ParseColor(dropDown.GetString("foregroundColor")) is { } rgb
             ? TextCache.Paint(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb))
             : Brushes.Black;
-        var text = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            UiTheme.Typeface(), 11, ink)
-        {
-            MaxTextWidth = Math.Max(1, rect.Width - textLeft - arrowWidth - 10),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        var text = LineIn(name, UiTheme.Typeface(), 11, ink, Math.Max(1, rect.Width - textLeft - arrowWidth - 10));
         context.DrawText(text, new Point(textLeft, Math.Round((rect.Height - text.Height) / 2)));
 
         if (dropDown.ArrowImage is { } chevron)

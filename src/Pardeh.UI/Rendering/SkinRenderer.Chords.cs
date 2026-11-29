@@ -137,7 +137,7 @@ internal sealed partial class SkinRenderer
             var pressed = element.PressedKind == zone.Kind;
             context.DrawRectangle(TextCache.Paint(Plate(element, pressed ? 100 : 40)), new Pen(TextCache.Paint(Plate(element, 110)), 1), new RoundedRect(rect, 9));
             var step = zone.Kind is LyricsZoneKind.ChordDown or LyricsZoneKind.ChordUp;
-            var label = CachedText(paint, element.LabelOf(zone.Kind), step ? 18 : 12.5, true, Ink(element, 1));
+            var label = Label(element.LabelOf(zone.Kind), step ? 18 : 12.5, true, Ink(element, 1));
             context.DrawText(label, new Point(rect.X + (rect.Width - label.Width) / 2, rect.Y + (rect.Height - label.Height) / 2));
         }
     }

@@ -16,19 +16,18 @@ internal sealed partial class SkinRenderer
     /// <summary>What the lyrics view keeps between frames: the measured lines and a few brushes, so that a frame allocates next to nothing.</summary>
     internal sealed class LyricsPaint
     {
-        public FormattedText?[] Lines = [];
+        public CachedText?[] Lines = [];
         public bool[] Rtl = [];
         public Lyrics? For;
-        public FormattedText?[]? TabText;
+        public CachedText?[]? TabText;
         public double TabLineHeight;
         public Lyrics? TabFor;
-        public FormattedText? Accent;
+        public CachedText? Accent;
         public int AccentLine = -1;
         public int FillChars = -1;
         public List<Rect> FillRects = [];
         public Rect NextRect;
         public ChordLine?[] Chorded = []; // lines drawn with chords above the words (see SkinRenderer.Chords.cs)
-        public readonly Dictionary<(string, double, bool, int), FormattedText> Texts = [];
     }
 
     /// <summary>The block direction of lyrics: the majority of their lines, else left to right.</summary>
@@ -65,7 +64,7 @@ internal sealed partial class SkinRenderer
         var block = lyrics.Direction;
         var ink = TextCache.Paint(ToColor(element.InkColor));
         var count = lyrics.Lines.Count;
-        var lines = new FormattedText?[count];
+        var lines = new CachedText?[count];
         var rtl = new bool[count];
         var heights = new double[count];
         var culture = CultureInfo.CurrentUICulture;
@@ -89,11 +88,7 @@ internal sealed partial class SkinRenderer
 
             var flow = FlowOf(line.Direction, block);
             rtl[i] = flow == FlowDirection.RightToLeft;
-            var text = new FormattedText(line.Text, culture, flow, typeface, size, ink)
-            {
-                MaxTextWidth = wrap,
-                TextAlignment = element.CenterLines ? TextAlignment.Center : TextAlignment.Start,
-            };
+            var text = TextCache.Block(line.Text, typeface, size, ink, flow, wrap, element.CenterLines ? TextAlignment.Center : TextAlignment.Start, culture);
             lines[i] = text;
             heights[i] = text.Height + size * 0.5;
         }
@@ -107,25 +102,9 @@ internal sealed partial class SkinRenderer
         element.SetLayout(lyrics, heights);
     }
 
-    private FormattedText CachedText(LyricsPaint paint, string text, double size, bool bold, Color color, double maxWidth = 0, TextAlignment align = TextAlignment.Left)
-    {
-        var key = (text, size, bold, color.ToUInt32().GetHashCode() ^ (int)(maxWidth * 7) ^ ((int)align << 28));
-        if (!paint.Texts.TryGetValue(key, out var ft))
-        {
-            if (paint.Texts.Count > 80)
-                paint.Texts.Clear();
-            ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, TextCache.Paint(color));
-            if (maxWidth > 0)
-            {
-                ft.MaxTextWidth = maxWidth;
-                ft.TextAlignment = align;
-            }
-
-            paint.Texts[key] = ft;
-        }
-
-        return ft;
-    }
+    /// <summary>The lyrics view's labels and messages, from the shared cache.</summary>
+    private static CachedText Label(string text, double size, bool bold, Color color, double maxWidth = 0, TextAlignment align = TextAlignment.Left) =>
+        TextCache.Get(text, UiTheme.Typeface(bold), size, color, maxWidth, alignment: align);
 
     private void DrawLyrics(DrawingContext context, LyricsElement element, SkinView view)
     {
@@ -177,7 +156,7 @@ internal sealed partial class SkinRenderer
     internal static void LayOutTab(LyricsElement element, Lyrics lyrics, string tab, LyricsPaint paint)
     {
         var ink = TextCache.Paint(ToColor(element.InkColor));
-        FormattedText Make(string text, double size) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, TabFace, size, ink);
+        CachedText Make(string text, double size) => TextCache.Block(text, TabFace, size, ink, FlowDirection.LeftToRight, culture: CultureInfo.InvariantCulture);
 
         var size = Math.Max(8, element.LineFontSize * 0.82);
         var room = Math.Max(40, element.Width - 2 * TabMargin);
@@ -266,17 +245,14 @@ internal sealed partial class SkinRenderer
     }
 
     /// <summary>The current line in the accent colour; with word timings only the part sung so far is filled (karaoke).</summary>
-    private void DrawCurrentLine(DrawingContext context, LyricsElement element, Lyrics lyrics, LyricsPaint paint, int index, FormattedText text, Point origin)
+    private void DrawCurrentLine(DrawingContext context, LyricsElement element, Lyrics lyrics, LyricsPaint paint, int index, CachedText text, Point origin)
     {
         if (paint.AccentLine != index || paint.Accent is null)
         {
             paint.AccentLine = index;
             paint.FillChars = -1;
-            paint.Accent = new FormattedText(lyrics.Lines[index].Text, CultureInfo.CurrentUICulture, text.FlowDirection, LyricsTypeface(element, bold: true), element.LineFontSize, TextCache.Paint(Accent(element)))
-            {
-                MaxTextWidth = element.WrapWidth,
-                TextAlignment = element.CenterLines ? TextAlignment.Center : TextAlignment.Start,
-            };
+            paint.Accent = TextCache.Block(lyrics.Lines[index].Text, LyricsTypeface(element, bold: true), element.LineFontSize, TextCache.Paint(Accent(element)),
+                text.FlowDirection, element.WrapWidth, element.CenterLines ? TextAlignment.Center : TextAlignment.Start);
         }
 
         var line = lyrics.Lines[index];
@@ -335,7 +311,7 @@ internal sealed partial class SkinRenderer
         if (source.Length > 0)
         {
             var label = !tabShown && element.Feed?.Current is { Synced: false } ? source + " - plain text" : source;
-            var note = CachedText(paint, label, 10.5, false, Ink(element, element.HasChordBar ? 0.7 : 0.75));
+            var note = Label(label, 10.5, false, Ink(element, element.HasChordBar ? 0.7 : 0.75));
             context.DrawRectangle(TextCache.Paint(Color.FromArgb(120, 0, 0, 0)), null, new RoundedRect(new Rect(10, 6, note.Width + 12, note.Height + 4), 8));
             context.DrawText(note, new Point(16, 8));
         }
@@ -351,7 +327,7 @@ internal sealed partial class SkinRenderer
             var rect = new Rect(zone.X, zone.Y, zone.W, zone.H);
             if (zone.Kind == LyricsZoneKind.OffsetLabel)
             {
-                var t = CachedText(paint, element.OffsetText, 12.5, true, Ink(element, 0.92));
+                var t = Label(element.OffsetText, 12.5, true, Ink(element, 0.92));
                 context.DrawText(t, new Point(rect.X + (rect.Width - t.Width) / 2, rect.Y + (rect.Height - t.Height) / 2));
                 continue;
             }
@@ -403,7 +379,7 @@ internal sealed partial class SkinRenderer
 
         void Glyph(string text, double size, bool bold)
         {
-            var t = CachedText(paint, text, size, bold, glyphInk);
+            var t = Label(text, size, bold, glyphInk);
             context.DrawText(t, new Point(center.X - t.Width / 2, center.Y - t.Height / 2));
         }
     }
@@ -423,7 +399,7 @@ internal sealed partial class SkinRenderer
         var back = TextCache.Paint(Color.FromArgb(small ? (byte)110 : (byte)70, 0, 0, 0));
         context.DrawRectangle(back, null, new RoundedRect(rect, radius));
         context.DrawRectangle(TextCache.Paint(fill), new Pen(TextCache.Paint(primary ? Accent(element, 0.9) : Plate(element, 120)), 1), new RoundedRect(rect, radius));
-        var text = CachedText(paint, label, small ? 13 : 14.5, true, Ink(element, 1));
+        var text = Label(label, small ? 13 : 14.5, true, Ink(element, 1));
         context.DrawText(text, new Point(rect.X + (rect.Width - text.Width) / 2, rect.Y + (rect.Height - text.Height) / 2));
     }
 
@@ -444,7 +420,7 @@ internal sealed partial class SkinRenderer
 
         context.DrawEllipse(null, new Pen(TextCache.Paint(Ink(element, 0.18)), 3), center, r, r);
         context.DrawGeometry(null, new Pen(TextCache.Paint(Accent(element)), 3, lineCap: PenLineCap.Round), arc);
-        var text = CachedText(paint, "Looking for lyrics...", 14, false, Ink(element, 0.85));
+        var text = Label("Looking for lyrics...", 14, false, Ink(element, 0.85));
         context.DrawText(text, new Point((element.Width - text.Width) / 2, center.Y + r + 12));
     }
 
@@ -460,9 +436,9 @@ internal sealed partial class SkinRenderer
         };
         var top = element.MessageTop;
         var w = element.Width - 32;
-        var t = CachedText(paint, title, 17, true, Ink(element, 1), w, TextAlignment.Center);
+        var t = Label(title, 17, true, Ink(element, 1), w, TextAlignment.Center);
         context.DrawText(t, new Point(16, top));
-        var n = CachedText(paint, note, 12.5, false, Ink(element, 0.7), w, TextAlignment.Center);
+        var n = Label(note, 12.5, false, Ink(element, 0.7), w, TextAlignment.Center);
         context.DrawText(n, new Point(16, top + t.Height + 4));
         foreach (var zone in zones)
             DrawLyricsPill(context, element, paint, zone, element.LabelOf(zone.Kind), primary: zone.Kind is LyricsZoneKind.Search or LyricsZoneKind.EnableLyrics, small: false);

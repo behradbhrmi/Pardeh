@@ -11,15 +11,22 @@ namespace Pardeh.Skinning.Tests;
 /// never fails the build; the allocation limits that must hold are tested in <see cref="PerformanceTests"/>.
 /// </summary>
 [Collection("Avalonia rendering")]
-public sealed class PerfBench
+public sealed partial class PerfBench
 {
     private static bool Enabled => Environment.GetEnvironmentVariable("PARDEH_BENCH") == "1";
 
     private static void Report(string line)
     {
-        TestContext.Current.TestOutputHelper?.WriteLine(line);
         if (Environment.GetEnvironmentVariable("PARDEH_BENCH_OUT") is { Length: > 0 } file)
             File.AppendAllText(file, line + Environment.NewLine);
+        try
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(line);
+        }
+        catch (InvalidOperationException)
+        {
+            // The interface thread carries the context of the test that started it, which may be over; the file has the line.
+        }
     }
 
     /// <summary>Runs <paramref name="action"/> repeatedly and reports the time and the bytes allocated per run.</summary>
