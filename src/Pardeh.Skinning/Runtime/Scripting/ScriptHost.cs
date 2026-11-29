@@ -34,6 +34,8 @@ public sealed class ScriptHost
     private readonly Dictionary<JsValue, IScriptable> _reverse = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, JsValue> _handlerCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Prepared<Acornima.Ast.Script>> _expressionCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, JsValue> _attributeCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FastExpression?> _fast = new(StringComparer.Ordinal);
     private readonly JsValue _wrap;
     private readonly JsValue _emptyScope;
     private readonly SuspendableDeadline _deadline = new(TimeSpan.FromSeconds(3));
@@ -193,10 +195,43 @@ public sealed class ScriptHost
     /// </summary>
     public object? EvaluateIn(IScriptable self, string expression)
     {
-        var key = "\u0002" + expression;
+        // Every live expression of the look comes here on every tick: the simple ones never reach the engine.
         try
         {
-            if (!_handlerCache.TryGetValue(key, out var function))
+            if (!_fast.TryGetValue(expression, out var fast))
+                _fast[expression] = fast = FastExpression.TryCompile(expression);
+            if (fast is not null)
+            {
+                var value = fast.Evaluate(this, self);
+                if (value is FastExpression.Failure failure)
+                {
+                    _log($"Expression error in '{Shorten(expression)}': {failure.Message}");
+                    return null;
+                }
+
+                if (!ReferenceEquals(value, FastExpression.Unsupported))
+                    return value;
+                _fast[expression] = null; // something in it is the engine's to do
+            }
+        }
+        catch (Exception ex)
+        {
+            _log($"Expression error in '{Shorten(expression)}': {ex.Message}");
+            return null;
+        }
+
+        return EvaluateWithEngine(self, expression);
+    }
+
+    /// <summary>Whether the expression is still being worked out without the engine (tests and measurements).</summary>
+    internal bool IsCompiled(string expression) => _fast.GetValueOrDefault(expression) is not null;
+
+    /// <summary><see cref="EvaluateIn"/> by the engine alone: the fallback, and what the compiled form is checked against.</summary>
+    internal object? EvaluateWithEngine(IScriptable self, string expression)
+    {
+        try
+        {
+            if (!_attributeCache.TryGetValue(expression, out var function))
             {
                 try
                 {
@@ -209,7 +244,7 @@ public sealed class ScriptHost
                     function = _engine.Evaluate($"(function (__self) {{ with (__self) {{ return eval({literal}); }} }})");
                 }
 
-                _handlerCache[key] = function;
+                _attributeCache[expression] = function;
             }
 
             return FromJs(_engine.Invoke(function, JsValue.Undefined, [ToJs(self)]));
@@ -248,6 +283,45 @@ public sealed class ScriptHost
         {
             _log($"Handler error in '{Shorten(code)}': {ex.Message}");
         }
+    }
+
+    private readonly Dictionary<string, JsString> _names = new(StringComparer.Ordinal);
+
+    private JsValue? ReadGlobalValue(string name)
+    {
+        if (!_names.TryGetValue(name, out var key))
+            _names[name] = key = new JsString(name);
+        // "Not there" (a ReferenceError, or a let / const that only the engine can see) is for the engine to report.
+        return _engine.Global.HasProperty(key) ? _engine.Global.Get(key) : null;
+    }
+
+    /// <summary>A global variable of the scripts, as a primitive, a host object or the script value itself.</summary>
+    internal bool TryReadGlobal(string name, out object? value)
+    {
+        value = null;
+        if (ReadGlobalValue(name) is not { } js || js.IsUndefined())
+            return false;
+        if (js.IsNull())
+            return true;
+        value = js.IsBoolean() ? js.AsBoolean()
+            : js.IsNumber() ? js.AsNumber()
+            : js.IsString() ? js.AsString()
+            : _reverse.TryGetValue(js, out var scriptable) ? scriptable
+            : js;
+        return true;
+    }
+
+    /// <summary>Calls a function the skin's scripts declared. False when there is no such function.</summary>
+    internal bool TryCallGlobal(string name, object?[] args, out object? result)
+    {
+        result = null;
+        if (ReadGlobalValue(name) is not Jint.Native.Function.Function function)
+            return false;
+        var values = new JsValue[args.Length];
+        for (var i = 0; i < args.Length; i++)
+            values[i] = ToJs(args[i]);
+        result = FromJs(_engine.Invoke(function, JsValue.Undefined, values));
+        return true;
     }
 
     public JsValue ToJs(object? value)
