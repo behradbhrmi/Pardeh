@@ -306,7 +306,16 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         if (OperatingSystem.IsAndroid())
             RestorePlayModes();
         StartupMarks.Mark("settings applied");
-        Platform.ListenForOpenRequests(args => Dispatcher.UIThread.Post(() => OpenArguments(args)));
+        // Listened for from the start (a second start gives up when nobody answers), but acted on only after this start's own
+        // file or queue: what was asked for later must not be replaced by it.
+        List<string[]>? held = [];
+        Platform.ListenForOpenRequests(args => Dispatcher.UIThread.Post(() =>
+        {
+            if (held is not null)
+                held.Add(args);
+            else
+                OpenArguments(args);
+        }));
 
         _library.Changed += (_, _) => Dispatcher.UIThread.Post(() => _session?.OnLibraryChanged());
         StartupMarks.Mark("library cache loading");
@@ -314,7 +323,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         StartupMarks.Mark("library cache loaded");
         StartFileChanges(); // finishes an interrupted change before anything scans or restores the queue
         // The folder scan, the folder watchers and the system integration (media session, notification) are not needed for the
-        // first frame: on Android they wait until the UI is idle, so the JIT-bound first script engine start is not slowed down.
+        // first frame, so they wait until it is drawn (on Android this also keeps them from slowing the first script engine start).
         void StartBackgroundWork()
         {
             _ = _library.ScanAsync();
@@ -325,8 +334,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
 
         if (OperatingSystem.IsAndroid())
             Dispatcher.UIThread.Post(StartBackgroundWork, DispatcherPriority.Background);
-        else
-            StartBackgroundWork();
         // Play counts and "last played" for the library (ratings, auto playlists).
         _player.CurrentMediaChanged += (_, _) =>
         {
@@ -345,10 +352,34 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         if (!skinMode || _startup.SkinPath is null || !LoadSkin(_startup.SkinPath))
             LoadFullMode();
 
-        if (_startup.MediaFiles.Count > 0)
-            OpenGiven(_startup.MediaFiles);
-        _player.Video.Aspect = AppSettings.Current.VideoAspect;
-        StartQueueMemory(_startup.MediaFiles.Count == 0);
+        void OpenStartupMedia()
+        {
+            // Neither replaces something the user has opened in the window in the meantime.
+            var untouched = _player.CurrentMedia is null;
+            if (untouched && _startup.MediaFiles.Count > 0)
+                OpenGiven(_startup.MediaFiles);
+            _player.Video.Aspect = AppSettings.Current.VideoAspect;
+            StartQueueMemory(untouched && _startup.MediaFiles.Count == 0);
+            StartupMarks.Mark("file or queue opened");
+            var waiting = held!;
+            held = null;
+            foreach (var args in waiting)
+                OpenArguments(args);
+        }
+
+        // On the desktop the window shows first: opening a file loads the decoders and the sound device, which can take more
+        // than a second the first time. Background priority comes after the drawing already asked for. The system integration
+        // goes first, so that it hears of the file being opened.
+        if (OperatingSystem.IsAndroid())
+            OpenStartupMedia();
+        else
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_closed)
+                    return;
+                StartBackgroundWork();
+                OpenStartupMedia();
+            }, DispatcherPriority.Background);
 
         // Development aid: PARDEH_ADD_FOLDER=<path> adds a library folder (for tests on a device).
         if (Environment.GetEnvironmentVariable("PARDEH_ADD_FOLDER") is { Length: > 0 } devFolder && Directory.Exists(devFolder))
@@ -1791,8 +1822,11 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     // ---- Window events ------------------------------------------------------------------------
 
     /// <summary>The host window closed (or the app is ending): stop everything.</summary>
+    private bool _closed;
+
     public void Shutdown()
     {
+        _closed = true; // work put off until after the first frame must not start now
         StopOnlineInfo();
         StopDuplicates();
         _queueTimer?.Stop();
