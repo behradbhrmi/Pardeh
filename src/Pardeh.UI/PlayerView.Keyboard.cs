@@ -76,13 +76,16 @@ internal sealed partial class PlayerView
     /// The menu opens when its key is let go, as in Windows: opened on the press, the release would reach the menu and
     /// close it again.
     /// </summary>
-    public void HandleKeyUp(KeyEventArgs e)
+    public void HandleKeyUp(KeyEventArgs e) => HandleKeyUp(e, ShowKeyboardMenu);
+
+    /// <param name="showMenu">The menu of the window the key was pressed in.</param>
+    private void HandleKeyUp(KeyEventArgs e, Action showMenu)
     {
         if (_menuKeyHeld != e.Key)
             return;
         _menuKeyHeld = null;
         e.Handled = true;
-        ShowKeyboardMenu();
+        showMenu();
     }
 
     /// <summary>

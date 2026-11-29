@@ -46,6 +46,9 @@ internal sealed class LyricsPanel : UserControl, IDisposable
 
     internal SkinView? View => _session.CurrentView;
 
+    /// <summary>The lyrics' menu, as a right-click on them opens it: for the Menu key in their own window.</summary>
+    public void ShowLyricsMenu() => View?.FindById("lyr")?.OnContextMenu(0, 0);
+
     /// <summary>The panel's size in skin units.</summary>
     public void Resize(double width, double height)
     {

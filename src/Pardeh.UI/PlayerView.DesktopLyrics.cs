@@ -208,7 +208,7 @@ internal sealed partial class PlayerView
 
         window.SizeChanged += (_, e) => panel.Resize(e.NewSize.Width / zoom, e.NewSize.Height / zoom);
         window.KeyDown += (_, e) => HandleKeyDown(e);
-        window.KeyUp += (_, e) => HandleKeyUp(e);
+        window.KeyUp += (_, e) => HandleKeyUp(e, panel.ShowLyricsMenu);
         window.Closing += (_, _) =>
         {
             settings.LyricsWindowWidth = (int)window.ClientSize.Width;
