@@ -2,6 +2,8 @@ using Avalonia.Threading;
 using Pardeh.Core.Changes;
 using Pardeh.Nava;
 
+using Pardeh.UI.Menus;
+
 namespace Pardeh.UI;
 
 /// <summary>Changing the user's files: the change service, Edit Info and Undo.</summary>
@@ -158,12 +160,12 @@ internal sealed partial class PlayerView
     }
 
     /// <summary>The menu entry for the last change that can still be undone, or null.</summary>
-    private (string Header, Action Run)? UndoFileChangeEntry()
+    private LibraryJob? UndoJob()
     {
         if (_changes?.LastUndoable() is not { } last)
             return null;
         var what = last.Description.Length > 48 ? last.Description[..47] + "…" : last.Description;
-        return ($"Undo \"{what}\"", () => Dispatcher.UIThread.Post(async () =>
+        return new LibraryJob("library.undo", $"Undo \"{what}\"", () => Dispatcher.UIThread.Post(async () =>
         {
             if (await ConfirmAsync("Undo", $"Undo \"{last.Description}\"? The files get their old details, names and places back.", "Undo", "Cancel"))
                 await Undo(last.Id);

@@ -3,8 +3,8 @@ using Pardeh.Core.Playback;
 
 namespace Pardeh.Skinning.Runtime.Menus;
 
-/// <summary>Where a song was right-clicked: it decides the rows that move or remove it.</summary>
-public enum SongPlace { Library, SavedPlaylist, Queue }
+/// <summary>Where a song was right-clicked: it decides the rows that play, move or remove it. The playing song has none of those.</summary>
+public enum SongPlace { Library, SavedPlaylist, Queue, NowPlaying }
 
 /// <summary>The song a menu is about, and what only the list showing it can do.</summary>
 public sealed record SongTarget(MediaItem Item, SongPlace Place, Action Play, Action Remove)
@@ -29,16 +29,19 @@ public static class SongMenu
         var isAddress = source.Contains("://", StringComparison.Ordinal);
         var stored = session.Library?.Items.FirstOrDefault(i => string.Equals(i.Path, source, StringComparison.OrdinalIgnoreCase));
 
-        var entries = new List<MenuEntry>
+        var playing = target.Place == SongPlace.NowPlaying;
+        var entries = new List<MenuEntry>();
+        if (!playing)
         {
-            MenuEntry.Item("song.play", "Play", target.Play) with { IsDefault = true },
-            MenuEntry.Item("song.playNext", "Play Next", () => PlayNext(session, item)) with
+            entries.Add(MenuEntry.Item("song.play", "Play", target.Play) with { IsDefault = true });
+            entries.Add(MenuEntry.Item("song.playNext", "Play Next", () => PlayNext(session, item)) with
             {
                 Enabled = !(target.Place == SongPlace.Queue && ReferenceEquals(player.CurrentPlaylist.Current, item)),
-            },
-        };
-        if (target.Place != SongPlace.Queue)
-            entries.Add(MenuEntry.Item("song.addToQueue", "Add to Queue", () => GroupMenu.AddToQueue(player, [item])));
+            });
+            if (target.Place != SongPlace.Queue)
+                entries.Add(MenuEntry.Item("song.addToQueue", "Add to Queue", () => GroupMenu.AddToQueue(player, [item])));
+        }
+
         if (!isAddress && session.Playlists is { } store)
             entries.Add(CollectionMenu.AddToPlaylist(session, view, store, "song", [source]));
 
@@ -61,9 +64,11 @@ public static class SongMenu
             entries.Add(MenuEntry.Item("song.findCopies", "Find Copies and Similar...", () => session.Host.RunCommand("findCopies", [source])));
 
         entries.Add(MenuEntry.Separator);
-        if (!isAddress && !OperatingSystem.IsAndroid())
-            entries.Add(MenuEntry.Item("song.showInFolder", "Show in Folder", () => session.Host.RunCommand("reveal", [source])));
+        if (!isAddress)
+            entries.Add(MenuEntry.Item("song.showInFolder", "Show in Folder", () => session.Host.RunCommand("reveal", [source])) with { DesktopOnly = true });
         entries.Add(Copy(session, item, isAddress));
+        if (playing)
+            return MenuEntries.Tidy(entries);
 
         entries.Add(MenuEntry.Separator);
         if (target.Place != SongPlace.Library)

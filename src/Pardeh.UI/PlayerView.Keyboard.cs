@@ -18,7 +18,7 @@ namespace Pardeh.UI;
 /// </summary>
 internal sealed partial class PlayerView
 {
-    private const double VolumeStep = 5;
+    private const double VolumeStep = Menus.AppMenus.VolumeStep;
     private const double FineRateStep = 0.1;
 
     /// <summary>The desktop widget belongs to the Windows head, which sets this.</summary>

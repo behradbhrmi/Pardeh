@@ -27,7 +27,12 @@ public sealed record MenuEntry
     /// <summary>A keymap command id (<see cref="Pardeh.Core.Input.KeyCmd"/>) whose key is shown beside the row.</summary>
     public string? Shortcut { get; init; }
 
+    /// <summary>About a window, a key or the file manager: left out on a phone (<see cref="MenuEntries.ForPhone"/>).</summary>
+    public bool DesktopOnly { get; init; }
+
     public IReadOnlyList<MenuEntry> Children { get; private init; } = [];
+
+    internal MenuEntry WithChildren(IReadOnlyList<MenuEntry> children) => this with { Children = children };
 
     public static MenuEntry Item(string id, string text, Action run) => new() { Kind = MenuEntryKind.Action, Id = id, Text = text, Run = run };
 
@@ -45,6 +50,11 @@ public sealed record MenuEntry
 
 public static class MenuEntries
 {
+    /// <summary>The rows without the <see cref="MenuEntry.DesktopOnly"/> ones, at every level, tidied.</summary>
+    public static IReadOnlyList<MenuEntry> ForPhone(IEnumerable<MenuEntry> entries) => Tidy(entries
+        .Where(e => !e.DesktopOnly)
+        .Select(e => e.Kind == MenuEntryKind.Submenu ? e.WithChildren(ForPhone(e.Children)) : e));
+
     /// <summary>
     /// Drops separators that would be first, last or doubled, and submenus with nothing in them, so a builder can leave
     /// rows out without looking at what is around them.

@@ -12,13 +12,19 @@ internal sealed partial class PlayerView
 {
     public void ShowMenu(SkinView view, IReadOnlyList<MenuEntry> entries) => OpenEntries(entries);
 
-    private void OpenEntries(IReadOnlyList<MenuEntry> entries)
+    private void OpenEntries(IReadOnlyList<MenuEntry> entries) => OpenTracked(BuildMenu(entries), _canvas);
+
+    private ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries)
     {
-        // The next page is posted: the menu that was tapped has to close first.
-        Action<IReadOnlyList<MenuEntry>>? openPage = OperatingSystem.IsAndroid()
-            ? children => Dispatcher.UIThread.Post(() => OpenEntries(children))
-            : null;
-        OpenTracked(new ContextMenu { ItemsSource = MenuRenderer.Build(entries, openPage) }, _canvas);
+        Action<IReadOnlyList<MenuEntry>>? openPage = null;
+        if (OperatingSystem.IsAndroid())
+        {
+            entries = MenuEntries.ForPhone(entries);
+            // The next page is posted: the menu that was tapped has to close first.
+            openPage = children => Dispatcher.UIThread.Post(() => OpenEntries(children));
+        }
+
+        return new ContextMenu { ItemsSource = MenuRenderer.Build(entries, openPage) };
     }
 
     /// <summary>The context menus <see cref="SnapshotMenu"/> can render by name, or null.</summary>
@@ -31,6 +37,7 @@ internal sealed partial class PlayerView
         {
             "song" when items.Count > 0 => SongMenu.Build(session, view, new SongTarget(items[^1], SongPlace.Queue, () => { }, () => { })),
             "queue" => QueueMenu.Build(session, view, () => { }),
+            "app" => Menus.AppMenus.App(this),
             "group" => GroupMenu.Build(session, view, new GroupTarget(items.ToList()) { Playlist = "My Playlist" }),
             _ => null,
         };

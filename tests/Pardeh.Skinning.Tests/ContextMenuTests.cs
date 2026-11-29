@@ -116,7 +116,7 @@ public sealed class ContextMenuTests : IDisposable
     public void A_song_has_the_same_rows_in_every_list_apart_from_the_ones_of_the_list()
     {
         var store = new PlaylistStore(_folder);
-        var folder = OperatingSystem.IsAndroid() ? string.Empty : "showInFolder ";
+        const string folder = "showInFolder ";
         Assert.Equal($"play playNext addToQueue addToPlaylist | favourite | {folder}copy | remove",
             Ids(SongRows(SongPlace.Library, "/m/a.mp3", store)));
         Assert.Equal($"play playNext addToPlaylist | favourite | {folder}copy | moveUp moveDown remove",
@@ -343,12 +343,5 @@ public sealed class ContextMenuTests : IDisposable
 
         Press(EmberStyle.Row("x", "Song", () => clicks++), RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
         Assert.Equal(1, clicks);
-    });
-
-    [Fact]
-    public void Android_drops_always_on_top_however_it_is_capitalised() => TestPlatform.OnUiThread(() =>
-    {
-        object[] items = [new MenuItem { Header = "Options..." }, new MenuItem { Header = "Always on Top" }, new MenuItem { Header = "Exit" }];
-        Assert.Equal(["Options..."], PlayerView.WithoutDesktopItems(items).Cast<MenuItem>().Select(i => (string)i.Header!));
     });
 }

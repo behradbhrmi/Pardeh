@@ -264,43 +264,16 @@ internal sealed partial class PlayerView
         Log($"Lyrics window snapshot {size} saved to {file}");
     }
 
-    private object[] LyricsMenuItems()
+    /// <summary>Lyrics and Chords > Show in Own Window.</summary>
+    private void ToggleLyricsWindow()
     {
-        var phone = PhoneLookShowing;
-        var items = new List<object>
+        if (_lyricsWindow is not null)
         {
-            Item(IsFullMode && !phone ? "Show Over the Video Area" : "Show Lyrics", ToggleLyricsView, KeyCmd.Lyrics,
-                check: IsFullMode && !phone && AppSettings.Current.LyricsOnStage),
-        };
-        if (!phone)
-        {
-            items.Add(Item("Show in Own Window", () =>
-            {
-                if (_lyricsWindow is not null)
-                {
-                    CloseLyricsWindow();
-                    return;
-                }
-
-                AppSettings.Current.LyricsOnStage = false;
-                ShowLyricsWindow();
-            }, check: _lyricsWindow is not null));
+            CloseLyricsWindow();
+            return;
         }
 
-        items.Add(new Separator());
-        foreach (var (name, action) in new[]
-                 {
-                     ("Paste or Edit Lyrics...", "paste"), ("Import Lyrics or Chords File...", "import"),
-                     ("Add or Edit My Chords...", "chords"), ("Search Online...", "search"), ("Refresh", "refresh"),
-                 })
-        {
-            var item = Item(name, () => LyricsCommand([action]));
-            item.IsEnabled = _player.CurrentMedia is not null;
-            items.Add(item);
-        }
-
-        return [.. items];
+        AppSettings.Current.LyricsOnStage = false;
+        ShowLyricsWindow();
     }
-
-    internal MenuItem LyricsMenu() => new() { Header = "Lyrics and Chords", ItemsSource = LyricsMenuItems() };
 }

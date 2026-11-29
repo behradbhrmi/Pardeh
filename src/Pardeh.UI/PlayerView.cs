@@ -59,13 +59,10 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _frame.MenuRequested += (name, title) =>
         {
             // Drops down from its title on the menu bar (Windows 11 flyouts leave a small gap).
-            var menu = new ContextMenu
-            {
-                ItemsSource = MenuItems(name),
-                Placement = PlacementMode.BottomEdgeAlignedLeft,
-                PlacementRect = title,
-                VerticalOffset = AppSettings.Current.ModernMenus ? 2 : 0,
-            };
+            var menu = BuildMenu(NamedMenu(name));
+            menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+            menu.PlacementRect = title;
+            menu.VerticalOffset = AppSettings.Current.ModernMenus ? 2 : 0;
             OpenBarMenu(menu, _frame);
         };
         _frame.MenuDismissRequested += CloseBarMenu;
@@ -527,8 +524,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     // ---- Phone looks: the playback tools sheet (sleep timer, A-B repeat, volume levelling) -------
 
     private Rendering.PhoneToolsSheet? _toolsSheet;
-
-    private const string PhoneToolsItem = "Sleep Timer, A-B Repeat, Markers...";
 
     private void ShowPhoneTools() => ShowPhoneTools(markersFirst: false);
 
@@ -1062,17 +1057,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         .. PhoneSkin.DesktopRetro.Select(l => (l.Key, l.Name)),
     ];
 
-    private MenuItem FullModeLookMenu() => new()
-    {
-        Header = "Full Mode Look",
-        ItemsSource = FullModeLooks.Select(look =>
-        {
-            var item = Item(look.Name, () => SetFullModeLook(look.Key), check: AppSettings.Current.FullModeLook == look.Key);
-            item.IsEnabled = look.Key != "wmp9" || _wmpResources is not null;
-            return (object)item;
-        }).ToArray(),
-    };
-
     /// <summary>Switches the full mode look, reloading full mode if it is showing.</summary>
     private void SetFullModeLook(string look)
     {
@@ -1325,12 +1309,12 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     /// <summary>
     /// PARDEH_SNAPSHOT_MENU=View (or View/3: also open item 3's submenu) opens that menu-bar menu and renders it
     /// to &lt;snapshot&gt;-menu.png (and -submenu.png), to check menu styling without screen capture.
-    /// Song, Queue and Group render those context menus for the queue as it is.
+    /// App is the right-click menu; Song, Queue and Group render those context menus for the queue as it is.
     /// </summary>
     private void SnapshotMenu(string spec, string path)
     {
         var parts = spec.Split('/');
-        var menu = new ContextMenu { ItemsSource = SnapshotContextMenu(parts[0]) ?? MenuItems(parts[0]) };
+        var menu = new ContextMenu { ItemsSource = SnapshotContextMenu(parts[0]) ?? Rendering.MenuRenderer.Build(NamedMenu(parts[0])) };
         menu.Open(_framed ? _frame : _canvas);
         var stem = Path.Combine(Path.GetDirectoryName(path) ?? ".", Path.GetFileNameWithoutExtension(path));
 
@@ -1764,90 +1748,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         var path = result.FirstOrDefault()?.TryGetLocalPath();
         if (path is not null)
             LoadSkin(SkinLibrary.Install(path) ?? path);
-    }
-
-    private void ShowAppMenu()
-    {
-        MenuItem Item(string header, Action action, string? command = null)
-        {
-            var item = new MenuItem { Header = header, InputGesture = OperatingSystem.IsAndroid() ? null : Keymaps.Hint(command) };
-            item.Click += (_, _) => action();
-            return item;
-        }
-
-        var playing = _player.PlayState == PlayState.Playing;
-        var skinsMenu = new MenuItem { Header = "Skins" };
-        var skinItems = new List<object>();
-        foreach (var look in BuiltInFullModes())
-        {
-            var key = look.Key;
-            skinItems.Add(Item(look.Name + " (full mode)", () => { SetFullModeLook(key); LoadFullMode(); }));
-        }
-
-        skinItems.Add(new Separator());
-        foreach (var skin in SkinLibrary.Discover())
-        {
-            var path = skin;
-            var item = Item(Path.GetFileNameWithoutExtension(path), () => LoadSkin(path));
-            if (string.Equals(path, _session?.Package.SourcePath, StringComparison.OrdinalIgnoreCase))
-                item.Icon = new TextBlock { Text = "●", FontSize = 8 };
-            skinItems.Add(item);
-        }
-
-        if (skinItems.Count > 0)
-            skinItems.Add(new Separator());
-        skinItems.Add(Item("Add Skin...", ChooseSkinWithDialog));
-        skinItems.Add(Item("Open Skins Folder", SkinLibrary.OpenUserFolder));
-        skinsMenu.ItemsSource = skinItems;
-
-        var items = new List<object>
-        {
-            Item("Open File...", OpenFileWithDialog, KeyCmd.OpenFile),
-            new Separator(),
-            Item(playing ? "Pause" : "Play", () => { if (playing) _player.Pause(); else _player.Play(); }, KeyCmd.PlayPause),
-            Item("Stop", _player.Stop, KeyCmd.Stop),
-            Item("Previous", _player.Previous, KeyCmd.Previous),
-            Item("Next", _player.Next, KeyCmd.Next),
-            Item(_player.Shuffle ? "Shuffle: On" : "Shuffle: Off", () => _player.Shuffle = !_player.Shuffle, KeyCmd.Shuffle),
-            Item(_player.Loop ? "Repeat: On" : "Repeat: Off", () => _player.Loop = !_player.Loop, KeyCmd.Repeat),
-            Item(_player.Mute ? "Unmute" : "Mute", () => _player.Mute = !_player.Mute, KeyCmd.Mute),
-            new Separator(),
-            skinsMenu,
-            new Separator(),
-            Item("Exit", Close, KeyCmd.Quit),
-        };
-        if (PhoneSkin.IsPhoneKey(CurrentFullModeKey()))
-            items.Insert(items.IndexOf(skinsMenu), Item(PhoneToolsItem, ShowPhoneTools));
-        foreach (var cleanup in CleanupMenuEntries())
-            items.Insert(items.IndexOf(skinsMenu), Item(cleanup.Header, cleanup.Run));
-        if (UndoFileChangeEntry() is { } undo)
-            items.Insert(items.IndexOf(skinsMenu), Item(undo.Header, undo.Run));
-        // The compact window and the bars-only window have no menu bar: what it holds is reachable here too.
-        if (!OperatingSystem.IsAndroid())
-        {
-            items.InsertRange(items.IndexOf(skinsMenu),
-            [
-                Item("Open URL...", OpenUrl, KeyCmd.OpenUrl), RecentAddressMenu(), new Separator(),
-                Item(_fullScreen ? "Exit Full Screen" : "Full Screen", () => SetFullScreen(!_fullScreen), KeyCmd.FullScreen),
-                PlaybackToolsMenu(), AudioTracksMenu(), AspectRatioMenu(), SubtitlesMenu(), LyricsMenu(), new Separator(),
-                WindowStyleMenu(), Item("Options...", () => _ = ShowOptions(), KeyCmd.Preferences),
-            ]);
-        }
-
-        // The window's style and the skin can't change under the full screen.
-        if (_fullScreen && !OperatingSystem.IsAndroid())
-        {
-            items.RemoveAll(i => ReferenceEquals(i, skinsMenu) || i is MenuItem { Header: "Window Style" });
-            for (var i = items.Count - 1; i > 0; i--)
-            {
-                if (items[i] is Separator && items[i - 1] is Separator)
-                    items.RemoveAt(i);
-            }
-        }
-
-        var appItems = items.ToArray();
-        var menu = new ContextMenu { ItemsSource = OperatingSystem.IsAndroid() ? WithoutDesktopItems(appItems) : appItems };
-        OpenTracked(menu, _canvas);
     }
 
     private ContextMenu? _activeMenu;
@@ -2384,37 +2284,8 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _session?.CurrentView?.Script.Execute($"if (typeof ShowPane == 'function') ShowPane('{pane}');", "menu");
     }
 
-    private static TextBlock? Glyph(string glyph) => OperatingSystem.IsAndroid() ? null : // Segoe icon font: not on Android
-        new() { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 };
-
-    private MenuItem GlyphItem(string glyph, string header, Action action, string? command = null)
-    {
-        var item = Item(header, action, command);
-        item.Icon = Glyph(glyph);
-        return item;
-    }
-
-    private MenuItem Item(string header, Action action, string? command = null, bool check = false)
-    {
-        var item = new MenuItem
-        {
-            Header = header,
-            InputGesture = OperatingSystem.IsAndroid() ? null : Keymaps.Hint(command), // no desktop key hints on a phone
-            Icon = check ? new TextBlock { Text = "✓", FontSize = 11 } : null,
-        };
-        item.Click += (_, _) => action();
-        return item;
-    }
-
-    /// <summary>The classic menu bar menus (File, View, Play, Tools, Help).</summary>
-    private void ShowMenu(string name)
-    {
-        // No name: the whole menu bar (the full-mode "Show menu bar" button).
-        object[] items = name.Length == 0
-            ? new[] { "File", "View", "Play", "Tools", "Help" }.Select(menu => (object)new MenuItem { Header = menu, ItemsSource = MenuItems(menu) }).ToArray()
-            : MenuItems(name);
-        OpenBarMenu(new ContextMenu { ItemsSource = items }, _canvas);
-    }
+    /// <summary>The classic menu bar menus (File, View, Play, Tools, Help), and the others a skin asks for by name.</summary>
+    private void ShowMenu(string name) => OpenBarMenu(BuildMenu(NamedMenu(name)), _canvas);
 
     private ContextMenu? _barMenu;
 
@@ -2445,170 +2316,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _frame.MenuClosed();
     }
 
-    private object[] MenuItems(string name) => OperatingSystem.IsAndroid() ? WithoutDesktopItems(MenuItemsCore(name)) : MenuItemsCore(name);
-
-    private static readonly string[] DesktopOnlyItems = ["Title Bar and Menu Bar", "Exit", "Always on top", "Minimize", "Maximize"];
-
-    /// <summary>Android: drops the window-only items (title bar, exit …) and separators left dangling.</summary>
-    internal static object[] WithoutDesktopItems(object[] items)
-    {
-        var kept = new List<object>();
-        foreach (var item in items.Where(i => i is not MenuItem { Header: string h } || !DesktopOnlyItems.Contains(h, StringComparer.OrdinalIgnoreCase)))
-        {
-            if (item is Separator && (kept.Count == 0 || kept[^1] is Separator))
-                continue;
-            kept.Add(item);
-        }
-
-        if (kept.Count > 0 && kept[^1] is Separator)
-            kept.RemoveAt(kept.Count - 1);
-        return kept.ToArray();
-    }
-
-    private object[] MenuItemsCore(string name)
-    {
-        var playing = _player.PlayState == PlayState.Playing;
-        return name.ToLowerInvariant() switch
-        {
-            // One menu with icons (Ember's "…" button, like the VLC redesign's): main actions, then the classic menus.
-            "app" =>
-            [
-                GlyphItem("", "Open File(s)...", OpenFileWithDialog, KeyCmd.OpenFile),
-                GlyphItem("", "Open URL...", OpenUrl, KeyCmd.OpenUrl),
-                GlyphItem("", "Add Folder to Library...", AddFolderToLibrary),
-                new Separator(),
-                GlyphItem("", "Full Screen", () => SetFullScreen(true)),
-                GlyphItem("", "Title Bar and Menu Bar", ToggleTitleBar, KeyCmd.TitleBar),
-                .. OperatingSystem.IsAndroid() ? Array.Empty<object>() : [WindowStyleMenu()],
-                GlyphItem("", "Settings", () => ShowPane("skins")),
-                .. PhoneSkin.IsPhoneKey(CurrentFullModeKey()) ? new object[] { GlyphItem("", PhoneToolsItem, ShowPhoneTools) } : [],
-                .. CleanupMenuEntries().Select(e => (object)Item(e.Header, e.Run)),
-                .. UndoFileChangeEntry() is { } undoChange ? new object[] { Item(undoChange.Header, undoChange.Run) } : [],
-                new Separator(),
-                new MenuItem { Header = "Play", Icon = Glyph(""), ItemsSource = MenuItems("play") },
-                new MenuItem { Header = "View", Icon = Glyph(""), ItemsSource = MenuItems("view") },
-                new MenuItem { Header = "Tools", Icon = Glyph(""), ItemsSource = MenuItems("tools") },
-                new MenuItem { Header = "Help", Icon = Glyph(""), ItemsSource = MenuItems("help") },
-                new Separator(),
-                GlyphItem("", "Exit", Close, KeyCmd.Quit),
-            ],
-            "file" =>
-            [
-                Item("Open...", OpenFileWithDialog, KeyCmd.OpenFile),
-                Item("Open URL...", OpenUrl, KeyCmd.OpenUrl),
-                .. OperatingSystem.IsAndroid() ? Array.Empty<object>() : [RecentAddressMenu()],
-                Item("Add Folder to Library...", AddFolderToLibrary),
-                Item("Search Library Again", () => _ = _library.ScanAsync()),
-                .. CleanupMenuEntries().Select(e => (object)Item(e.Header, e.Run)),
-                .. UndoFileChangeEntry() is { } undoFile ? new object[] { Item(undoFile.Header, undoFile.Run) } : [],
-                new Separator(),
-                .. ImportMenu(),
-                Item("Exit", Close, KeyCmd.Quit),
-            ],
-            "view" =>
-            [
-                Item("Full Mode", LoadFullMode, KeyCmd.FullMode, check: IsFullMode),
-                Item("Skin Mode", LoadSkinMode, KeyCmd.SkinMode, check: !IsFullMode),
-                FullModeLookMenu(),
-                WindowStyleMenu(),
-                SkinSizeMenu(),
-                AspectRatioMenu(),
-                new Separator(),
-                Item("Now Playing", () => ShowPane("now")),
-                Item("Media Library", () => ShowPane("library")),
-                Item("Settings", () => ShowPane("skins")),
-                new Separator(),
-                .. OperatingSystem.IsAndroid() ? Array.Empty<object>() : [LyricsMenu()],
-                EnhancementsMenu(),
-            ],
-            "play" =>
-            [
-                Item(playing ? "Pause" : "Play", () => { if (playing) _player.Pause(); else _player.Play(); }, KeyCmd.PlayPause),
-                Item("Stop", _player.Stop, KeyCmd.Stop),
-                new Separator(),
-                Item("Previous", _player.Previous, KeyCmd.Previous),
-                Item("Next", _player.Next, KeyCmd.Next),
-                new Separator(),
-                Item("Shuffle", () => _player.Shuffle = !_player.Shuffle, KeyCmd.Shuffle, check: _player.Shuffle),
-                Item("Repeat", () => _player.Loop = !_player.Loop, KeyCmd.Repeat, check: _player.Loop),
-                new Separator(),
-                PlaybackToolsMenu(),
-                .. OperatingSystem.IsAndroid() ? Array.Empty<object>() : [LyricsMenu()],
-                AudioTracksMenu(),
-                SubtitlesMenu(),
-                new Separator(),
-                Item("Volume Up", () => _player.Volume += VolumeStep, KeyCmd.VolumeUp),
-                Item("Volume Down", () => _player.Volume -= VolumeStep, KeyCmd.VolumeDown),
-                Item("Mute", () => _player.Mute = !_player.Mute, KeyCmd.Mute, check: _player.Mute),
-            ],
-            "nowplayingoptions" => NowPlayingOptions(),
-            "tools" => EqualizerItems(),
-            _ =>
-            [
-                Item("About Pardeh", ShowAbout),
-            ],
-        };
-    }
-
-
-    /// <summary>Play › Captions and Subtitles: on / off, and a file chosen by hand.</summary>
-    private MenuItem SubtitlesMenu()
-    {
-        var items = new List<object>
-        {
-            Item("Show", () => _player.ShowSubtitles = !_player.ShowSubtitles, KeyCmd.SubtitleToggle, check: _player.ShowSubtitles && _player.Subtitles is not null),
-            new Separator(),
-        };
-
-        // The subtitle files lying next to the video (movie.srt, movie.fa.srt ...): one click each.
-        var found = SubtitleFilesNextToMedia();
-        foreach (var file in found)
-        {
-            var path = file;
-            items.Add(Item(System.IO.Path.GetFileName(path), () =>
-            {
-                if (_player.LoadSubtitles(path))
-                    _player.ShowSubtitles = true;
-                else
-                    ShowMessage("No subtitles could be read from that file.");
-            }, check: string.Equals(_player.Subtitles?.Path, path, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        // Subtitle tracks inside the file (Matroska, MP4 ...).
-        var embedded = _player.SubtitleTracks;
-        foreach (var embeddedTrack in embedded)
-        {
-            var track = embeddedTrack;
-            items.Add(Item("Embedded: " + track.Label, async () =>
-            {
-                if (!await SelectSubtitleTrack(track))
-                    ShowMessage("No subtitles could be read from that track.");
-            }, check: _player.EmbeddedSubtitle == track));
-        }
-
-        if (found.Count == 0 && embedded.Count == 0)
-            items.Add(new MenuItem { Header = _player.CurrentMedia is null ? "(open a video first)" : "(no subtitles in or next to the video)", IsEnabled = false });
-        items.Add(new Separator());
-        items.Add(SubtitleDelayMenu());
-        items.Add(Item("Load Subtitle File...", LoadSubtitleFile));
-        return new MenuItem { Header = "Captions and Subtitles", ItemsSource = items };
-    }
-
-    /// <summary>Subtitle timing: 0.1 s steps (keys G and H), and back to none.</summary>
-    private MenuItem SubtitleDelayMenu() => new()
-    {
-        Header = $"Delay ({Pardeh.Core.Playback.MediaPlayer.DescribeDelay(_player.SubtitleDelay)})",
-        IsEnabled = _player.Subtitles is not null,
-        ItemsSource = new object[]
-        {
-            Item("Show Earlier by 0.1 s", () => _player.NudgeSubtitleDelay(-1), KeyCmd.SubtitleEarlier),
-            Item("Show Later by 0.1 s", () => _player.NudgeSubtitleDelay(1), KeyCmd.SubtitleLater),
-            Item("Show Earlier by 1 s", () => _player.NudgeSubtitleDelay(-10)),
-            Item("Show Later by 1 s", () => _player.NudgeSubtitleDelay(10)),
-            Item("No Delay", () => _player.SetSubtitleDelay(TimeSpan.Zero), check: _player.SubtitleDelay == TimeSpan.Zero),
-        },
-    };
-
     private List<string> SubtitleFilesNextToMedia()
     {
         try
@@ -2637,25 +2344,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             ShowMessage("No subtitles could be read from that file.");
     }
 
-    /// <summary>Play › Audio and Language Tracks: the file's languages, separate dub files, and loading one.</summary>
-    private MenuItem AudioTracksMenu()
-    {
-        var items = new List<object>();
-        var tracks = _player.AudioTracks;
-        for (var i = 0; i < tracks.Count; i++)
-        {
-            var index = i;
-            items.Add(Item(tracks[i].Label, () => _player.SelectAudioTrack(index), check: i == _player.CurrentAudioTrack));
-        }
-
-        if (items.Count == 0)
-            items.Add(new MenuItem { Header = "(no other audio tracks)", IsEnabled = false });
-        items.Add(new Separator());
-        items.Add(Item("Load Audio File...", LoadAudioFile));
-        items.Add(Item("Next Audio Track", () => CycleAudioTrack(), KeyCmd.NextAudioTrack));
-        return new MenuItem { Header = "Audio and Language Tracks", ItemsSource = items };
-    }
-
     internal void CycleAudioTrack()
     {
         var count = _player.AudioTracks.Count;
@@ -2680,41 +2368,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path && !_player.AddAudioFile(path))
             ShowMessage("That file has no audio Pardeh can play.");
     }
-    /// <summary>Play › Play Speed: 0.25× – 4×, pitch kept; Ctrl+Shift+G / S / N step faster, slower, normal.</summary>
-    /// <summary>View › Skin Size: every skin (and full mode) drawn larger or smaller, from 75 % to 400 %.</summary>
-    private MenuItem SkinSizeMenu()
-    {
-        var items = new List<object>
-        {
-            Item("Larger", () => StepSkinZoom(1), KeyCmd.ZoomIn),
-            Item("Smaller", () => StepSkinZoom(-1), KeyCmd.ZoomOut),
-            Item("Actual size", () => StepSkinZoom(0), KeyCmd.ZoomReset),
-            new Separator(),
-        };
-        foreach (var zoom in AppSettings.SkinZooms)
-        {
-            var value = zoom;
-            items.Add(Item($"{value * 100:0}%", () => { AppSettings.Current.SkinZoom = value; AppSettings.Current.Save(); }, check: Math.Abs(AppSettings.Current.SkinZoom - value) < 1e-6));
-        }
-
-        return new MenuItem { Header = $"Skin Size ({AppSettings.Current.SkinZoom * 100:0}%)", ItemsSource = items };
-    }
-
-    /// <summary>View › Aspect Ratio: the picture's own shape, a fixed ratio, stretched or cropped to fill the pane (key A cycles).</summary>
-    private MenuItem AspectRatioMenu()
-    {
-        var items = new List<object>();
-        foreach (var (key, name, _) in VideoSettings.Aspects)
-        {
-            var chosen = key;
-            items.Add(Item(name, () => SetAspect(chosen), check: _player.Video.Aspect == key));
-        }
-
-        items.Add(new Separator());
-        items.Add(Item("Next Aspect Ratio", () => SetAspect(null), KeyCmd.AspectRatio));
-        return new MenuItem { Header = "Aspect Ratio", ItemsSource = items };
-    }
-
     /// <summary>Sets the picture's shape (null: the next one), remembers it and says which.</summary>
     internal bool HasVideoOpen => _player.HasVideo;
 
@@ -2728,102 +2381,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         AppSettings.Current.Save();
     }
 
-    /// <summary>Play › Playback Tools: speed, jump to time, sleep timer, A-B repeat, sound settings and markers.</summary>
-    internal MenuItem PlaybackToolsMenu()
-    {
-        // Everything that changes how playback goes is here, so one place is enough (the right-click menu has no Play menu).
-        var speed = PlaySpeedMenu();
-        var jump = Item("Jump to Time...", () => _ = AskJumpToTime(), KeyCmd.JumpToTime);
-        jump.IsEnabled = _player.CurrentMedia is not null;
-        var items = new List<object> { speed, jump, new Separator() };
-        var remaining = _player.SleepRemaining;
-        var sleepHeader = _player.SleepAtEndOfTrack ? "Sleep Timer (end of track)" : remaining is { } left ? $"Sleep Timer ({Math.Ceiling(left.TotalMinutes):0} min left)" : "Sleep Timer";
-        var sleep = new List<object>();
-        foreach (var minutes in Pardeh.Core.Playback.MediaPlayer.SleepPresetMinutes)
-        {
-            var m = minutes;
-            sleep.Add(Item($"{m} minutes", () => _player.StartSleepTimer(TimeSpan.FromMinutes(m))));
-        }
-
-        sleep.Add(Item("End of this track", () => _player.StartSleepAtEndOfTrack(), check: _player.SleepAtEndOfTrack));
-        sleep.Add(new Separator());
-        sleep.Add(Item("Off", () => _player.CancelSleepTimer(), check: !_player.SleepTimerActive));
-        items.Add(new MenuItem { Header = sleepHeader, ItemsSource = sleep });
-
-        var ab = _player.SectionLoopActive ? "A-B Repeat: clear" : _player.LoopStart is not null ? "A-B Repeat: set B here" : "A-B Repeat: set A here";
-        items.Add(Item(ab, () => _player.CycleSectionLoop(), KeyCmd.AbRepeat, check: _player.SectionLoopActive));
-
-        var level = new List<object>();
-        foreach (var (mode, name) in new[] { (Pardeh.Core.Playback.ReplayGainMode.Off, "Off"), (Pardeh.Core.Playback.ReplayGainMode.Track, "Even out each track"), (Pardeh.Core.Playback.ReplayGainMode.Album, "Even out albums (needs album tags)") })
-        {
-            var chosen = mode;
-            level.Add(Item(name, () =>
-            {
-                _player.ReplayGain = chosen;
-                AppSettings.Current.ReplayGain = chosen.ToString();
-                AppSettings.Current.Save();
-            }, check: _player.ReplayGain == chosen));
-        }
-
-        items.Add(new MenuItem { Header = "Volume Levelling", ItemsSource = level });
-        items.Add(Item("Gapless Playback", () =>
-        {
-            _player.Gapless = !_player.Gapless;
-            AppSettings.Current.Gapless = _player.Gapless;
-            AppSettings.Current.Save();
-        }, check: _player.Gapless));
-        var sound = _player.Equalizer;
-        items.Add(Item("Crossfading", () => sound.CrossFade = !sound.CrossFade, check: sound.CrossFade));
-        items.Add(Item("Auto Volume Leveling", () => sound.AutoVolume = !sound.AutoVolume, check: sound.AutoVolume));
-        items.Add(Item("Bass and Width (SRS WOW)", () => sound.Enhanced = !sound.Enhanced, check: sound.Enhanced));
-        items.Add(new MenuItem
-        {
-            Header = "Quiet Mode",
-            ItemsSource = new[] { "Off", "Medium difference", "Little difference" }
-                .Select((name, mode) => (object)Item(name, () => sound.QuietMode = mode, check: sound.QuietMode == mode)).ToArray(),
-        });
-        items.Add(new Separator());
-        items.Add(new MenuItem { Header = "Markers", ItemsSource = MarkerMenuItems() });
-        items.Add(Item("Resume Videos Where Left", () =>
-        {
-            _player.ResumeVideos = !_player.ResumeVideos;
-            AppSettings.Current.ResumeVideos = _player.ResumeVideos;
-            AppSettings.Current.Save();
-        }, check: _player.ResumeVideos));
-        return new MenuItem { Header = "Playback Tools", ItemsSource = items };
-    }
-
     // ---- Markers ("chorus 1:12") ---------------------------------------------------------------
-
-    /// <summary>"Add marker..." and one submenu per marker of the playing track.</summary>
-    private List<object> MarkerMenuItems()
-    {
-        var items = new List<object> { Item("Add Marker Here", () => _player.AddMarker(), KeyCmd.MarkerAdd), Item("Add Named Marker...", () => _ = NameMarker(null)) };
-        var markers = _player.CurrentMarkers;
-        if (markers.Count > 0)
-            items.Add(new Separator());
-        for (var i = 0; i < markers.Count; i++)
-        {
-            var index = i;
-            var label = $"{Pardeh.Core.Playback.MediaPlayer.FormatTime(markers[i].Seconds)}  {Pardeh.Core.Playback.MediaPlayer.MarkerLabel(markers[i], i)}";
-            items.Add(new MenuItem
-            {
-                Header = label.Replace("_", "__"), // an underscore in a name is not a menu access key
-                ItemsSource = new object[]
-                {
-                    Item("Jump Here", () => _player.JumpToMarker(index)),
-                    Item("Repeat This Section", () => _player.LoopMarkerSection(index)),
-                    Item("Set as A", () => _player.SetSectionPointAtMarker(index, end: false)),
-                    Item("Set as B", () => _player.SetSectionPointAtMarker(index, end: true)),
-                    new Separator(),
-                    Item("Rename...", () => _ = NameMarker(index)),
-                    Item("Delete", () => _player.RemoveMarker(index)),
-                },
-            });
-        }
-
-        return items;
-    }
 
     /// <summary>Shift+M: the list of markers (the Playback tools sheet on the phone looks, a menu elsewhere).</summary>
     internal void ShowMarkers()
@@ -2834,7 +2392,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             return;
         }
 
-        OpenTracked(new ContextMenu { ItemsSource = MarkerMenuItems() }, _canvas);
+        OpenEntries(Menus.AppMenus.Markers(this));
     }
 
     /// <summary>Names a new marker at the current position (index null) or renames one. True when the tools sheet should come back.</summary>
@@ -2855,82 +2413,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             _player.RenameMarker(existing, name);
         else
             _player.AddMarker(name, at);
-    }
-
-    private MenuItem PlaySpeedMenu()
-    {
-        var items = new List<object>
-        {
-            Item("Faster", () => _player.StepRate(1), KeyCmd.Faster),
-            Item("Normal", () => _player.Rate = 1, KeyCmd.NormalSpeed),
-            Item("Slower", () => _player.StepRate(-1), KeyCmd.Slower),
-            new Separator(),
-        };
-        foreach (var rate in Pardeh.Core.Playback.MediaPlayer.RatePresets)
-        {
-            var label = rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "\u00D7";
-            items.Add(Item(label, () => _player.Rate = rate, check: Math.Abs(_player.Rate - rate) < 1e-6));
-        }
-
-        var current = _player.Rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        return new MenuItem { Header = $"Play Speed ({current}\u00D7)", ItemsSource = items };
-    }
-
-    /// <summary>The Now Playing options menu (the pane's "Select Now Playing options" button).</summary>
-    private object[] NowPlayingOptions()
-    {
-        if (_session is not { } session)
-            return [];
-        var center = session.MediaCenter;
-        bool On(string name) => SkinValue.ToBool(center.GetMember(name));
-        object Toggle(string header, string name) => Item(header, () => center.SetMember(name, !On(name)), check: On(name));
-
-        return
-        [
-            Toggle("Show Enhancements", "showSettings"),
-            Toggle("Show Title", "showTitles"),
-            Toggle("Show Media Information", "showMetadata"),
-            Toggle("Show Playlist", "showPlaylist"),
-            new Separator(),
-            EnhancementsMenu(),
-            new Separator(),
-            PlaybackToolsMenu(),
-            AudioTracksMenu(),
-            AspectRatioMenu(),
-            SubtitlesMenu(),
-            Toggle("Maximize the Video and Visualization Pane", "quickHide"),
-            Item("Full Screen", () => center.SetMember("fullScreenRequest", true), KeyCmd.FullScreen),
-        ];
-    }
-
-    /// <summary>View › Enhancements: the original Now Playing panes (full mode with imported resources).</summary>
-    private MenuItem EnhancementsMenu()
-    {
-        var available = IsFullMode && _session?.Package.SourcePath == OriginalFullModeSource;
-        var shown = available && SkinValue.ToBool(_session!.MediaCenter.GetMember("showSettings"));
-        object Enhancement(string header, string view) => Item(header, () =>
-        {
-            if (!IsFullMode)
-                LoadFullMode();
-            _session?.ShowEnhancement(view);
-        });
-
-        return new MenuItem
-        {
-            Header = "Enhancements",
-            IsEnabled = available,
-            ItemsSource = new object[]
-            {
-                Item("Show Enhancements", () => _session?.MediaCenter.SetMember("showSettings", !shown), check: shown),
-                new Separator(),
-                Enhancement("Color Chooser", "AppColorView"),
-                Enhancement("Crossfading and Auto Volume Leveling", "CrossFadeView"),
-                Enhancement("Graphic Equalizer", "EQView"),
-                Enhancement("Quiet Mode", "AdvancedAudioView"),
-                Enhancement("SRS WOW Effects", "SRSView"),
-                Enhancement("Video Settings", "VideoSettingsView"),
-            },
-        };
     }
 
     /// <summary>Applies Tools › Options that act on the window.</summary>
@@ -3007,26 +2489,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _canvas.InvalidateVisual();
     }
 
-    private object[] EqualizerItems()
-    {
-        var eq = _player.Equalizer;
-        var presets = new MenuItem { Header = "Equalizer Presets" };
-        presets.ItemsSource = Pardeh.Core.Playback.EqualizerSettings.Presets
-            .Select((preset, index) => (object)Item(preset.Name, () => { eq.CurrentPreset = index; eq.Bypass = false; }, check: !eq.Bypass && eq.CurrentPreset == index))
-            .ToList();
-        return
-        [
-            Item("Equalizer On", () => eq.Bypass = !eq.Bypass, check: !eq.Bypass),
-            presets,
-            new Separator(),
-            Item("Search Library Again", () => _ = _library.ScanAsync()),
-            new Separator(),
-            Item("Always on Top", () => { AppSettings.Current.AlwaysOnTop = !AppSettings.Current.AlwaysOnTop; AppSettings.Current.Save(); ApplySettings(); }, KeyCmd.AlwaysOnTop, check: AppSettings.Current.AlwaysOnTop),
-            Item("Options...", () => _ = ShowOptions(), KeyCmd.Preferences),
-            .. OperatingSystem.IsAndroid() ? Array.Empty<object>() : [Item("Keyboard Shortcuts...", () => ShowSettingsPage("Keyboard"))],
-        ];
-    }
-
     /// <summary>Library › Playlists › Import: copies a .m3u / .pls / .wpl / .asx playlist into My Playlists.</summary>
     private async void ImportPlaylist()
     {
@@ -3077,9 +2539,6 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             WindowState = WindowState.Normal;
         Activate();
     }
-    /// <summary>File › Import from Windows XP…: brings in the original full mode from the user's own copy of XP.</summary>
-    private object[] ImportMenu() => Platform.WmpImport is null ? [] : [Item("Import from Windows XP...", ImportFromWindowsXp), new Separator()];
-
     private async void ImportFromWindowsXp()
     {
         if (Platform.WmpImport is null)
