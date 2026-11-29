@@ -136,6 +136,9 @@ internal sealed partial class PlayerView
     /// <summary>The menu of what is selected in the list last clicked, else the app menu.</summary>
     private void ShowKeyboardMenu()
     {
+        // As a right-click does: a menu of the full-screen controls does not stay open under this one.
+        if (_fullScreen)
+            _canvas.Controls.ClosePopup();
         if (!_fullScreen && _canvas.LastList is { } list && _session?.CurrentView is { } view && ReferenceEquals(list.View, view)
             && IsShown(list) && list switch
             {

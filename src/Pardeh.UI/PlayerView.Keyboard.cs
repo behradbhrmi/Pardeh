@@ -45,7 +45,11 @@ internal sealed partial class PlayerView
         if (OperatingSystem.IsAndroid() && _fullScreen && e.Key == Key.Escape)
         {
             _backLeftFullScreenAt = _clock.ElapsedMilliseconds;
-            SetFullScreen(false);
+            // An open menu sheet is the inner step: Back goes back in it and full screen stays.
+            if (_menuSheet is { } sheet)
+                sheet.GoBack();
+            else
+                SetFullScreen(false);
             e.Handled = true;
             return;
         }
