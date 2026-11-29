@@ -17,7 +17,7 @@ internal sealed class AudioEffects
     private readonly float _sampleRate;
     private BiQuadFilter[] _bass = [];
     private BiQuadFilter[] _presence = [];
-    private volatile bool _dirty = true;
+    private int _builtVersion = -1;
 
     // Quiet Mode envelope and Auto Volume Leveling state.
     private double _envelope;
@@ -32,7 +32,6 @@ internal sealed class AudioEffects
         _settings = settings;
         _channels = channels;
         _sampleRate = sampleRate;
-        settings.Changed += (_, _) => _dirty = true;
     }
 
     /// <summary>Fades the output to <paramref name="target"/> (0 – 1) over <paramref name="seconds"/>.</summary>
@@ -50,8 +49,12 @@ internal sealed class AudioEffects
 
     public void Process(float[] buffer, int offset, int count)
     {
-        if (_dirty)
+        var version = _settings.Version;
+        if (version != _builtVersion)
+        {
+            _builtVersion = version;
             Rebuild();
+        }
 
         var s = _settings;
         var enhanced = s.Enhanced;
@@ -128,7 +131,6 @@ internal sealed class AudioEffects
 
     private void Rebuild()
     {
-        _dirty = false;
         var s = _settings;
         var frequency = BassFrequency[s.SpeakerSize];
         var bassDb = (float)(s.TruBassLevel / 100 * 10);

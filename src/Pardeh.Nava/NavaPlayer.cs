@@ -26,10 +26,14 @@ internal sealed class NavaPlayer : IDisposable
     private IAudioOutput? _output;
     private ReadAheadSource? _readAhead;
     private bool _stopRequested;
+    private readonly Func<IAudioOutput> _createOutput;
     private double _rate = 1;
     private float _volume = 0.5f;
     private float _balance;
     private bool _muted;
+
+    /// <param name="createOutput">Where the sound goes (tests give their own); the platform's output by default.</param>
+    public NavaPlayer(Func<IAudioOutput>? createOutput = null) => _createOutput = createOutput ?? PlatformAudio.CreateOutput;
 
     /// <summary>A file of a kind that never carries a picture.</summary>
     public static bool IsAudioFile(string path) => AudioOnlyExtensions.Contains(Path.GetExtension(path));
@@ -232,7 +236,7 @@ internal sealed class NavaPlayer : IDisposable
             Level = _levelFactor,
         };
 
-        var output = PlatformAudio.CreateOutput();
+        var output = _createOutput();
         output.Init(pipeline);
         output.PlaybackStopped += OnPlaybackStopped;
 
@@ -244,13 +248,15 @@ internal sealed class NavaPlayer : IDisposable
         }
 
         _readAhead = opened as ReadAheadSource;
-        _openedStream = (opened as FfmpegAudioSource)?.StreamIndex;
+        _opened = opened as FfmpegAudioSource;
+        _openedStream = _opened?.StreamIndex;
         _output = output;
     }
 
     /// <summary>Stops and lets go of the output; the first half of <see cref="Close"/>, so that the sound is silent before anything else is closed.</summary>
     public void CloseOutput()
     {
+        Interlocked.Increment(ref _trackGeneration);
         Interlocked.Increment(ref _prepareGeneration); // a track being prepared belongs to what is closing
         Volatile.Write(ref _pendingSeek, -1);
 
@@ -356,7 +362,7 @@ internal sealed class NavaPlayer : IDisposable
     public void ClearTracks()
     {
         _tracks.Clear();
-        _currentTrack = -1;
+        _currentTrack = _heardTrack = -1;
         _chapters = [];
     }
 
@@ -365,47 +371,100 @@ internal sealed class NavaPlayer : IDisposable
     {
         if (FfmpegLibrary.IsAvailable)
         {
-            _chapters = FfmpegAudioSource.ListChapters(source);
-            foreach (var (stream, label) in FfmpegAudioSource.ListTracks(source))
+            var opened = _opened?.Source == source ? _opened : null;
+            _chapters = opened?.Chapters ?? FfmpegAudioSource.ListChapters(source);
+            foreach (var (stream, label) in opened?.AudioTracks ?? FfmpegAudioSource.ListTracks(source))
                 _tracks.Add(new AudioTrack(source, stream, label));
             foreach (var file in SidecarAudio(source))
                 _tracks.Add(new AudioTrack(file, -1, "File: " + Path.GetFileName(file)));
         }
 
         _currentTrack = _openedStream is { } playing ? _tracks.FindIndex(t => t.Source == source && t.Stream == playing) : -1;
+        _heardTrack = _currentTrack;
     }
 
     /// <summary>The file's stream number of the sound <see cref="Start"/> was given, when FFmpeg decodes it.</summary>
     private int? _openedStream;
+    private FfmpegAudioSource? _opened; // its chapters and tracks were read as it opened
 
-    /// <summary>Plays another audio track (a dub, the original language …) from the same position.</summary>
+    private int _trackGeneration; // goes up with every choice and with everything that ends the chain a choice was made for
+    private int _heardTrack = -1;  // the track whose sound is in the chain; _currentTrack is the one chosen
+
+    /// <summary>The change of audio track under way (done at once when there is none).</summary>
+    public Task TrackSwitch { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Plays another audio track (a dub, the original language …) from the same position. The one playing goes on until the
+    /// other is open and at its place, and only the decoder is exchanged: the sound device keeps running, and the position
+    /// never jumps. A picture is timed off that position, so a gap in it sent a film to its start and back again.
+    /// </summary>
     public void SelectTrack(int index)
     {
-        if (index < 0 || index >= _tracks.Count || index == _currentTrack || !FfmpegLibrary.IsAvailable)
+        if (index < 0 || index >= _tracks.Count || index == _currentTrack || !FfmpegLibrary.IsAvailable || _reader is not GaplessSource chain)
             return;
         var track = _tracks[index];
-        var position = Position;
-        var playing = IsPlaying;
-        var reader = new FfmpegAudioSource(track.Source, track.Stream) { CurrentTime = position };
-
-        // Replace the audio chain; a picture keeps running and follows the new audio clock.
-        if (_output is { } old)
-        {
-            old.PlaybackStopped -= OnPlaybackStopped;
-            old.Stop();
-            old.Dispose();
-        }
-
-        lock (_sync)
-        {
-            _reader?.Dispose();
-            _reader = null;
-        }
-
-        Start(reader);
         _currentTrack = index;
-        if (playing)
-            _output?.Play();
+        var generation = Interlocked.Increment(ref _trackGeneration);
+        // Opening and seeking can take seconds in a long film: never on the caller's (the interface's) thread.
+        TrackSwitch = Task.Run(() => Switch(chain, track, index, generation));
+    }
+
+    private void Switch(GaplessSource chain, AudioTrack track, int index, int generation)
+    {
+        bool Wanted() => generation == Volatile.Read(ref _trackGeneration) && ReferenceEquals(_reader, chain);
+
+        FfmpegAudioSource? reader = null;
+        try
+        {
+            // Resampled to the chain's rate, so that it can take the other's place whatever its own rate is.
+            reader = new FfmpegAudioSource(track.Source, track.Stream, outputRate: chain.WaveFormat.SampleRate);
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                TimeSpan from;
+                lock (_sync)
+                {
+                    if (!Wanted())
+                        return;
+                    from = chain.CurrentTime;
+                }
+
+                reader.CurrentTime = from;
+                reader.Prime(); // the demuxer's way to the place is gone now, not on the audio thread
+
+                lock (_sync)
+                {
+                    if (!Wanted())
+                        return;
+                    // The sound went on meanwhile. A little is skipped here; after a seek, or a very slow open, start over.
+                    var ahead = chain.CurrentTime - reader.CurrentTime;
+                    if (attempt < 3 && (ahead < TimeSpan.FromSeconds(-0.25) || ahead > TimeSpan.FromSeconds(1)))
+                        continue;
+                    reader.SkipTo(chain.CurrentTime);
+                    if (!chain.Replace(reader))
+                        return;
+                    _openedStream = reader.StreamIndex;
+                    _readAhead = null;
+                    _heardTrack = index;
+                    reader = null; // the chain's now
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_sync)
+            {
+                if (!Wanted())
+                    return;
+                _currentTrack = _heardTrack; // the one playing goes on
+            }
+
+            Failed?.Invoke(this, new IOException($"The audio track \"{track.Label}\" could not be played.", ex));
+        }
+        finally
+        {
+            reader?.Dispose();
+        }
     }
 
     /// <summary>Adds a separate audio file (e.g. a dub downloaded on its own) and switches to it.</summary>
@@ -474,18 +533,11 @@ internal sealed class NavaPlayer : IDisposable
                 return;
             IReadOnlyList<Chapter> chapters = [];
             var tracks = new List<AudioTrack>();
-            try
+            if (reader is FfmpegAudioSource following)
             {
-                if (reader is FfmpegAudioSource)
-                {
-                    chapters = FfmpegAudioSource.ListChapters(source);
-                    foreach (var (stream, label) in FfmpegAudioSource.ListTracks(source))
-                        tracks.Add(new AudioTrack(source, stream, label));
-                }
-            }
-            catch (Exception)
-            {
-                // The track still plays; it just offers no chapters or other audio tracks.
+                chapters = following.Chapters;
+                foreach (var (stream, label) in following.AudioTracks)
+                    tracks.Add(new AudioTrack(source, stream, label));
             }
 
             var accepted = false;
@@ -510,11 +562,13 @@ internal sealed class NavaPlayer : IDisposable
     // Runs on the audio thread, inside the read that crossed from one track to the next (under _sync).
     private void OnAdvanced(string source, IAudioSource reader, IReadOnlyList<Chapter> chapters, List<AudioTrack> tracks)
     {
+        Interlocked.Increment(ref _trackGeneration);
         Volatile.Write(ref _pendingSeek, -1); // a seek still waiting belonged to the track that ended
         _chapters = chapters;
         _tracks.Clear();
         _tracks.AddRange(tracks);
         _currentTrack = reader is FfmpegAudioSource ffmpeg ? _tracks.FindIndex(t => t.Source == source && t.Stream == ffmpeg.StreamIndex) : -1;
+        _heardTrack = _currentTrack;
         Task.Run(() => AdvancedToNext?.Invoke(this, source)); // never call out from the audio thread
     }
 
@@ -533,6 +587,7 @@ internal sealed class NavaPlayer : IDisposable
     {
         if (!CanCrossfade)
             return;
+        Interlocked.Increment(ref _trackGeneration);
         DropNext();
         var (output, reader, pipeline) = (_output!, _reader!, _pipeline!);
         output.PlaybackStopped -= OnPlaybackStopped;

@@ -13,7 +13,9 @@ internal sealed class NavaPipeline : ISampleProvider
     private readonly EqualizerSettings _equalizer;
     private readonly Lock _sync;
     private readonly BiQuadFilter[,] _filters;
-    private volatile bool _filtersDirty = true;
+    private readonly int[] _activeBands = new int[EqualizerSettings.BandCount]; // the bands that change the sound
+    private int _activeCount;
+    private int _builtVersion = -1;
     private bool _bypass = true;
 
     public NavaPipeline(ISampleProvider source, EqualizerSettings equalizer, Lock sync)
@@ -22,7 +24,6 @@ internal sealed class NavaPipeline : ISampleProvider
         _equalizer = equalizer;
         _sync = sync;
         _filters = new BiQuadFilter[source.WaveFormat.Channels, EqualizerSettings.BandCount];
-        _equalizer.Changed += (_, _) => _filtersDirty = true;
         Spectrum = new SpectrumAnalyzer(source.WaveFormat.SampleRate);
         Effects = new AudioEffects(equalizer, source.WaveFormat.Channels, source.WaveFormat.SampleRate);
     }
@@ -52,18 +53,22 @@ internal sealed class NavaPipeline : ISampleProvider
         if (read == 0)
             return 0;
 
-        if (_filtersDirty)
+        var version = _equalizer.Version;
+        if (version != _builtVersion)
+        {
+            _builtVersion = version; // read first: a change made while the filters are built is picked up next time
             RebuildFilters();
+        }
 
         var channels = WaveFormat.Channels;
-        if (!_bypass)
+        if (!_bypass && _activeCount > 0)
         {
             for (var i = 0; i < read; i++)
             {
                 var channel = i % channels;
                 var sample = buffer[offset + i];
-                for (var band = 0; band < EqualizerSettings.BandCount; band++)
-                    sample = _filters[channel, band].Transform(sample);
+                for (var n = 0; n < _activeCount; n++)
+                    sample = _filters[channel, _activeBands[n]].Transform(sample);
                 buffer[offset + i] = sample;
             }
         }
@@ -87,20 +92,33 @@ internal sealed class NavaPipeline : ISampleProvider
 
     private void RebuildFilters()
     {
-        _filtersDirty = false;
         _bypass = _equalizer.Bypass;
         var sampleRate = WaveFormat.SampleRate;
-        for (var channel = 0; channel < _filters.GetLength(0); channel++)
+        var channels = _filters.GetLength(0);
+        var count = 0;
+        for (var band = 0; band < EqualizerSettings.BandCount; band++)
         {
-            for (var band = 0; band < EqualizerSettings.BandCount; band++)
+            var gain = (float)_equalizer.GetGain(band);
+            if (Math.Abs(gain) < 0.01f)
             {
-                var frequency = (float)Math.Min(EqualizerSettings.BandFrequencies[band], sampleRate * 0.45);
-                var gain = (float)_equalizer.GetGain(band);
+                // A band at 0 dB leaves the sound as it is: it is skipped, and made again (with no stale history) when moved.
+                for (var channel = 0; channel < channels; channel++)
+                    _filters[channel, band] = null!;
+                continue;
+            }
+
+            var frequency = (float)Math.Min(EqualizerSettings.BandFrequencies[band], sampleRate * 0.45);
+            for (var channel = 0; channel < channels; channel++)
+            {
                 if (_filters[channel, band] is null)
                     _filters[channel, band] = BiQuadFilter.PeakingEQ(sampleRate, frequency, BandQ, gain);
                 else
                     _filters[channel, band].SetPeakingEq(sampleRate, frequency, BandQ, gain);
             }
+
+            _activeBands[count++] = band;
         }
+
+        _activeCount = count;
     }
 }
