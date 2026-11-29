@@ -40,7 +40,11 @@ internal static unsafe class FfmpegSubtitleReader
                 var language = Tag(stream, "language") is { Length: > 0 } code && code != "und" ? FfmpegMetadata.LanguageName(code) : null;
                 var title = Tag(stream, "title");
                 var name = string.Join(" – ", new[] { language, title }.Where(s => !string.IsNullOrWhiteSpace(s)));
-                tracks.Add(new SubtitleTrack(path, i, name.Length > 0 ? name : $"Subtitle {tracks.Count + 1}"));
+                tracks.Add(new SubtitleTrack(path, i, name.Length > 0 ? name : $"Subtitle {tracks.Count + 1}")
+                {
+                    IsDefault = (stream->disposition & ffmpeg.AV_DISPOSITION_DEFAULT) != 0,
+                    IsForced = (stream->disposition & ffmpeg.AV_DISPOSITION_FORCED) != 0,
+                });
             }
         }
         finally

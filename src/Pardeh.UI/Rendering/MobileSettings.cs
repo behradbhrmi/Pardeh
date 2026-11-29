@@ -935,7 +935,10 @@ internal sealed partial class MobileSettingsView : UserControl
                         i => { _settings.NetworkVideoHeight = NetworkOptions.VideoHeightChoices[i]; _settings.Save(); }),
                     Toggle("Reconnect after a drop", "Radio and files on a server are connected again", _settings.NetworkReconnect, v => { _settings.NetworkReconnect = v; _settings.Save(); })),
                 Heading("On screen"),
-                Card(Row("On-screen messages", "What shows over the player after a command", Chevron(), () => Open("On-screen messages", NoticesPage))),
+                Card(
+                    Toggle("On-screen messages", "A short note after a command: play, pause, speed, volume and so on", _settings.OnScreenMessages,
+                        v => { _settings.OnScreenMessages = v; _settings.Save(); }),
+                    Row("Message options", "Which messages, where and for how long", Chevron(), () => Open("On-screen messages", NoticesPage))),
                 Heading("Sound"),
                 Card(
                     Row("Equalizer", eq.Bypass ? "Off" : EqualizerSettings.Presets[eq.CurrentPreset].Name, Chevron(), () => Open("Equalizer", EqualizerPage)),

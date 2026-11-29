@@ -41,6 +41,11 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     private TimeSpan _lastTick;
     private PixelRect? _restoreBounds;
 
+    // Resizing from the window's edges (desktop).
+    private readonly Rendering.ResizeGrips _grips = new();
+    private readonly Panel _window;
+    private bool _userResizing;
+
     // Window shape tracking.
     private SkinView? _shapedView;
     private int _shapedVersion = -1;
@@ -77,7 +82,18 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             });
         }
 
-        Content = _scaler;
+        _grips.IsVisible = false;
+        _grips.Grabbed += (edge, e) =>
+        {
+            e.Pointer.Capture(null);
+            if (Shell is { } shell)
+            {
+                shell.CanResize = true;
+                shell.BeginResizeDrag(edge, e);
+            }
+        };
+        _window = new Panel { Children = { _scaler, _grips } }; // the grips lie over the skin or its frame
+        Content = _window;
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
@@ -1247,11 +1263,13 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             return; // in the background: no drawing, no animation
         if (_fullScreen)
         {
-            var cursor = _canvas.Controls.IsShown ? Cursor.Default : HiddenCursor;
+            // Menus take the canvas's cursor: hiding it with the controls would hide it over an open menu too.
+            var cursor = _canvas.Controls.IsShown || _activeMenu is not null || _barMenu is not null ? Cursor.Default : HiddenCursor;
             if (!ReferenceEquals(_canvas.Cursor, cursor))
                 _canvas.Cursor = cursor;
         }
         UpdateShape();
+        UpdateResizeGrips();
         _canvas.InvalidateVisual();
         UpdateSettingsOverlay();
         UpdateDesktopLyrics(elapsed);
@@ -1459,18 +1477,18 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     /// <summary>Puts the caption and menu bar around the skin, or takes them away.</summary>
     private void ShowFrame(bool shown)
     {
-        if (shown == ReferenceEquals(Content, _frame))
+        if (shown == ReferenceEquals(_window.Children[0], _frame))
             return;
-        Content = null;
+        _window.Children.RemoveAt(0);
         if (shown)
         {
             _frame.Child = _scaler;
-            Content = _frame;
+            _window.Children.Insert(0, _frame);
         }
         else
         {
             _frame.Child = null;
-            Content = _scaler;
+            _window.Children.Insert(0, _scaler);
         }
     }
 
@@ -1661,8 +1679,21 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     {
         if (Shell is { } shell)
         {
-            shell.Width = width * LayoutScale + ChromeSize.Width;
-            shell.Height = height * LayoutScale + ChromeSize.Height;
+            var (windowWidth, windowHeight) = (width * LayoutScale + ChromeSize.Width, height * LayoutScale + ChromeSize.Height);
+
+            // A drag on an edge stops at the skin's smallest size, or at one that can still be taken hold of when the skin
+            // names none (never above the size asked for here).
+            var root = _session?.CurrentView?.Root;
+            shell.MinWidth = root is { Resizable: true } ? Math.Min(Math.Max(root.MinWidth, 300), width) * LayoutScale + ChromeSize.Width : 0;
+            shell.MinHeight = root is { Resizable: true } ? Math.Min(Math.Max(root.MinHeight, 200), height) * LayoutScale + ChromeSize.Height : 0;
+
+            // During a drag the window already has this size, give or take the rounding to whole skin pixels. Setting it
+            // again would make the edge opposite the dragged one tremble.
+            if (!_userResizing || Math.Abs(windowWidth - ClientSize.Width) > LayoutScale || Math.Abs(windowHeight - ClientSize.Height) > LayoutScale)
+            {
+                shell.Width = windowWidth;
+                shell.Height = windowHeight;
+            }
         }
         else if (OperatingSystem.IsAndroid())
         {
@@ -1716,12 +1747,24 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         {
             var width = (ClientSize.Width - ChromeSize.Width) / LayoutScale;
             var height = (ClientSize.Height - ChromeSize.Height) / LayoutScale;
-            if (Math.Abs(view.Root.Width - width) > 0.5)
-                view.Root.Width = Math.Round(width);
-            if (Math.Abs(view.Root.Height - height) > 0.5)
-                view.Root.Height = Math.Round(height);
+            _userResizing = true;
+            try
+            {
+                if (Math.Abs(view.Root.Width - width) > 0.5)
+                    view.Root.Width = Math.Round(width);
+                if (Math.Abs(view.Root.Height - height) > 0.5)
+                    view.Root.Height = Math.Round(height);
+            }
+            finally
+            {
+                _userResizing = false;
+            }
         }
     }
+
+    /// <summary>The edges resize a skin that can take another size, while its window is neither full screen nor maximized.</summary>
+    private void UpdateResizeGrips() => _grips.IsVisible = Shell is not null && !_fullScreen && _restoreBounds is null
+        && WindowState == WindowState.Normal && _session?.CurrentView?.Root.Resizable == true;
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
@@ -1780,7 +1823,13 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         {
             if (ReferenceEquals(_activeMenu, menu))
                 _activeMenu = null;
+            // The cursor does not vanish the moment the menu does.
+            if (_fullScreen)
+                _canvas.Controls.Activity();
         };
+        // Before it opens: the full-screen controls may have hidden the cursor already (the Menu key).
+        if (_fullScreen)
+            _canvas.Cursor = Cursor.Default;
         menu.Open(target);
     }
 
@@ -1987,7 +2036,8 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         if (view != _session?.CurrentView)
             return;
         SizeToView(width, height);
-        KeepOnScreen(width, height);
+        if (!_userResizing) // an edge may be dragged past the screen's
+            KeepOnScreen(width, height);
     }
 
     public (double Width, double Height) MaxViewSize
@@ -1999,7 +2049,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                 return (double.MaxValue, double.MaxValue);
             var area = screen.WorkingArea; // physical pixels
             // Leave some desktop visible when a skin grows to fit a large video; a maximized window takes it all.
-            var share = _restoreBounds is null ? 0.85 : 1.0;
+            var share = _restoreBounds is null && !_userResizing ? 0.85 : 1.0;
             return (Math.Floor(area.Width * share / PixelScale), Math.Floor(area.Height * share / PixelScale));
         }
     }
