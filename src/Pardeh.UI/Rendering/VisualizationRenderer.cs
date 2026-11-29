@@ -447,54 +447,117 @@ internal sealed class VisualizationRenderer : IDisposable
             context.DrawImage(_bitmap, new Rect(0, 0, _w, _h), bounds);
     }
 
+    // Where each pixel of the new frame is taken from is moved by a "warp". Each is a struct, so that the loop is compiled for it:
+    // a delegate called for each of some eighty thousand pixels cost more than the work itself.
+    private interface IWarp
+    {
+        void Move(ref double x, ref double y);
+    }
+
+    private readonly struct NoWarp : IWarp
+    {
+        public void Move(ref double x, ref double y)
+        {
+        }
+    }
+
+    private readonly struct Shift(double dx, double dy) : IWarp
+    {
+        public void Move(ref double x, ref double y)
+        {
+            x += dx;
+            y += dy;
+        }
+    }
+
+    private readonly struct Ripples(double time) : IWarp
+    {
+        public void Move(ref double x, ref double y)
+        {
+            var dx = Sine(y * 0.08 + time * 2) * 0.8;
+            var dy = Sine(x * 0.06 + time * 1.7 + Math.PI / 2) * 0.8; // the cosine
+            x += dx;
+            y += dy;
+        }
+    }
+
+    private readonly struct Push(double centreX, double centreY, double strength) : IWarp
+    {
+        public void Move(ref double x, ref double y)
+        {
+            double dx = x - centreX, dy = y - centreY, d = Math.Sqrt(dx * dx + dy * dy) + 1;
+            x += dx / d * strength;
+            y += dy / d * strength;
+        }
+    }
+
+    private readonly struct Flames(double time, double rise) : IWarp
+    {
+        public void Move(ref double x, ref double y)
+        {
+            x += Sine(y * 0.15 + time * 7) * 0.7;
+            y += rise;
+        }
+    }
+
+    private const int SineSteps = 1 << 14;
+    private static readonly double[] Sines = [.. Enumerable.Range(0, SineSteps).Select(i => Math.Sin(i * (2 * Math.PI / SineSteps)))];
+
+    /// <summary>A sine from a table: within a few ten-thousandths, far less than a picture can show.</summary>
+    private static double Sine(double angle) => Sines[(int)(long)Math.Floor(angle * (SineSteps / (2 * Math.PI)) + 0.5) & (SineSteps - 1)];
+
     /// <summary>The previous frame, zoomed / rotated / shifted about the centre and faded: the trails.</summary>
-    private void Feedback(double zoom, double rotate, double fade, Func<double, double, (double Dx, double Dy)>? warp = null)
+    private void Feedback<TWarp>(double zoom, double rotate, double fade, TWarp warp)
+        where TWarp : struct, IWarp
         => Feedback(zoom, rotate, (fade, fade, fade), warp);
 
     /// <summary>As above, fading red, green and blue at their own rates (fire cools from white through yellow to red).</summary>
-    private void Feedback(double zoom, double rotate, (double R, double G, double B) fade, Func<double, double, (double Dx, double Dy)>? warp = null)
+    private void Feedback<TWarp>(double zoom, double rotate, (double R, double G, double B) fade, TWarp warp)
+        where TWarp : struct, IWarp
     {
         (_frame, _back) = (_back, _frame);
         double cx = _w / 2.0, cy = _h / 2.0, cos = Math.Cos(rotate) / zoom, sin = Math.Sin(rotate) / zoom;
-        Span<int> keep = [(int)(fade.B * 256), (int)(fade.G * 256), (int)(fade.R * 256)];
+        uint keepB = (uint)(fade.B * 256), keepG = (uint)(fade.G * 256), keepR = (uint)(fade.R * 256);
+        int w = _w, lastX = _w - 1, lastY = _h - 1;
+        var source = MemoryMarshal.Cast<byte, uint>(_back.AsSpan()); // a pixel at a time: 0xAARRGGBB
+        var target = MemoryMarshal.Cast<byte, uint>(_frame.AsSpan());
         for (var y = 0; y < _h; y++)
         {
-            for (var x = 0; x < _w; x++)
+            var dy = y - cy;
+            double rowX = cx + dy * sin, rowY = cy + dy * cos;
+            var row = target.Slice(y * w, w);
+            for (var x = 0; x < row.Length; x++)
             {
-                double dx = x - cx, dy = y - cy;
-                var sx = cx + dx * cos + dy * sin;
-                var sy = cy - dx * sin + dy * cos;
-                if (warp is not null)
-                {
-                    var (wx, wy) = warp(sx, sy);
-                    sx += wx;
-                    sy += wy;
-                }
+                var dx = x - cx;
+                var sx = rowX + dx * cos;
+                var sy = rowY - dx * sin;
+                warp.Move(ref sx, ref sy);
 
-                var o = (y * _w + x) * 4;
                 int ix = (int)sx, iy = (int)sy;
-                if (ix < 0 || iy < 0 || ix >= _w - 1 || iy >= _h - 1)
+                if ((uint)ix >= (uint)lastX || (uint)iy >= (uint)lastY)
                 {
-                    _frame[o] = _frame[o + 1] = _frame[o + 2] = 0;
-                    _frame[o + 3] = 255;
+                    row[x] = 0xFF000000;
                     continue;
                 }
 
-                // Bilinear sample of the previous frame.
-                double fx = sx - ix, fy = sy - iy;
-                var i00 = (iy * _w + ix) * 4;
-                var i10 = i00 + 4;
-                var i01 = i00 + _w * 4;
-                var i11 = i01 + 4;
-                for (var c = 0; c < 3; c++)
-                {
-                    var v = (_back[i00 + c] * (1 - fx) + _back[i10 + c] * fx) * (1 - fy) + (_back[i01 + c] * (1 - fx) + _back[i11 + c] * fx) * fy;
-                    _frame[o + c] = (byte)((int)v * keep[c] >> 8);
-                }
-
-                _frame[o + 3] = 255;
+                // Bilinear sample of the previous frame, in whole numbers with 256 steps between two pixels. Blue and red share a
+                // 64 bit number, 32 bits apart: neither can reach the other, and they are weighed together. A place just left of
+                // the first pixel (-1 < sx < 0) truncates to it, so the weight is not allowed below nothing.
+                var right = (ulong)Math.Max(0, (int)((sx - ix) * 256));
+                var down = (ulong)Math.Max(0, (int)((sy - iy) * 256));
+                ulong left = 256 - right, up = 256 - down;
+                var at = iy * w + ix;
+                uint p00 = source[at], p10 = source[at + 1], p01 = source[at + w], p11 = source[at + w + 1];
+                var blueRed = (BlueRed(p00) * left + BlueRed(p10) * right) * up + (BlueRed(p01) * left + BlueRed(p11) * right) * down;
+                var green = (((p00 >> 8) & 0xFF) * left + ((p10 >> 8) & 0xFF) * right) * up + (((p01 >> 8) & 0xFF) * left + ((p11 >> 8) & 0xFF) * right) * down;
+                var b = ((uint)((blueRed >> 16) & 0xFF) * keepB) >> 8;
+                var g = ((uint)((green >> 16) & 0xFF) * keepG) >> 8;
+                var r = ((uint)((blueRed >> 48) & 0xFF) * keepR) >> 8;
+                row[x] = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
         }
+
+        static ulong BlueRed(uint pixel) => (pixel & 0xFF) | ((ulong)(pixel & 0x00FF0000) << 16);
     }
 
     private void Plot(double x, double y, (byte R, byte G, byte B) color, double strength = 1)
@@ -573,23 +636,19 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Water()
     {
         // Blue ripples drifting outwards.
-        Feedback(1.02 + Bass * 0.03, 0.004, 0.94, (x, y) => (Math.Sin(y * 0.08 + _time * 2) * 0.8, Math.Cos(x * 0.06 + _time * 1.7) * 0.8));
+        Feedback(1.02 + Bass * 0.03, 0.004, 0.94, new Ripples(_time));
         WaveRing(_h * 0.18 + Bass * _h * 0.1, _h * 0.25, i => Hue(195 + i * 0.3, 0.7, 1));
     }
 
     private void Swirl()
     {
-        Feedback(1.0 - Mid * 0.02, 0.03 + Bass * 0.05, 0.95);
+        Feedback(1.0 - Mid * 0.02, 0.03 + Bass * 0.05, 0.95, default(NoWarp));
         WaveLine(_h / 2.0, _h * 0.4, i => Hue(_time * 60 + i * 0.4));
     }
 
     private void Warp()
     {
-        Feedback(0.97, -0.01, 0.93, (x, y) =>
-        {
-            double dx = x - _w / 2.0, dy = y - _h / 2.0, d = Math.Sqrt(dx * dx + dy * dy) + 1;
-            return (dx / d * Bass * 3, dy / d * Bass * 3);
-        });
+        Feedback(0.97, -0.01, 0.93, new Push(_w / 2.0, _h / 2.0, Bass * 3));
         for (var i = 0; i < Bands; i++)
         {
             var a = i * 2 * Math.PI / Bands + _time;
@@ -601,7 +660,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void OceanMist()
     {
         // The spectrum rising as soft blue mist.
-        Feedback(1.0, 0, 0.97, (_, _) => (0, 1.2));
+        Feedback(1.0, 0, 0.97, new Shift(0, 1.2));
         for (var i = 0; i < Bands; i++)
         {
             var x = (i + 0.5) * _w / Bands;
@@ -614,7 +673,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void FireStorm()
     {
         // The waveform as a flame: heat rises and cools from white through yellow and red.
-        Feedback(1.0, 0, (0.97, 0.9, 0.7), (x, y) => (Math.Sin(y * 0.15 + _time * 7) * 0.7, 1.6 + Bass * 1.5));
+        Feedback(1.0, 0, (0.97, 0.9, 0.7), new Flames(_time, 1.6 + Bass * 1.5));
         // The spectrum feeds the flames along the bottom, the waveform licks above them.
         for (var i = 0; i < Bands; i++)
         {
@@ -629,7 +688,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Randomization()
     {
         // Kaleidoscope: trails pulled to the centre, mirrored four ways, colours cycling.
-        Feedback(0.96 + Bass * 0.05, 0.02, 0.92);
+        Feedback(0.96 + Bass * 0.05, 0.02, 0.92, default(NoWarp));
         var hue = _time * 50;
         WaveLine(_h / 2.0 - _h * 0.2, _h * 0.3, i => Hue(hue + i * 0.5));
         WaveRing(_h * 0.15, _h * 0.12, i => Hue(hue + 180 + i * 2), _time);
@@ -639,14 +698,14 @@ internal sealed class VisualizationRenderer : IDisposable
     private void EventHorizon()
     {
         // Falling into a tunnel: zoom in hard, rotating, rings of the waveform at the rim.
-        Feedback(1.06 + Bass * 0.04, 0.02, 0.9);
+        Feedback(1.06 + Bass * 0.04, 0.02, 0.9, default(NoWarp));
         WaveRing(_h * 0.06 + Energy * _h * 0.06, _h * 0.08, i => Hue(_time * 90 + i * 3, 0.9));
     }
 
     private void Cottonstar()
     {
         // A star of the spectrum, puffed outwards.
-        Feedback(1.03, -0.015, 0.91);
+        Feedback(1.03, -0.015, 0.91, default(NoWarp));
         double cx = _w / 2.0, cy = _h / 2.0;
         for (var i = 0; i < 12; i++)
         {
@@ -659,7 +718,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void MusicalColors()
     {
         // Soft coloured clouds that swell with each part of the spectrum.
-        Feedback(1.0, 0, 0.86);
+        Feedback(1.0, 0, 0.86, default(NoWarp));
         for (var k = 0; k < 6; k++)
         {
             var level = _levels[k * 7];
@@ -679,7 +738,7 @@ internal sealed class VisualizationRenderer : IDisposable
 
     private void Fountain()
     {
-        Feedback(1.0, 0, 0.8);
+        Feedback(1.0, 0, 0.8, default(NoWarp));
         var spawn = (int)(2 + Bass * 14);
         for (var i = 0; i < spawn; i++)
         {
@@ -710,7 +769,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Rings()
     {
         // Plenoptic: rings of the spectrum flowing outwards.
-        Feedback(1.04, 0, 0.93);
+        Feedback(1.04, 0, 0.93, default(NoWarp));
         for (var i = 0; i < Bands; i += 6)
         {
             var radius = 4 + i * 0.6 + _levels[i] * 10;
