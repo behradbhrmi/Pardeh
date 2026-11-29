@@ -109,16 +109,6 @@ internal sealed partial class PlayerView
     internal void NextWindowStyle() =>
         SetWindowStyle((WindowStyle)(((int)CurrentWindowStyle + 1) % WindowStyles.Length));
 
-    private Avalonia.Controls.MenuItem WindowStyleMenu() => new()
-    {
-        Header = "Window Style",
-        ItemsSource = WindowStyles.Select(entry => (object)Item(
-            entry.Name,
-            () => SetWindowStyle(entry.Style),
-            entry.Style switch { WindowStyle.TitleBar => KeyCmd.TitleBar, WindowStyle.Bars => KeyCmd.BarsStyle, _ => null },
-            check: IsFullMode && CurrentWindowStyle == entry.Style)).ToArray(),
-    };
-
     // ---- Moving the window ------------------------------------------------------------------------
 
     private PointerPressedEventArgs? _pendingMove;

@@ -5,6 +5,8 @@ using Pardeh.Core.Library;
 using Pardeh.Core.LyricsKit;
 using Pardeh.UI.DuplicateViews;
 
+using Pardeh.UI.Menus;
+
 namespace Pardeh.UI;
 
 /// <summary>Duplicates: the check, the groups and what is done with them, "Copies and similar", and the removed files.</summary>
@@ -492,21 +494,15 @@ internal sealed partial class PlayerView
         await ShowPanel("Removed Files", close => new RemovedView(Ink, context, close), 620, 560);
     }
 
-    /// <summary>The duplicate entries of the app and File menus.</summary>
-    private IEnumerable<(string Header, Action Run)> DuplicateMenuEntries()
+    /// <summary>The duplicate rows of the Library menu; one song's copies are in its own menu.</summary>
+    private List<LibraryJob> DuplicateJobs()
     {
-        if (_changes is null || _duplicates is not { } scanner)
-            yield break;
-        if (_player.CurrentMedia is { } playing && CanFindCopies(playing.Source))
-        {
-            // A count only when it is already known: the menu never waits for a check.
-            var count = _duplicateReport?.CopyOf(playing.Source) is { } song
-                ? DuplicateFinder.Related(song, _duplicateReport.Copies, _duplicateReport.Groups, scanner.Store).Count : 0;
-            yield return (count > 0 ? $"Find Copies and Similar ({count})..." : "Find Copies and Similar...", () => _ = FindCopies(playing.Source));
-        }
-
-        var progress = scanner.Progress;
-        yield return (progress.IsActive ? "Find Duplicates (checking)..." : "Find Duplicates...", () => _ = FindDuplicates());
-        yield return ("Removed Files...", () => _ = ShowRemovedFiles());
+        if (_duplicates is not { } scanner)
+            return [];
+        return
+        [
+            new("library.duplicates", scanner.Progress.IsActive ? "Find Duplicates (checking)..." : "Find Duplicates...", () => _ = FindDuplicates()),
+            new("library.removedFiles", "Removed Files...", () => _ = ShowRemovedFiles()),
+        ];
     }
 }

@@ -7,6 +7,7 @@ using Pardeh.Core.Playback;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime;
 using Pardeh.Skinning.Runtime.Elements;
+using Pardeh.Skinning.Runtime.Menus;
 using Pardeh.UI;
 using Pardeh.UI.FullMode;
 using Pardeh.UI.Rendering;
@@ -60,6 +61,8 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         }
 
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
+        public List<IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry>> ContextMenus { get; } = [];
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) => ContextMenus.Add(entries);
         public void ShowMessage(string text) { }
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.75;
 
@@ -394,15 +397,21 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         var playlist = (PlaylistElement)view.FindById("ipl")!;
         var y = playlist.HeaderHeight + PlaylistElement.RowHeight * 1.5; // the second row
 
-        host.Choices.Enqueue(1); // Add to favourites
-        Assert.True(playlist.OnContextMenu(20, y));
-        Assert.Contains("Add to favourites", host.Menus[^1]);
+        Pardeh.Skinning.Runtime.Menus.MenuEntry Favourite()
+        {
+            Assert.True(playlist.OnContextMenu(20, y));
+            return host.ContextMenus[^1].Single(e => e.Id == "song.favourite");
+        }
+
+        var off = Favourite();
+        Assert.False(off.Checked);
+        off.Run!();
         Assert.True(store.IsFavorite("/music/alpha.mp3"));
         Assert.True(player.IsFavorite(player.CurrentPlaylist.Items[1]));
 
-        host.Choices.Enqueue(1); // Remove from favourites
-        Assert.True(playlist.OnContextMenu(20, y));
-        Assert.Contains("Remove from favourites", host.Menus[^1]);
+        var on = Favourite();
+        Assert.True(on.Checked);
+        on.Run!();
         Assert.False(store.IsFavorite("/music/alpha.mp3"));
 
         // Above the first row (the header band) there is no row to act on.
@@ -577,6 +586,36 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
             var (view, _, _) = OpenLibrary(ThemeOf(theme), level);
             Assert.Contains("Title", Texts(view)); // sorted by name
         }
+    }
+
+    [Fact]
+    public void A_songs_sheet_has_the_menus_rows_and_a_submenu_is_a_sheet_of_its_own()
+    {
+        EnsurePlatform();
+        var played = new List<string>();
+        var host = new MobileLibraryHost(() => null, () => null, () => { }, () => { }, _ => { })
+        {
+            SongRows = (_, _, _) =>
+            [
+                MenuEntry.Item("song.play", "Play", () => played.Add("play")),
+                MenuEntry.Item("song.playNext", "Play Next", () => { }) with { Enabled = false },
+                MenuEntry.Separator,
+                MenuEntry.Check("song.favourite", "Favourite", true, () => { }),
+                MenuEntry.Submenu("song.rating", "Rating", [MenuEntry.Radio("song.rate:5", "5 stars", false, () => { })]),
+                MenuEntry.Item("song.showInFolder", "Show in Folder", () => { }) with { DesktopOnly = true },
+            ],
+        };
+        var library = new MediaLibrary(new FakeInfoReader(), Path.Combine(_folder, "empty.json"));
+        var view = new MobileLibraryView(new MediaPlayer(new FakeEngine(), new FakeInfoReader()), library, host, ThemeOf("fluent"));
+        view.RowMenu(new LibraryItem("/m/a.mp3", "A song", "B", "C", "", "", 1, 60, false, 1, DateTime.UtcNow));
+
+        var texts = Texts(view).ToList();
+        Assert.Contains("A song", texts);
+        Assert.Contains("Play", texts);
+        Assert.Contains("✓  Favourite", texts);
+        Assert.Contains("Rating...", texts);
+        Assert.DoesNotContain("Play Next", texts); // cannot be chosen now
+        Assert.DoesNotContain("Show in Folder", texts); // desktop only
     }
 
     [Fact]

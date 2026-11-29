@@ -340,6 +340,9 @@ public sealed class LookControlsTests
         public void AddFolder() { }
         public void ShowPage(string pane) { }
         public Task<string?> Ask(string question, string initial) => Task.FromResult<string?>(null);
+        public void ShowSongMenu(MediaItem item, Pardeh.Skinning.Runtime.Menus.SongPlace place, Action play, Action remove, Action? moveUp, Action? moveDown) { }
+        public void ShowGroupMenu(IReadOnlyList<MediaItem> items, string? playlist, Action<string?>? playlistChanged) { }
+        public void ShowQueueMenu() { }
     }
 
     private sealed class QuietHost : ISkinHost
@@ -355,6 +358,7 @@ public sealed class LookControlsTests
         public void LaunchUrl(string url) { }
         public void ShowPopup(SkinView view, IReadOnlyList<string> items, int selectedIndex, Action<int> onSelected) { }
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) { }
         public void ShowMessage(string text) { }
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.75;
         public object? RunCommand(string name, IReadOnlyList<object?> args) => null;

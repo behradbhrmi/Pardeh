@@ -18,7 +18,7 @@ namespace Pardeh.UI;
 /// </summary>
 internal sealed partial class PlayerView
 {
-    private const double VolumeStep = 5;
+    private const double VolumeStep = Menus.AppMenus.VolumeStep;
     private const double FineRateStep = 0.1;
 
     /// <summary>The desktop widget belongs to the Windows head, which sets this.</summary>
@@ -45,13 +45,47 @@ internal sealed partial class PlayerView
         if (OperatingSystem.IsAndroid() && _fullScreen && e.Key == Key.Escape)
         {
             _backLeftFullScreenAt = _clock.ElapsedMilliseconds;
-            SetFullScreen(false);
+            // An open menu sheet is the inner step: Back goes back in it and full screen stays.
+            if (_menuSheet is { } sheet)
+                sheet.GoBack();
+            else
+                SetFullScreen(false);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && !_fullScreen && DismissQuickPanel())
+        {
             e.Handled = true;
             return;
         }
 
         if (Keymaps.ChordOf(e) is { } chord && Keymaps.Current.CommandFor(chord) is { } command && RunKeyCommand(command))
             e.Handled = true;
+        // The Menu key and Shift+F10 open a menu, unless a keymap gave them to something else.
+        else if (e.Key == Key.Apps || e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            _menuKeyHeld = e.Key;
+            e.Handled = true;
+        }
+    }
+
+    private Key? _menuKeyHeld;
+
+    /// <summary>
+    /// The menu opens when its key is let go, as in Windows: opened on the press, the release would reach the menu and
+    /// close it again.
+    /// </summary>
+    public void HandleKeyUp(KeyEventArgs e) => HandleKeyUp(e, ShowKeyboardMenu);
+
+    /// <param name="showMenu">The menu of the window the key was pressed in.</param>
+    private void HandleKeyUp(KeyEventArgs e, Action showMenu)
+    {
+        if (_menuKeyHeld != e.Key)
+            return;
+        _menuKeyHeld = null;
+        e.Handled = true;
+        showMenu();
     }
 
     /// <summary>

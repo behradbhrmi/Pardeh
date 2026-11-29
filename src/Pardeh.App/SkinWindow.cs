@@ -57,4 +57,10 @@ internal sealed class SkinWindow : Window
         base.OnKeyDown(e);
         _view.HandleKeyDown(e);
     }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        _view.HandleKeyUp(e);
+    }
 }

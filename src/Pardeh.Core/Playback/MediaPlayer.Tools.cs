@@ -192,6 +192,20 @@ public sealed partial class MediaPlayer
         return true;
     }
 
+    /// <summary>Marks A at a chosen time (the seek bar's menu). False when nothing is open.</summary>
+    public bool SetSectionStart(double seconds) => _engine.IsOpen && SetSectionStartAt(Math.Clamp(seconds, 0, Math.Max(0, Duration)));
+
+    /// <summary>Marks B at a chosen time. False without an A at least half a second before it.</summary>
+    public bool SetSectionEnd(double seconds) => _engine.IsOpen && SetSectionEndAt(Math.Clamp(seconds, 0, Math.Max(0, Duration)));
+
+    /// <summary>Goes to a chosen time. Outside a repeating section the repeat ends, or it would pull the position back.</summary>
+    public void JumpTo(double seconds)
+    {
+        if (SectionLoopActive && (seconds < LoopStart - 0.5 || seconds >= LoopEnd))
+            ClearSectionLoop();
+        CurrentPosition = seconds;
+    }
+
     public void ClearSectionLoop()
     {
         if (LoopStart is null && LoopEnd is null)

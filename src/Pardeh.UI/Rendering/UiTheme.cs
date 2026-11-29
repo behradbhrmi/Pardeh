@@ -20,6 +20,9 @@ internal static class UiTheme
     private static readonly FontFamily Classic = new(ClassicFamily);
     private static readonly FontFamily Modern = new(ModernFamily);
     private static ResourceDictionary? _menus;
+
+    /// <summary>Menus have the Windows 11 look now (chosen, or because the surface is dark).</summary>
+    public static bool ModernMenuLook { get; private set; }
     private static Style? _fontStyle;
     private static Styles? _dialogStyles;
     private static ResourceDictionary? _classicControls;
@@ -66,6 +69,7 @@ internal static class UiTheme
         if (_menus is not null)
             merged.Remove(_menus);
         var modernMenus = AppSettings.Current.ModernMenus;
+        ModernMenuLook = modernMenus || darkSurface;
         _menus = MenuTheme.Create(modernMenus || darkSurface, Family, modernMenus || darkSurface ? (ModernFont ? 14 : 12) : (ModernFont ? 12 : 11), darkSurface);
         merged.Add(_menus);
 

@@ -93,10 +93,19 @@ internal sealed class FakeHost : ISkinHost
     public void ShowPopup(SkinView view, IReadOnlyList<string> items, int selectedIndex, Action<int> onSelected) => onSelected(2);
     public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) { LastPopup = items; return PopupChoice; }
     public IReadOnlyList<string>? LastPopup { get; private set; }
+    public IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry>? LastMenu { get; private set; }
+    public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) => LastMenu = entries;
     public int PopupChoice { get; set; } = -1;
     public void ShowMessage(string text) { }
     public List<string> Commands { get; } = [];
-    public object? RunCommand(string name, IReadOnlyList<object?> args) { Commands.Add(name); return null; }
+    public Action<string>? LastPrompt { get; private set; }
+    public object? RunCommand(string name, IReadOnlyList<object?> args)
+    {
+        Commands.Add(name);
+        if (name == "prompt" && args.Count >= 3 && args[2] is Action<string> answer)
+            LastPrompt = answer;
+        return null;
+    }
     public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.75;
     public void Log(string message) => Logs.Add(message);
 }

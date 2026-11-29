@@ -8,6 +8,8 @@ using Pardeh.Core.Cleanup;
 using Pardeh.Core.Library;
 using Pardeh.UI.CleanupViews;
 
+using Pardeh.UI.Menus;
+
 namespace Pardeh.UI;
 
 /// <summary>Local cleanup: the background checks, the "Needs cleanup" marks, Fix Info and Clean Up Library.</summary>
@@ -402,19 +404,17 @@ internal sealed partial class PlayerView
     private Task EditRules() =>
         _cleanup is { } cleanup ? ShowPanel("Junk words", close => new RulesView(Ink, cleanup.Store, close), 560, 540) : Task.CompletedTask;
 
-    /// <summary>The cleanup entries of the app and File menus.</summary>
-    private IEnumerable<(string Header, Action Run)> CleanupMenuEntries()
+    /// <summary>The cleanup, check and duplicate rows of the Library menu.</summary>
+    private List<LibraryJob> CleanupJobs()
     {
         if (_changes is null || _cleanup is null)
-            yield break;
-        if (_player.CurrentMedia is { } playing && CanFixInfo(playing.Source))
-            yield return ("Fix Info for This Song...", () => _ = FixInfo(playing.Source));
+            return [];
         var waiting = _cleanup.Store.ShowBadges ? _cleanup.Pending().Count : 0;
-        yield return (waiting > 0 ? $"Clean Up Library ({waiting})..." : "Clean Up Library...", () => _ = CleanUpLibrary());
-        yield return (CheckLibraryHeader(), () => _ = CheckLibraryOnline());
-        foreach (var entry in OnlineSearchMenuEntries())
-            yield return entry;
-        foreach (var entry in DuplicateMenuEntries())
-            yield return entry;
+        return
+        [
+            new("library.cleanUp", waiting > 0 ? $"Clean Up Library ({waiting})..." : "Clean Up Library...", () => _ = CleanUpLibrary()),
+            new("library.checkOnline", CheckLibraryHeader(), () => _ = CheckLibraryOnline()),
+            .. DuplicateJobs(),
+        ];
     }
 }

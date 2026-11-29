@@ -3,6 +3,8 @@ using Pardeh.Core.Library;
 using Pardeh.Core.OnlineInfo;
 using Pardeh.UI.OnlineViews;
 
+using Pardeh.UI.Menus;
+
 namespace Pardeh.UI;
 
 /// <summary>Looking through what was looked up, and searching online.</summary>
@@ -25,12 +27,12 @@ internal sealed partial class PlayerView
     }
 
     /// <summary>The search entries of the app and File menus.</summary>
-    private IEnumerable<(string Header, Action Run)> OnlineSearchMenuEntries()
-    {
-        yield return ("Search Online...", () => _ = ShowSearchOnline());
-        yield return ("Looked-Up Songs...", () => _ = ShowLookupHistory());
-        yield return (DownloadsHeader(), () => _ = ShowDownloads());
-    }
+    private List<LibraryJob> OnlineJobs() =>
+    [
+        new("library.searchOnline", "Search Online...", () => _ = ShowSearchOnline()),
+        new("library.downloads", DownloadsHeader(), () => _ = ShowDownloads()),
+        new("library.lookedUp", "Looked-Up Songs...", () => _ = ShowLookupHistory()),
+    ];
 
     private bool _searching;
 

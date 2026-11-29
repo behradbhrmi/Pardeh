@@ -18,6 +18,7 @@ internal static class AndroidHost
             if (TopLevel.GetTopLevel(view) is { } top)
             {
                 top.KeyDown += (_, key) => view.HandleKeyDown(key);
+                top.KeyUp += (_, key) => view.HandleKeyUp(key);
                 // Back: close a menu or panel, then step back to Now Playing, then go to the background (never kill).
                 top.BackRequested += (_, back) =>
                 {

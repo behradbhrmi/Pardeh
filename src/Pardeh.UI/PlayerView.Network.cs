@@ -125,20 +125,6 @@ internal sealed partial class PlayerView
 
     private void ShowStatusBanner(string? note) => _bannerNote = note;
 
-    /// <summary>File > Open Recent Address.</summary>
-    private MenuItem RecentAddressMenu()
-    {
-        var recent = AppSettings.Current.RecentAddresses;
-        var items = recent.Select(address => (object)Item(Short(address).Replace("_", "__"), () => _ = OpenAddress(address))).ToList();
-        if (items.Count > 0)
-        {
-            items.Add(new Separator());
-            items.Add(Item("Clear This List", ForgetAddresses));
-        }
-
-        return new MenuItem { Header = "Open Recent Address", ItemsSource = items, IsEnabled = items.Count > 0 };
-    }
-
     private void ApplyNetworkSettings() =>
         _player.Network = AppSettings.Current.ToNetworkOptions();
 

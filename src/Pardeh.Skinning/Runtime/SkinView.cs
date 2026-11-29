@@ -428,9 +428,12 @@ public sealed class SkinView
         element.Children.Where(c => c.IsVisual).OrderBy(c => c.ZIndex);
 
     /// <summary>The top-most visible element at a point in view coordinates.</summary>
-    public SkinElement? HitTest(double x, double y) => HitTest(Root, x, y);
+    public SkinElement? HitTest(double x, double y) => HitTest(Root, x, y, null);
 
-    private static SkinElement? HitTest(SkinElement element, double x, double y)
+    /// <param name="alsoHit">Elements to count as hit anywhere inside them, beside the ones that take clicks.</param>
+    public SkinElement? HitTest(double x, double y, Func<SkinElement, bool> alsoHit) => HitTest(Root, x, y, alsoHit);
+
+    private static SkinElement? HitTest(SkinElement element, double x, double y, Func<SkinElement, bool>? alsoHit)
     {
         if (!element.Visible)
             return null;
@@ -439,12 +442,12 @@ public sealed class SkinView
 
         foreach (var child in PaintOrder(element).Reverse())
         {
-            var hit = HitTest(child, x - child.Left, y - child.Top);
+            var hit = HitTest(child, x - child.Left, y - child.Top, alsoHit);
             if (hit is not null)
                 return hit;
         }
 
-        if (!element.HitTest(x, y))
+        if (!element.HitTest(x, y) && alsoHit?.Invoke(element) != true)
             return null;
         // Embedded panes take their own input.
         if (element is HostAreaElement { Embedded: { } pane })
