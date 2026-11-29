@@ -579,6 +579,15 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
         return true;
     }
 
+    /// <summary>The Menu key: the selected song's menu. False when no song is selected.</summary>
+    public bool ShowSelectionMenu()
+    {
+        if (SelectedTrack < 0 || SelectedTrack >= Tracks.Count)
+            return false;
+        View.Session.Host.ShowMenu(View, SongMenu.Build(View.Session, View, TrackTarget(SelectedTrack)));
+        return true;
+    }
+
     /// <summary>The menu of a tree node, which stays unselected. False for a node that holds no songs of its own.</summary>
     private bool NodeMenu(int index)
     {

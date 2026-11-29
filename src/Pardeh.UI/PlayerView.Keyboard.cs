@@ -52,6 +52,27 @@ internal sealed partial class PlayerView
 
         if (Keymaps.ChordOf(e) is { } chord && Keymaps.Current.CommandFor(chord) is { } command && RunKeyCommand(command))
             e.Handled = true;
+        // The Menu key and Shift+F10 open a menu, unless a keymap gave them to something else.
+        else if (e.Key == Key.Apps || e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            _menuKeyHeld = e.Key;
+            e.Handled = true;
+        }
+    }
+
+    private Key? _menuKeyHeld;
+
+    /// <summary>
+    /// The menu opens when its key is let go, as in Windows: opened on the press, the release would reach the menu and
+    /// close it again.
+    /// </summary>
+    public void HandleKeyUp(KeyEventArgs e)
+    {
+        if (_menuKeyHeld != e.Key)
+            return;
+        _menuKeyHeld = null;
+        e.Handled = true;
+        ShowKeyboardMenu();
     }
 
     /// <summary>

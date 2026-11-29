@@ -868,6 +868,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         PlaceQuickPanel();
         PlaceVizPicker();
         PlaceToolsSheet();
+        PlaceMenuSheet();
         PlaceEmberPanels();
         UpdatePanelButtons();
         UpdateListGrip();
@@ -1107,7 +1108,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                     _ => "now",
                 });
         }
-        // Development aid: PARDEH_QUICK_PANEL=playback|video|audio|subtitles opens Ember's quick panel (for snapshots).
+        // Development aid: PARDEH_QUICK_PANEL=playback|video|audio|subtitles|menu opens Ember's quick panel (for snapshots).
         if (Environment.GetEnvironmentVariable("PARDEH_QUICK_PANEL") is { Length: > 0 } quickTab)
             Dispatcher.UIThread.Post(() =>
             {
@@ -1115,6 +1116,8 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                     ShowPhoneTools();
                 else if (quickTab == "markers")
                     ShowPhoneTools(markersFirst: true);
+                else if (quickTab == "menu") // the phone menu sheet, with the app menu's rows
+                    ShowMenuSheet(Menus.AppMenus.App(this));
                 else if (quickTab == "lyrics")
                     _session?.CurrentView?.Script.Evaluate("typeof ToggleLyrics == 'function' ? ToggleLyrics() : 0");
                 else
@@ -1326,7 +1329,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     private void SnapshotMenu(string spec, string path)
     {
         var parts = spec.Split('/');
-        var menu = new ContextMenu { ItemsSource = SnapshotContextMenu(parts[0]) ?? Rendering.MenuRenderer.Build(NamedMenu(parts[0])) };
+        var menu = new ContextMenu { ItemsSource = SnapshotContextMenu(parts[0]) ?? BuildMenu(NamedMenu(parts[0])).ItemsSource };
         menu.Open(_framed ? _frame : _canvas);
         var stem = Path.Combine(Path.GetDirectoryName(path) ?? ".", Path.GetFileNameWithoutExtension(path));
 
@@ -1795,6 +1798,12 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                 return true;
         }
 
+        if (_menuSheet is { } sheet)
+        {
+            sheet.GoBack();
+            return true;
+        }
+
         if (_activeMenu is { } menu)
         {
             _activeMenu = null;
@@ -1960,6 +1969,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
 
     public void ViewChanged(SkinView view)
     {
+        CloseMenuSheet(); // its rows act on the skin that was showing
         _canvas.View = view;
         if (OperatingSystem.IsAndroid())
             HideDesktopControls(view);
@@ -2321,7 +2331,13 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
     }
 
     /// <summary>The classic menu bar menus (File, View, Play, Tools, Help), and the others a skin asks for by name.</summary>
-    private void ShowMenu(string name) => OpenBarMenu(BuildMenu(NamedMenu(name)), _canvas);
+    private void ShowMenu(string name)
+    {
+        if (OperatingSystem.IsAndroid())
+            ShowMenuSheet(NamedMenu(name));
+        else
+            OpenBarMenu(BuildMenu(NamedMenu(name)), _canvas);
+    }
 
     private ContextMenu? _barMenu;
 
@@ -2687,7 +2703,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             return item;
         }).ToList();
 
-        var menu = new ContextMenu { ItemsSource = menuItems };
+        var menu = MenuKeyboard.Attach(new ContextMenu { ItemsSource = menuItems });
         menu.Closed += (_, _) => { if (!chosen) onSelected(-1); };
         OpenTracked(menu, _canvas);
     }

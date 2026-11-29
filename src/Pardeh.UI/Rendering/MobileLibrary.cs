@@ -1508,7 +1508,7 @@ internal sealed partial class MobileLibraryView : UserControl
         .Where(r => r.Kind != MenuEntryKind.Separator && r.Enabled)
         .Select(r => (
             // The ellipsis marks a row that opens another sheet.
-            Label: r.Kind == MenuEntryKind.Submenu ? r.Text + "..." : r.Checked ? "2713  " + r.Text : r.Text,
+            Label: r.Kind == MenuEntryKind.Submenu ? r.Text + "..." : r.Checked ? "✓  " + r.Text : r.Text,
             Icon: SongIcon(r),
             Run: r.Kind == MenuEntryKind.Submenu ? () => OpenMenuSheet(r.Text, r.Children) : r.Run ?? (() => { }))));
 

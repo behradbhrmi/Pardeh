@@ -15,7 +15,46 @@ internal sealed partial class PlayerView
 
     private void OpenEntries(IReadOnlyList<MenuEntry> entries) => OpenEntries(entries, _canvas);
 
-    private void OpenEntries(IReadOnlyList<MenuEntry> entries, Control target) => OpenTracked(BuildMenu(entries), target);
+    private void OpenEntries(IReadOnlyList<MenuEntry> entries, Control target)
+    {
+        if (OperatingSystem.IsAndroid())
+            ShowMenuSheet(entries);
+        else
+            OpenTracked(BuildMenu(entries), target);
+    }
+
+    // ---- Phones: a sheet ------------------------------------------------------------------------------
+
+    private PhoneMenuSheet? _menuSheet;
+
+    private void ShowMenuSheet(IReadOnlyList<MenuEntry> entries)
+    {
+        entries = MenuEntries.ForPhone(entries);
+        CloseMenuSheet();
+        if (entries.Count == 0)
+            return;
+        var title = _player.CurrentMedia?.GetAttribute("title") is { Length: > 0 } playing ? playing : "Pardeh";
+        _menuSheet = new PhoneMenuSheet(((ISettingsHost)this).PhoneTheme, title, entries, CloseMenuSheet);
+        _overlay.Children.Add(_menuSheet); // added last: over the library and settings pages
+        PlaceMenuSheet();
+    }
+
+    private void CloseMenuSheet()
+    {
+        if (_menuSheet is { } sheet)
+            _overlay.Children.Remove(sheet);
+        _menuSheet = null;
+    }
+
+    private void PlaceMenuSheet()
+    {
+        if (_menuSheet is null || _session?.CurrentView?.Root is not { } root)
+            return;
+        // In full screen the skin is not scaled and the canvas fills the screen.
+        _menuSheet.Width = _fullScreen ? _canvas.Bounds.Width : root.Width;
+        _menuSheet.Height = _fullScreen ? _canvas.Bounds.Height : root.Height;
+        _menuSheet.ZIndex = 30;
+    }
 
     // ---- Zones of the player --------------------------------------------------------------------------
 
@@ -88,17 +127,35 @@ internal sealed partial class PlayerView
             []);
     }
 
-    private ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries)
+    /// <summary>A desktop menu. The Windows 11 look has icons on the main actions.</summary>
+    private static ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries) =>
+        MenuKeyboard.Attach(new() { ItemsSource = MenuRenderer.Build(entries, UiTheme.ModernMenuLook, accessKeys: true) });
+
+    // ---- The Menu key and Shift+F10 -------------------------------------------------------------------
+
+    /// <summary>The menu of what is selected in the list last clicked, else the app menu.</summary>
+    private void ShowKeyboardMenu()
     {
-        Action<IReadOnlyList<MenuEntry>>? openPage = null;
-        if (OperatingSystem.IsAndroid())
+        if (!_fullScreen && _canvas.LastList is { } list && _session?.CurrentView is { } view && ReferenceEquals(list.View, view)
+            && IsShown(list) && list switch
+            {
+                LibraryElement library => library.ShowSelectionMenu(),
+                PlaylistElement queue => queue.ShowSelectionMenu(),
+                _ => false,
+            })
+            return;
+        ShowSurfaceMenu();
+    }
+
+    private static bool IsShown(SkinElement element)
+    {
+        for (SkinElement? e = element; e is not null; e = e.Parent)
         {
-            entries = MenuEntries.ForPhone(entries);
-            // The next page is posted: the menu that was tapped has to close first.
-            openPage = children => Dispatcher.UIThread.Post(() => OpenEntries(children));
+            if (!e.Visible)
+                return false;
         }
 
-        return new ContextMenu { ItemsSource = MenuRenderer.Build(entries, openPage) };
+        return true;
     }
 
     // ---- Menus of Ember's panels ----------------------------------------------------------------------
@@ -209,7 +266,7 @@ internal sealed partial class PlayerView
             "group" => GroupMenu.Build(session, view, new GroupTarget(items.ToList()) { Playlist = "My Playlist" }),
             _ => null,
         };
-        return entries is null ? null : MenuRenderer.Build(entries);
+        return entries is null ? null : BuildMenu(entries).ItemsSource as object[];
     }
 
     private async void CopyText(string text)

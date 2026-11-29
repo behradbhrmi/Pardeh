@@ -35,6 +35,9 @@ internal sealed class SkinCanvas : Control
     /// <summary>Shows the menu of a zone (the video, a slider, the song's title). False: the app menu is shown instead.</summary>
     public Func<ZoneHit, bool>? ZoneMenu;
 
+    /// <summary>The song list or queue last clicked, for the Menu key; null once something else is.</summary>
+    public SkinElement? LastList { get; private set; }
+
     /// <summary>Full screen: draw only the video / visualization, filling the control.</summary>
     public bool FullScreen { get; set; }
 
@@ -148,6 +151,7 @@ internal sealed class SkinCanvas : Control
         var p = point.Position;
         UpdateEvent(e, point.Properties.IsRightButtonPressed ? 2 : point.Properties.IsMiddleButtonPressed ? 4 : 1);
         var hit = View.HitTest(p.X, p.Y);
+        LastList = Interactive(hit) is LibraryElement or PlaylistElement ? Interactive(hit) : null;
 
         if (point.Properties.IsRightButtonPressed)
         {

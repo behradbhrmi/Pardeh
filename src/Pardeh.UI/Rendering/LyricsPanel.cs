@@ -155,7 +155,12 @@ internal sealed class LyricsPanel : UserControl, IDisposable
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
 
         public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) =>
-            new ContextMenu { ItemsSource = MenuRenderer.Build(entries) }.Open(panel._canvas);
+            // This is the lyrics' own window, and the player menu belongs to the player's.
+            MenuKeyboard.Attach(new ContextMenu
+            {
+                ItemsSource = MenuRenderer.Build(Pardeh.Skinning.Runtime.Menus.MenuEntries.Tidy(entries.Where(e => e.Id is not ("lyrics.ownWindow" or "zone.playerMenu"))),
+                    UiTheme.ModernMenuLook, accessKeys: true),
+            }).Open(panel._canvas);
 
         public void ShowMessage(string text) => main.ShowMessage(text);
 

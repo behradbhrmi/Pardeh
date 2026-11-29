@@ -410,6 +410,22 @@ public sealed class PlaylistElement(SkinView view, SkinNode node, SkinElement? p
             return true;
         }
 
+        ShowItemMenu(index);
+        return true;
+    }
+
+    /// <summary>The Menu key: the selected item's menu. False when none is selected.</summary>
+    public bool ShowSelectionMenu()
+    {
+        if (SelectedIndex < 0 || SelectedIndex >= View.Session.Player.CurrentPlaylist.Count)
+            return false;
+        ShowItemMenu(SelectedIndex);
+        return true;
+    }
+
+    private void ShowItemMenu(int index)
+    {
+        var list = View.Session.Player.CurrentPlaylist;
         SelectedIndex = index;
         View.Invalidate();
         var item = list.Items[index];
@@ -444,7 +460,6 @@ public sealed class PlaylistElement(SkinView view, SkinNode node, SkinElement? p
             MoveUp = Move(-1),
             MoveDown = Move(1),
         }));
-        return true;
     }
 
     public override void OnDoubleClick(double x, double y)

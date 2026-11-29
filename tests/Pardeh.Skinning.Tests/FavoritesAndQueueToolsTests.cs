@@ -612,7 +612,7 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         var texts = Texts(view).ToList();
         Assert.Contains("A song", texts);
         Assert.Contains("Play", texts);
-        Assert.Contains("2713  Favourite", texts);
+        Assert.Contains("✓  Favourite", texts);
         Assert.Contains("Rating...", texts);
         Assert.DoesNotContain("Play Next", texts); // cannot be chosen now
         Assert.DoesNotContain("Show in Folder", texts); // desktop only
