@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
+using Pardeh.Skinning.Runtime.Menus;
 using Path = Avalonia.Controls.Shapes.Path;
 
 namespace Pardeh.UI.Rendering;
@@ -34,6 +35,9 @@ internal sealed record MobileLibraryHost(
     public Action<string> FindCopies { get; init; } = _ => { };
 
     public Func<string, bool> CanFindCopies { get; init; } = _ => false;
+
+    /// <summary>The rows of a song's menu; the actions are playing it and taking it out of the library.</summary>
+    public Func<LibraryItem, Action, Action, IReadOnlyList<MenuEntry>> SongRows { get; init; } = (_, _, _) => [];
 
     /// <summary>For a marked song: whether the mark is for a match found online.</summary>
     public Func<string, bool> HasOnlineMatch { get; init; } = _ => false;
@@ -321,6 +325,19 @@ internal sealed partial class MobileLibraryView : UserControl
         _offsets.RemoveRange(_levels.Count, _offsets.Count - _levels.Count);
         Render(back);
         return true;
+    }
+
+    /// <summary>Go to Artist / Go to Album: that group's songs, one step in from the home page so Back leads there.</summary>
+    public void ShowGroup(string kind, string name)
+    {
+        _sheet.IsVisible = false;
+        if (_searching)
+            SetSearching(false);
+        _levels.RemoveRange(1, _levels.Count - 1);
+        _offsets.RemoveRange(1, _offsets.Count - 1);
+        Func<LibraryItem, string> field = kind == "artist" ? i => i.Artist : i => i.Album;
+        Push(name, () => SongList(Music().Where(i => string.Equals(field(i), name, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(i => i.Album, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.TrackNumber).ToList(), "Nothing here.", kind));
     }
 
     private void Push(string title, Func<Control> build)
@@ -1402,7 +1419,10 @@ internal sealed partial class MobileLibraryView : UserControl
 
     // ---- Menus (bottom sheet) -------------------------------------------------------------------
 
-    private void OpenSheet(string title, IEnumerable<(string Label, Action Run)> entries)
+    private void OpenSheet(string title, IEnumerable<(string Label, Action Run)> entries) =>
+        OpenSheet(title, entries.Select(e => (e.Label, Icon: SheetIcon(e.Label), e.Run)));
+
+    private void OpenSheet(string title, IEnumerable<(string Label, string Icon, Action Run)> entries)
     {
         if (_sheetPanel is not null)
         {
@@ -1414,7 +1434,7 @@ internal sealed partial class MobileLibraryView : UserControl
         _sheetTitle.Text = title;
         _sheetRows.Children.Clear();
         var first = true;
-        foreach (var (label, run) in entries)
+        foreach (var (label, icon, run) in entries)
         {
             if (_t.Glass && !first)
                 _sheetRows.Children.Add(new Border { Height = 1, Background = Brush(_t.Line), Margin = new Thickness(16, 0) });
@@ -1426,7 +1446,7 @@ internal sealed partial class MobileLibraryView : UserControl
             if (_t.Glass)
             {
                 // Glass: a pale glyph in front of the label and a chevron after the ones that open another sheet (as in the Options sheet of the design).
-                var glyph = _t.RowIcon(SheetIcon(label), 30);
+                var glyph = _t.RowIcon(icon, 30);
                 glyph.Margin = new Thickness(18, 0, 0, 0);
                 text.Text = label.EndsWith("...", StringComparison.Ordinal) ? label[..^3] : label;
                 text.Margin = new Thickness(14, 0);
@@ -1441,7 +1461,7 @@ internal sealed partial class MobileLibraryView : UserControl
                 line.Children.Add(chevron);
                 content = line;
             }
-            else if (!_t.PictorialIcons && FluentIcons.ForGlyph(SheetIcon(label)) is { } fluent)
+            else if (!_t.PictorialIcons && FluentIcons.ForGlyph(icon) is { } fluent)
             {
                 // The modern looks: a neutral Fluent icon in front of the label.
                 var glyph = FluentIcons.Create(fluent, _t.Ink, 22);
@@ -1466,48 +1486,41 @@ internal sealed partial class MobileLibraryView : UserControl
     /// <summary>The pictorial icon of a menu row.</summary>
     private static string SheetIcon(string label) => label switch
     {
-        "Play" => "@player",
-        "Play next" => "@playnext",
-        "Add to queue" => "@queue",
-        "Add to playlist..." or "Find copies and similar..." => "@list",
-        "Edit info..." or "Fix info..." => "@pencil",
-        "Add to favourites" => "@heartoff",
-        "Remove from favourites" => "@heart",
-        "Remove from library" => "@remove",
         "Delete" => "@remove",
         _ => "@note",
     };
 
-    private void RowMenu(LibraryItem item) => OpenSheet(item.Title,
-    [
-        .. _host.CanFixInfo(item.Path) ? new (string, Action)[] { ("Fix info...", () => _host.FixInfo(item.Path)) } : [],
-        ("Play", () => _player.OpenItems([item.ToMediaItem()], 0)),
-        ("Play next", () => _player.CurrentPlaylist.PlayNext(item.ToMediaItem())),
-        ("Add to queue", () => _player.CurrentPlaylist.Add(item.ToMediaItem())),
-        ("Add to playlist...", () => PlaylistPicker(item)),
-        (IsFavorite(item.Path) ? "Remove from favourites" : "Add to favourites", () => ToggleFavorite(item)),
-        ("Edit info...", () => _host.EditTags(item.Path)),
-        .. _host.CanFindCopies(item.Path) ? new (string, Action)[] { ("Find copies and similar...", () => _host.FindCopies(item.Path)) } : [],
-        ("Remove from library", () => { _library.Remove([item.Path]); Render(_scroll.Offset.Y); }),
-    ]);
-
-    private void PlaylistPicker(LibraryItem item)
+    /// <summary>The song menu as a sheet: the same rows as on the desktop. A submenu is a sheet of its own.</summary>
+    internal void RowMenu(LibraryItem item)
     {
-        var store = _host.Playlists();
-        var entries = new List<(string, Action)>();
-        foreach (var name in store?.Names ?? [])
-        {
-            var captured = name;
-            entries.Add((name, () => store!.Save(captured, store.Read(captured).Append(item.Path))));
-        }
-
-        entries.Add(("New playlist", () =>
-        {
-            var next = 1;
-            while (store?.Names.Contains("Playlist " + next) == true)
-                next++;
-            store?.Save("Playlist " + next, [item.Path]);
-        }));
-        OpenSheet("Add to playlist", entries);
+        var rows = _host.SongRows(item,
+            () => _player.OpenItems([item.ToMediaItem()], 0),
+            () =>
+            {
+                _library.Remove([item.Path]);
+                Render(_scroll.Offset.Y);
+            });
+        OpenMenuSheet(item.Title, MenuEntries.ForPhone(rows));
     }
+
+    private void OpenMenuSheet(string title, IReadOnlyList<MenuEntry> rows) => OpenSheet(title, rows
+        // A sheet has no separators, and a row that cannot be chosen now is left out.
+        .Where(r => r.Kind != MenuEntryKind.Separator && r.Enabled)
+        .Select(r => (
+            // The ellipsis marks a row that opens another sheet.
+            Label: r.Kind == MenuEntryKind.Submenu ? r.Text + "..." : r.Checked ? "2713  " + r.Text : r.Text,
+            Icon: SongIcon(r),
+            Run: r.Kind == MenuEntryKind.Submenu ? () => OpenMenuSheet(r.Text, r.Children) : r.Run ?? (() => { }))));
+
+    private static string SongIcon(MenuEntry row) => row.Id switch
+    {
+        "song.play" => "@player",
+        "song.playNext" => "@playnext",
+        "song.addToQueue" => "@queue",
+        "song.addToPlaylist" or "song.findCopies" => "@list",
+        "song.editInfo" or "song.fixInfo" => "@pencil",
+        "song.favourite" => row.Checked ? "@heart" : "@heartoff",
+        "song.remove" => "@remove",
+        _ => "@note",
+    };
 }

@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Pardeh.UI.FullMode;
 using Pardeh.UI.Rendering;
 using Pardeh.Core.Input;
+using Pardeh.Skinning.Runtime.Menus;
 using Pardeh.Core.Playback;
 using Pardeh.Nava;
 using Pardeh.Skinning.Imaging;
@@ -838,6 +839,9 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                 FixInfo = path => _ = FixInfo(path), CleanUp = () => _ = CleanUpLibrary(), NeedsCleanup = NeedsCleanup, CanFixInfo = CanFixInfo,
                 CleanupCount = () => _marked.Count, HasOnlineMatch = HasOnlineMatch,
                 FindCopies = path => _ = FindCopies(path), CanFindCopies = CanFindCopies,
+                SongRows = (item, play, remove) => _session is { CurrentView: { } view } session
+                    ? SongMenu.Build(session, view, new SongTarget(item.ToMediaItem(), SongPlace.Library, play, remove))
+                    : [],
             };
             _phoneLibrary = new Rendering.MobileLibraryView(_player, _library, host, ((Rendering.ISettingsHost)this).PhoneTheme);
             _phoneLibrarySession = _session;
@@ -849,6 +853,12 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _phoneLibrary.Width = area.Width;
         _phoneLibrary.Height = area.Height;
         _phoneLibrary.IsVisible = true;
+        if (_pendingGroup is var (kind, name))
+        {
+            _pendingGroup = null;
+            _phoneLibrary.ShowGroup(kind, name);
+        }
+
     }
 
     /// <summary>Shows the settings controls where the skin drew its Settings page (skin pixels), else hides them.</summary>
@@ -2078,6 +2088,24 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
                 return null;
             case "libraryaddfiles":
                 Dispatcher.UIThread.Post(AddFilesToLibrary);
+                return null;
+            case "gotogroup":
+                var (groupKind, groupName) = (Arg(0), Arg(1));
+                Dispatcher.UIThread.Post(() => GoToGroup(groupKind, groupName));
+                return null;
+            case "properties" when args.Count >= 1 && args[0] is Pardeh.Core.Playback.MediaItem about:
+                var stored = args.Count > 1 ? args[1] as Pardeh.Core.Library.LibraryItem : null;
+                Dispatcher.UIThread.Post(() => ShowProperties(about, stored));
+                return null;
+            case "queueaddfiles":
+                Dispatcher.UIThread.Post(() => _ = AddFilesToQueue());
+                return null;
+            case "openfolder":
+                Dispatcher.UIThread.Post(() => _ = OpenFolderToPlay());
+                return null;
+            case "exportplaylist":
+                var exported = Arg(0);
+                Dispatcher.UIThread.Post(() => _ = ExportPlaylist(exported));
                 return null;
             case "appmenu": // a zone's own menu leads back to the app menu; posted, so that menu has closed
                 Dispatcher.UIThread.Post(ShowAppMenu);

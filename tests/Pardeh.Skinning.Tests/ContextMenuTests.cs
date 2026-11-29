@@ -117,11 +117,11 @@ public sealed class ContextMenuTests : IDisposable
     {
         var store = new PlaylistStore(_folder);
         const string folder = "showInFolder ";
-        Assert.Equal($"play playNext addToQueue addToPlaylist | favourite | {folder}copy | remove",
+        Assert.Equal($"play playNext addToQueue addToPlaylist | favourite | {folder}copy properties | remove",
             Ids(SongRows(SongPlace.Library, "/m/a.mp3", store)));
-        Assert.Equal($"play playNext addToPlaylist | favourite | {folder}copy | moveUp moveDown remove",
+        Assert.Equal($"play playNext addToPlaylist | favourite | {folder}copy properties | moveUp moveDown remove",
             Ids(SongRows(SongPlace.Queue, "/m/a.mp3", store)));
-        Assert.Equal($"play playNext addToQueue addToPlaylist | favourite | {folder}copy | moveUp moveDown remove",
+        Assert.Equal($"play playNext addToQueue addToPlaylist | favourite | {folder}copy properties | moveUp moveDown remove",
             Ids(SongRows(SongPlace.SavedPlaylist, "/m/a.mp3", store)));
         Assert.Equal(["Remove from Library", "Remove from Queue", "Remove from Playlist"],
             new[] { SongPlace.Library, SongPlace.Queue, SongPlace.SavedPlaylist }.Select(p => SongRows(p, "/m/a.mp3")[^1].Text));
@@ -255,6 +255,8 @@ public sealed class ContextMenuTests : IDisposable
         rename("Evening");
         Assert.Equal(["/m/a.mp3"], store.Read("Evening"));
 
+        Find(Rows("Evening"), "playlist.export").Run!();
+        Assert.Contains("exportPlaylist", host.Commands);
         Find(Rows("Evening"), "playlist.duplicate").Run!();
         Find(Rows("Evening"), "playlist.deleteConfirm").Run!();
         Assert.Equal(["Evening (2)", "Other"], store.Names);
@@ -271,6 +273,9 @@ public sealed class ContextMenuTests : IDisposable
         Find(rows, "queue.sort").Children[0].Run!();
         Assert.Equal(["a", "b"], player.CurrentPlaylist.Items.Select(i => i.Name));
         Assert.Equal(MenuEntryKind.Submenu, Find(rows, "queue.clear").Kind);
+        Find(rows, "queue.addFiles").Run!();
+        Find(rows, "queue.openFolder").Run!();
+        Assert.Equal(["queueAddFiles", "openFolder"], host.Commands);
         Find(rows, "queue.playerMenu").Run!();
         Assert.Contains("appMenu", host.Commands);
         Find(rows, "queue.clearConfirm").Run!();
@@ -301,6 +306,77 @@ public sealed class ContextMenuTests : IDisposable
         var playlist = (PlaylistElement)session.CurrentView!.FindById("pl")!;
         Assert.True(playlist.OnContextMenu(20, playlist.HeaderHeight + PlaylistElement.RowHeight * 3));
         Assert.Contains(host.LastMenu!, r => r.Id == "queue.playerMenu");
+    }
+
+    // ---- Finding things from a menu -----------------------------------------------------------------
+
+    private async Task<(Pardeh.Skinning.Runtime.SkinSession Session, FakeHost Host, LibraryElement Library, MediaLibrary Media)> StartLibrary()
+    {
+        const string wms = """<THEME><VIEW width="700" height="400"><LIBRARY id="lib" width="700" height="400"/></VIEW></THEME>""";
+        var package = WmzLoader.FromFiles(new() { ["t.wms"] = Encoding.UTF8.GetBytes(wms) }, "memory://goto");
+        var (session, _, _, host) = TestSkins.Start(package);
+        Directory.CreateDirectory(_folder);
+        File.WriteAllBytes(Path.Combine(_folder, "one.mp3"), new byte[2048]);
+        var media = new MediaLibrary(new FakeInfoReader(), Path.Combine(_folder, "library.json"));
+        media.Folders.Clear();
+        media.Folders.Add(_folder);
+        await media.ScanAsync();
+        session.Library = media;
+        var library = (LibraryElement)session.CurrentView!.FindById("lib")!;
+        library.Invalidate();
+        return (session, host, library, media);
+    }
+
+    [Fact]
+    public async Task Go_to_artist_and_album_open_the_library_down_to_their_songs()
+    {
+        var (session, host, library, media) = await StartLibrary();
+        var song = media.Items.Single();
+        var rows = SongMenu.Build(session, session.CurrentView!, new SongTarget(song.ToMediaItem(), SongPlace.Library, () => { }, () => { }));
+        Assert.Contains(rows, r => r.Id == "song.goToArtist");
+        rows.Single(r => r.Id == "song.goToAlbum").Run!();
+        Assert.Contains("goToGroup", host.Commands);
+
+        // The tree's own spelling is found whatever the case asked for.
+        foreach (var (kind, asked, shown) in new[] { ("artist", "test artist", "Test Artist"), ("album", "Test Album", "Test Album") })
+        {
+            library.RevealGroup(kind, asked);
+            Assert.Equal(kind + ":" + shown, library.SelectedNodeKey);
+            Assert.Equal(song.Path, Assert.Single(library.Tracks).Path);
+        }
+
+        library.RevealGroup("artist", "Nobody");
+        Assert.Equal("music", library.SelectedNodeKey);
+    }
+
+    [Fact]
+    public async Task Empty_space_in_the_library_has_its_own_menu_with_the_sort_orders()
+    {
+        var (_, host, library, _) = await StartLibrary();
+        library.Select("music");
+        Assert.True(library.OnContextMenu(library.ListLeft + 150, library.Height / 2));
+        var rows = host.LastMenu!;
+        Assert.Equal("library.addFolder library.addFiles library.rescan | library.sort | library.playerMenu",
+            string.Join(' ', rows.Select(r => r.Kind == MenuEntryKind.Separator ? "|" : r.Id)));
+        Find(rows, "library.sort:0").Run!();
+        Assert.Equal((0, false), (library.SortColumn, library.SortDescending));
+        Assert.True(library.OnContextMenu(library.ListLeft + 150, library.Height / 2));
+        Find(host.LastMenu!, "library.sort:0").Run!();
+        Assert.Equal((0, true), (library.SortColumn, library.SortDescending));
+    }
+
+    [Fact]
+    public void Properties_lists_what_is_known_and_leaves_out_the_rest()
+    {
+        var item = new MediaItem("/m/a.flac") { Name = "A", Duration = TimeSpan.FromSeconds(100) };
+        var text = SongProperties.Describe(item, null, 2_500_000);
+        Assert.Contains("Title: A", text);
+        Assert.Contains("Format: FLAC", text);
+        Assert.Contains("Average bit rate: 200 kbit/s", text);
+        Assert.Contains("Location: /m/a.flac", text);
+        Assert.DoesNotContain("Artist", text);
+        Assert.DoesNotContain("Rating", text);
+        Assert.DoesNotContain("Size", SongProperties.Describe(item, null, null));
     }
 
     // ---- Drawing and right-clicks -------------------------------------------------------------------
@@ -335,6 +411,10 @@ public sealed class ContextMenuTests : IDisposable
     public void A_right_click_on_an_ember_row_does_not_open_or_play_it() => TestPlatform.OnUiThread(() =>
     {
         var clicks = 0;
+        var menus = 0;
+        var withMenu = EmberStyle.Row("x", "Song", () => clicks++, menu: () => menus++);
+        Press(withMenu, RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed);
+        Assert.Equal((0, 1), (clicks, menus));
         foreach (var row in new[] { EmberStyle.Row("x", "Song", () => clicks++), EmberStyle.ActionRow("x", "Add", () => clicks++) })
         {
             Press(row, RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed);

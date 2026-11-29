@@ -87,6 +87,7 @@ public static class GroupMenu
             if (store.Duplicate(name) is { } copy)
                 changed?.Invoke(copy);
         }));
+        yield return MenuEntry.Item("playlist.export", "Export...", () => session.Host.RunCommand("exportPlaylist", [name]));
         yield return MenuEntry.Item("playlist.showInFolder", "Show in Folder", () => session.Host.RunCommand("reveal", [store.FilePath(name)])) with { DesktopOnly = true };
         yield return MenuEntry.Separator;
         // The second step is the confirmation.

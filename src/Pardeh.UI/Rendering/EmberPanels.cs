@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
+using Pardeh.Skinning.Runtime.Menus;
 
 namespace Pardeh.UI.Rendering;
 
@@ -37,6 +38,14 @@ internal interface IEmberHost
     /// <paramref name="done"/>: the drag ended, so the width is worth keeping.
     /// </summary>
     void ResizePanel(bool queue, double? width, bool done);
+
+    /// <summary>The song menu of a row in a panel; <paramref name="moveUp"/> and <paramref name="moveDown"/> are for the queue.</summary>
+    void ShowSongMenu(MediaItem item, SongPlace place, Action play, Action remove, Action? moveUp = null, Action? moveDown = null);
+
+    /// <summary>The menu of an artist, album, genre or saved playlist.</summary>
+    void ShowGroupMenu(IReadOnlyList<MediaItem> items, string? playlist, Action<string?>? playlistChanged);
+
+    void ShowQueueMenu();
 }
 
 /// <summary>Shared look of Ember's panels (after the VLC Redesign by Juxtopposed, CC BY 4.0).</summary>
@@ -62,6 +71,17 @@ internal static class EmberStyle
     /// </summary>
     public static bool IsPrimary(PointerPressedEventArgs e) => e.GetCurrentPoint(null).Properties.IsLeftButtonPressed;
 
+    public static bool IsSecondary(PointerPressedEventArgs e) => e.GetCurrentPoint(null).Properties.IsRightButtonPressed;
+
+    /// <summary>Runs <paramref name="menu"/> on a right press of <paramref name="control"/>.</summary>
+    public static void OnMenuPress(Control control, Action menu) => control.PointerPressed += (_, e) =>
+    {
+        if (e.Handled || !IsSecondary(e))
+            return;
+        e.Handled = true;
+        menu();
+    };
+
     /// <summary>A borderless icon button with a soft hover square.</summary>
     public static Border IconButton(string glyph, string tip, Action click, IBrush? brush = null)
     {
@@ -82,7 +102,7 @@ internal static class EmberStyle
     }
 
     /// <summary>A list row: a small tile with an icon, the text, an optional right-hand note; click / double-click.</summary>
-    public static Control Row(string glyph, string text, Action? click, Action? doubleClick = null, string? note = null, bool current = false)
+    public static Control Row(string glyph, string text, Action? click, Action? doubleClick = null, string? note = null, bool current = false, Action? menu = null)
     {
         var tile = new Border
         {
@@ -114,6 +134,8 @@ internal static class EmberStyle
             else
                 click?.Invoke();
         };
+        if (menu is not null)
+            OnMenuPress(row, menu);
         return row;
     }
 
@@ -330,6 +352,15 @@ internal sealed class EmberLibraryPanel : UserControl
         return _sortByDate ? items.OrderByDescending(i => i.Modified) : items.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase);
     }
 
+    private void GroupRowMenu(IReadOnlyList<LibraryItem> songs) => _host.ShowGroupMenu(songs.Select(s => s.ToMediaItem()).ToList(), null, null);
+
+    private void PlaylistRowMenu(string name)
+    {
+        var known = _host.Library.Items.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var songs = _host.Playlists.Read(name).Select(path => known.TryGetValue(path, out var item) ? item.ToMediaItem() : new MediaItem(path)).ToList();
+        _host.ShowGroupMenu(songs, name, _ => Refresh());
+    }
+
     private void Play(IReadOnlyList<LibraryItem> items, int index) =>
         _host.Player.OpenItems(items.Select(i => i.ToMediaItem()), index);
 
@@ -339,7 +370,13 @@ internal sealed class EmberLibraryPanel : UserControl
         {
             var index = i;
             var current = string.Equals(_host.Player.CurrentMedia?.Source, items[i].Path, StringComparison.OrdinalIgnoreCase);
-            _list.Children.Add(EmberStyle.Row(glyph, items[i].Title, () => Play(items, index), note: note?.Invoke(items[i]) ?? EmberStyle.Time(items[i].DurationSeconds), current: current));
+            var song = items[i];
+            _list.Children.Add(EmberStyle.Row(glyph, song.Title, () => Play(items, index), note: note?.Invoke(song) ?? EmberStyle.Time(song.DurationSeconds), current: current,
+                menu: () => _host.ShowSongMenu(song.ToMediaItem(), SongPlace.Library, () => Play(items, index), () =>
+                {
+                    _host.Library.Remove([song.Path]);
+                    Refresh();
+                })));
         }
     }
 
@@ -397,7 +434,8 @@ internal sealed class EmberLibraryPanel : UserControl
                 foreach (var group in groups)
                 {
                     var name = group.Key;
-                    _list.Children.Add(EmberStyle.Row(glyph, name, () => Open($"{Page}/{name}"), note: $"{group.Count()} songs"));
+                    var songs = group.OrderBy(i => i.Album, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.TrackNumber).ToList();
+                    _list.Children.Add(EmberStyle.Row(glyph, name, () => Open($"{Page}/{name}"), note: $"{group.Count()} songs", menu: () => GroupRowMenu(songs)));
                 }
 
                 break;
@@ -436,7 +474,7 @@ internal sealed class EmberLibraryPanel : UserControl
                 {
                     var playlist = name;
                     var size = _host.Playlists.Read(playlist).Count;
-                    _list.Children.Add(EmberStyle.Row("", playlist, () => _host.Player.OpenFiles(_host.Playlists.Read(playlist)), note: size == 1 ? "1 item" : $"{size} items"));
+                    _list.Children.Add(EmberStyle.Row("", playlist, () => _host.Player.OpenFiles(_host.Playlists.Read(playlist)), note: size == 1 ? "1 item" : $"{size} items", menu: () => PlaylistRowMenu(playlist)));
                 }
 
                 break;
@@ -486,7 +524,7 @@ internal sealed class EmberLibraryPanel : UserControl
                 foreach (var name in names)
                 {
                     var playlist = name;
-                    _list.Children.Add(EmberStyle.Row("", playlist, () => _host.Player.OpenFiles(_host.Playlists.Read(playlist))));
+                    _list.Children.Add(EmberStyle.Row("", playlist, () => _host.Player.OpenFiles(_host.Playlists.Read(playlist)), menu: () => PlaylistRowMenu(playlist)));
                 }
 
                 _list.Children.Add(EmberStyle.SectionHeader("Frequently Listened Artists", () => Open("music/artists")));
@@ -495,7 +533,8 @@ internal sealed class EmberLibraryPanel : UserControl
                 foreach (var group in artists)
                 {
                     var name = group.Key;
-                    _list.Children.Add(EmberStyle.Row("", name, () => Open($"music/artists/{name}"), note: $"{group.Count()} songs"));
+                    var songs = group.OrderBy(i => i.Album, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.TrackNumber).ToList();
+                    _list.Children.Add(EmberStyle.Row("", name, () => Open($"music/artists/{name}"), note: $"{group.Count()} songs", menu: () => GroupRowMenu(songs)));
                 }
 
                 break;
@@ -649,11 +688,51 @@ internal sealed class EmberQueuePanel : UserControl
                 _selected = index;
                 Show("queue");
             };
+            var queued = items[i];
+            EmberStyle.OnMenuPress(row, () => QueueRowMenu(queued));
             list.Children.Add(row);
         }
 
         DockPanel.SetDock(toolbar, Dock.Top);
-        return new DockPanel { Children = { toolbar, EmberStyle.Scroll(list) } };
+        // Below the rows: the queue's own menu. A row's press is handled before it gets here.
+        var page = new DockPanel { Background = Brushes.Transparent, Children = { toolbar, EmberStyle.Scroll(list) } };
+        EmberStyle.OnMenuPress(page, _host.ShowQueueMenu);
+        return page;
+    }
+
+    private void QueueRowMenu(MediaItem item)
+    {
+        var player = _host.Player;
+        var list = player.CurrentPlaylist;
+
+        // The row is looked up again when a choice is made: the queue may have changed while the menu was open.
+        int Row() => list.Items.ToList().FindIndex(i => ReferenceEquals(i, item));
+        void With(Action<int> act)
+        {
+            if (Row() is >= 0 and var row)
+                act(row);
+            Show("queue");
+        }
+
+        var index = Row();
+        if (index < 0)
+            return;
+        _selected = index;
+        Show("queue");
+        Action? Move(int step) => index + step >= 0 && index + step < list.Count
+            ? () => With(row =>
+            {
+                if (row + step < 0 || row + step >= list.Count)
+                    return;
+                list.Move(row, row + step);
+                _selected = row + step;
+            })
+            : null;
+        _host.ShowSongMenu(item, SongPlace.Queue, () => With(player.PlayItem), () => With(row =>
+        {
+            list.RemoveAt(row);
+            _selected = -1;
+        }), Move(-1), Move(1));
     }
 
     private static Border QueueRow(string name, string length, bool current, bool selected)

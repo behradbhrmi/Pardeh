@@ -340,6 +340,9 @@ public sealed class LookControlsTests
         public void AddFolder() { }
         public void ShowPage(string pane) { }
         public Task<string?> Ask(string question, string initial) => Task.FromResult<string?>(null);
+        public void ShowSongMenu(MediaItem item, Pardeh.Skinning.Runtime.Menus.SongPlace place, Action play, Action remove, Action? moveUp, Action? moveDown) { }
+        public void ShowGroupMenu(IReadOnlyList<MediaItem> items, string? playlist, Action<string?>? playlistChanged) { }
+        public void ShowQueueMenu() { }
     }
 
     private sealed class QuietHost : ISkinHost

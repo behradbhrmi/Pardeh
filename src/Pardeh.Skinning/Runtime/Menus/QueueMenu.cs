@@ -33,6 +33,10 @@ public static class QueueMenu
 
         var entries = new List<MenuEntry>
         {
+            // Add Files adds to what is queued; Open Folder plays the folder in its place.
+            MenuEntry.Item("queue.addFiles", "Add Files...", () => session.Host.RunCommand("queueAddFiles", [])),
+            MenuEntry.Item("queue.openFolder", "Open Folder...", () => session.Host.RunCommand("openFolder", [])) with { DesktopOnly = true },
+            MenuEntry.Separator,
             MenuEntry.Submenu("queue.sort", "Sort By", sort) with { Enabled = any },
             MenuEntry.Item("queue.reverse", "Reverse Order", () => Do(list.Reverse)) with { Enabled = any },
             MenuEntry.Item("queue.shuffleNow", "Shuffle Now", () => Do(list.Randomize)) with { Enabled = any },

@@ -76,13 +76,6 @@ internal sealed partial class MobileLibraryView
         _activePage?.Invoke();
     }
 
-    private void ToggleFavorite(LibraryItem item)
-    {
-        if (_player.Favorites is not { } store)
-            return;
-        store.Toggle(item.Path, item.Title, item.Artist);
-    }
-
     /// <summary>The heart of a favourite row (a glossy one on the pictorial looks, a Fluent one on the modern looks).</summary>
     private Control HeartMark(double size) => _t.PictorialIcons ? _t.RowIcon("@heart", size + 2) : FluentIcons.Create("heart", HeartPink, size, filled: true);
 

@@ -64,9 +64,20 @@ public static class SongMenu
             entries.Add(MenuEntry.Item("song.findCopies", "Find Copies and Similar...", () => session.Host.RunCommand("findCopies", [source])));
 
         entries.Add(MenuEntry.Separator);
+        // The library lists songs by artist and album; a video is in neither.
+        if (stored is { IsVideo: false })
+        {
+            if (stored.Artist.Length > 0)
+                entries.Add(GoTo(session, "song.goToArtist", "Go to Artist", "artist", stored.Artist));
+            if (stored.Album.Length > 0)
+                entries.Add(GoTo(session, "song.goToAlbum", "Go to Album", "album", stored.Album));
+        }
+
         if (!isAddress)
             entries.Add(MenuEntry.Item("song.showInFolder", "Show in Folder", () => session.Host.RunCommand("reveal", [source])) with { DesktopOnly = true });
         entries.Add(Copy(session, item, isAddress));
+        if (!isAddress)
+            entries.Add(MenuEntry.Item("song.properties", "Properties...", () => session.Host.RunCommand("properties", [item, stored])));
         if (playing)
             return MenuEntries.Tidy(entries);
 
@@ -81,6 +92,9 @@ public static class SongMenu
         entries.Add(MenuEntry.Item("song.remove", "Remove from " + from, target.Remove));
         return MenuEntries.Tidy(entries);
     }
+
+    private static MenuEntry GoTo(SkinSession session, string id, string text, string kind, string name) =>
+        MenuEntry.Item(id, text, () => session.Host.RunCommand("goToGroup", [kind, name]));
 
     private static MenuEntry Move(string id, string text, Action? move) =>
         MenuEntry.Item(id, text, move ?? (() => { })) with { Enabled = move is not null };

@@ -567,7 +567,12 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
             return false;
         var index = TrackScroll + (int)((y - ListTop) / RowH);
         if (index >= _tracks.Count)
-            return false;
+        {
+            // Under Now Playing the space belongs to the queue.
+            View.Session.Host.ShowMenu(View, SelectedNodeKey == "nowplaying" ? QueueMenu.Build(View.Session, View) : LibraryMenu.Build(View.Session, this));
+            return true;
+        }
+
         SelectedTrack = index;
         View.Invalidate();
         View.Session.Host.ShowMenu(View, SongMenu.Build(View.Session, View, TrackTarget(index)));
@@ -877,6 +882,28 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
         TrackScroll = 0;
         _dirty = true;
         View.Invalidate();
+    }
+
+    public void SortBy(int column, bool descending)
+    {
+        SortColumn = column;
+        SortDescending = descending;
+        _dirty = true;
+        View.Invalidate();
+    }
+
+    /// <summary>Go to Artist / Go to Album: opens All Music down to that artist's or album's songs.</summary>
+    public void RevealGroup(string kind, string name)
+    {
+        _expanded.Add("music");
+        _expanded.Add(kind);
+        // A search would leave the tree showing its results.
+        SearchText = string.Empty;
+        _dirty = true;
+        // The tree's own spelling: artists that differ in case only share a node.
+        var node = Nodes.FirstOrDefault(n => string.Equals(n.Key, kind + ":" + name, StringComparison.CurrentCultureIgnoreCase));
+        Select(node?.Key ?? "music");
+        TreeScroll = Math.Max(0, Nodes.ToList().FindIndex(n => n.Key == SelectedNodeKey) - 2);
     }
 
     public void Toggle(string key)
