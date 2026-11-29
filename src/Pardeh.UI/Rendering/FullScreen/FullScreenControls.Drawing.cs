@@ -30,6 +30,13 @@ internal sealed partial class FullScreenControls
         /// <summary>The shading behind the controls: its colour at the screen's edge.</summary>
         public required Color Shade { get; init; }
 
+        private IBrush? _shadeUp, _shadeDown;
+
+        /// <summary>The shading that is darkest at the top of the screen, and the one darkest at the bottom.</summary>
+        public IBrush ShadeUp => _shadeUp ??= ShadeBrush(Shade, darkAtTop: true);
+
+        public IBrush ShadeDown => _shadeDown ??= ShadeBrush(Shade, darkAtTop: false);
+
         private static ImmutableSolidColorBrush Solid(byte a, byte r, byte g, byte b) => new(Color.FromArgb(a, r, g, b));
 
         public static readonly Theme Modern = new()
@@ -82,18 +89,11 @@ internal sealed partial class FullScreenControls
     private static readonly Typeface Regular = new("Segoe UI");
     private static readonly Typeface Strong = new("Segoe UI", FontStyle.Normal, FontWeight.SemiBold);
 
-    private static FormattedText Format(string text, double size, IBrush brush, bool strong = false, double maxWidth = 4096)
-    {
-        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, strong ? Strong : Regular, size, brush)
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
-        return formatted;
-    }
+    // One line, laid out once and kept: the controls write the same words frame after frame. Their brushes are one colour.
+    private static CachedText Format(string text, double size, IBrush brush, bool strong = false, double maxWidth = 4096) =>
+        TextCache.Line(text, strong ? Strong : Regular, size, ((ISolidColorBrush)brush).Color, maxWidth);
 
-    private static void TextAt(DrawingContext context, FormattedText text, double x, double centreY) =>
+    private static void TextAt(DrawingContext context, CachedText text, double x, double centreY) =>
         context.DrawText(text, new Point(x, centreY - text.Height / 2));
 
     // ---- Icons: drawn on a 24 x 24 grid, as lines, with the solid parts filled ---------------------------------------
@@ -135,23 +135,30 @@ internal sealed partial class FullScreenControls
         if (geometry.Solid is not null)
             context.DrawGeometry(brush, null, geometry.Solid);
         if (geometry.Lines is not null)
-            context.DrawGeometry(null, new Pen(brush, 1.7, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry.Lines);
+            context.DrawGeometry(null, Stroke(brush, 1.7, PenLineCap.Round, PenLineJoin.Round), geometry.Lines);
     }
 
     // ---- Shading and boxes --------------------------------------------------------------------------------------------
 
     /// <summary>Shading from clear to dark, towards the top or the bottom edge of the screen.</summary>
-    private static void Shading(DrawingContext context, Theme theme, Rect area, bool darkAtTop)
+    private static void Shading(DrawingContext context, Theme theme, Rect area, bool darkAtTop) =>
+        context.FillRectangle(darkAtTop ? theme.ShadeUp : theme.ShadeDown, area);
+
+    private static IBrush ShadeBrush(Color shade, bool darkAtTop)
     {
-        Color At(byte alpha) => Color.FromArgb(alpha, theme.Shade.R, theme.Shade.G, theme.Shade.B);
-        context.FillRectangle(new LinearGradientBrush
+        Color At(byte alpha) => Color.FromArgb(alpha, shade.R, shade.G, shade.B);
+        return new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, darkAtTop ? 1 : 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(0, darkAtTop ? 0 : 1, RelativeUnit.Relative),
             GradientStops = { new GradientStop(At(0), 0), new GradientStop(At(185), 0.42), new GradientStop(At(240), 1) },
-        }, area);
+        }.ToImmutable();
     }
 
+    /// <summary>A kept pen; every brush the controls draw lines with is a fixed colour.</summary>
+    private static IPen Stroke(IBrush brush, double thickness = 1, PenLineCap cap = PenLineCap.Flat, PenLineJoin join = PenLineJoin.Miter) =>
+        TextCache.Pen((IImmutableSolidColorBrush)brush, thickness, cap, join);
+
     private static void Box(DrawingContext context, Theme theme, Rect area, double radius = 8) =>
-        context.DrawRectangle(theme.Surface, new Pen(theme.Edge, 1), area, radius, radius);
+        context.DrawRectangle(theme.Surface, Stroke(theme.Edge), area, radius, radius);
 }

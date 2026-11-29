@@ -47,7 +47,7 @@ internal sealed class QueueStore
                 }
 
                 if (changed)
-                    File.WriteAllText(FilePath, JsonSerializer.Serialize(state with { Items = items, Index = Math.Clamp(index, 0, Math.Max(0, items.Count - 1)) }));
+                    Pardeh.Core.Storage.DataFiles.Write(FilePath, JsonSerializer.Serialize(state with { Items = items, Index = Math.Clamp(index, 0, Math.Max(0, items.Count - 1)) }));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -56,7 +56,11 @@ internal sealed class QueueStore
     }
 
     private readonly MediaPlayer _player;
-    private string? _lastJson;
+    private State? _last;
+    private readonly Pardeh.Core.Storage.BackgroundFile _file = new(FilePath);
+
+    /// <summary>Writes a queue still waiting to be saved: when the app closes or goes to the background.</summary>
+    public void Flush() => _file.Flush();
 
     public QueueStore(MediaPlayer player) => _player = player;
 
@@ -79,17 +83,37 @@ internal sealed class QueueStore
             if (items.Count == 0)
                 return;
             var position = _player.CurrentMedia is null || !keptCurrent ? 0 : _player.CurrentPosition;
-            var json = JsonSerializer.Serialize(new State(items, Math.Clamp(index, 0, items.Count - 1), position));
-            if (json == _lastJson)
+            var state = new State(items, Math.Clamp(index, 0, items.Count - 1), position);
+            if (_last is { } last && Same(last, state))
                 return;
-            _lastJson = json;
-            Directory.CreateDirectory(AppPaths.DataDirectory);
-            File.WriteAllText(FilePath, json);
+            _last = state;
+            // Saved every few seconds while playing, from the UI thread: the text is made and written elsewhere. The state
+            // holds copies, so nothing changes under it.
+            _file.Save(() => JsonSerializer.SerializeToUtf8Bytes(state));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // A queue that cannot be saved is not worth interrupting playback for.
         }
+    }
+
+    private static bool Same(State a, State b)
+    {
+        if (a.Index != b.Index || a.Position != b.Position || a.Items.Count != b.Items.Count)
+            return false;
+        for (var i = 0; i < a.Items.Count; i++)
+        {
+            Entry x = a.Items[i], y = b.Items[i];
+            if (x.Source != y.Source || x.Name != y.Name || x.Duration != y.Duration || x.Attributes.Count != y.Attributes.Count)
+                return false;
+            foreach (var (key, value) in x.Attributes)
+            {
+                if (!y.Attributes.TryGetValue(key, out var other) || other != value)
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Loads the saved queue into the player, paused. Returns false when there is none (or its files are gone).</summary>
@@ -120,7 +144,7 @@ internal sealed class QueueStore
 
             if (items.Count == 0)
                 return false;
-            _lastJson = null;
+            _last = null;
             _player.RestoreQueue(items, Math.Max(0, index), state.Position);
             return true;
         }

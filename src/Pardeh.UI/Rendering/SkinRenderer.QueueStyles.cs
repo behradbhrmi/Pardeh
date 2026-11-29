@@ -29,35 +29,30 @@ internal sealed partial class SkinRenderer
         var selected = index == list.SelectedIndex;
         var rightPad = 14.0 + (list.JumpVisible ? PlaylistElement.JumpGutter - 6 : 0);
 
-        FormattedText Text(string text, Color color, double maxWidth, double size, bool bold = false) => new(
-            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, UiTheme.Typeface(bold), size, new SolidColorBrush(color))
-        {
-            MaxTextWidth = Math.Max(1, maxWidth),
-            MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis,
-        };
+        CachedText Text(string text, Color color, double maxWidth, double size, bool bold = false) =>
+            TextCache.Line(text, UiTheme.Typeface(bold), size, color, maxWidth);
 
         var card = new Rect(6, y + 2, list.Width - 12 - (list.JumpVisible ? PlaylistElement.JumpGutter - 6 : 0), rowH - 4);
         if (amber)
         {
             if (playing)
             {
-                context.DrawRectangle(Down(("#FFD36A", 0), ("#FFA414", 0.45), ("#F08C00", 1)), new Pen(new SolidColorBrush(Color.Parse("#FFE4A0")), 1), new RoundedRect(card, 5));
+                context.DrawRectangle(Down(("#FFD36A", 0), ("#FFA414", 0.45), ("#F08C00", 1)), new Pen(TextCache.Paint(Color.Parse("#FFE4A0")), 1), new RoundedRect(card, 5));
             }
             else
             {
                 if (selected)
-                    context.FillRectangle(new SolidColorBrush(Color.Parse("#222C40")), card);
+                    context.FillRectangle(TextCache.Paint(Color.Parse("#222C40")), card);
                 // An engraved separator: a dark line with a light one under it.
-                context.FillRectangle(new SolidColorBrush(Color.Parse("#03050A")), new Rect(10, y + rowH - 2, list.Width - 20, 1));
-                context.FillRectangle(new SolidColorBrush(Color.Parse("#1C2536")), new Rect(10, y + rowH - 1, list.Width - 20, 1));
+                context.FillRectangle(TextCache.Paint(Color.Parse("#03050A")), new Rect(10, y + rowH - 2, list.Width - 20, 1));
+                context.FillRectangle(TextCache.Paint(Color.Parse("#1C2536")), new Rect(10, y + rowH - 1, list.Width - 20, 1));
             }
         }
         else if (playing || selected)
         {
             context.DrawRectangle(
-                new SolidColorBrush(Color.FromArgb((byte)(playing ? 66 : 34), 150, 200, 255)),
-                new Pen(new SolidColorBrush(Color.FromArgb((byte)(playing ? 120 : 50), 170, 215, 255)), 1), new RoundedRect(card, 10));
+                TextCache.Paint(Color.FromArgb((byte)(playing ? 66 : 34), 150, 200, 255)),
+                new Pen(TextCache.Paint(Color.FromArgb((byte)(playing ? 120 : 50), 170, 215, 255)), 1), new RoundedRect(card, 10));
         }
 
         var ink = amber ? (playing ? Color.Parse("#16100A") : Color.Parse("#E7EDF8")) : Colors.White;
@@ -81,7 +76,7 @@ internal sealed partial class SkinRenderer
             for (var bar = 0; bar < 3; bar++)
             {
                 var height = 4 + bars[bar] * 12;
-                context.DrawRectangle(new SolidColorBrush(Color.Parse("#7FD4FF")), null, new RoundedRect(new Rect(right + 3 + bar * 6, y + rowH / 2 + 8 - height, 3.5, height), 1.5));
+                context.DrawRectangle(TextCache.Paint(Color.Parse("#7FD4FF")), null, new RoundedRect(new Rect(right + 3 + bar * 6, y + rowH / 2 + 8 - height, 3.5, height), 1.5));
             }
         }
 
@@ -98,7 +93,7 @@ internal sealed partial class SkinRenderer
                     g.EndFigure(true);
                 }
 
-                context.DrawGeometry(new SolidColorBrush(ink), null, triangle);
+                context.DrawGeometry(TextCache.Paint(ink), null, triangle);
             }
 
             var number = Text($"{index + 1}.", ink, 40, 14, playing);

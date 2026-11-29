@@ -127,11 +127,12 @@ public class SkinElement : IScriptable
     }
 
     /// <summary>Properties that can change which pixels of the window are opaque.</summary>
-    private static bool AffectsShape(string name) => name.ToLowerInvariant() switch
+    private static bool AffectsShape(string name) => ShapeProperties.Contains(name);
+
+    private static readonly HashSet<string> ShapeProperties = new(StringComparer.OrdinalIgnoreCase)
     {
-        "left" or "top" or "width" or "height" or "visible" or "zindex" or "image" or "backgroundimage"
-            or "backgroundcolor" or "transparencycolor" or "thumbimage" or "clippingcolor" or "clippingimage" => true,
-        _ => false,
+        "left", "top", "width", "height", "visible", "zindex", "image", "backgroundimage",
+        "backgroundcolor", "transparencycolor", "thumbimage", "clippingcolor", "clippingimage",
     };
 
     /// <summary>Sets a property during load: no events, no resize propagation.</summary>
@@ -145,13 +146,14 @@ public class SkinElement : IScriptable
             ? resolved
             : value;
 
-    protected virtual object? GetDefault(string name) => name.ToLowerInvariant() switch
+    private static readonly object True = true, Zero = 0.0, Opaque = 255.0;
+
+    private static readonly Dictionary<string, object> Defaults = new(StringComparer.OrdinalIgnoreCase)
     {
-        "visible" or "enabled" => true,
-        "left" or "top" or "width" or "height" or "zindex" => 0.0,
-        "alpha" => 255.0,
-        _ => null,
+        ["visible"] = True, ["enabled"] = True, ["left"] = Zero, ["top"] = Zero, ["width"] = Zero, ["height"] = Zero, ["zIndex"] = Zero, ["alpha"] = Opaque,
     };
+
+    protected virtual object? GetDefault(string name) => Defaults.GetValueOrDefault(name);
 
     protected virtual void OnPropertyChanged(string name, object? oldValue, object? newValue)
     {
@@ -453,11 +455,18 @@ public class SkinElement : IScriptable
     /// <summary>Extra method names a subclass implements.</summary>
     protected virtual IEnumerable<string> KnownMethods => [];
 
+    // The lists above are the same for every element of a kind: each kind's are made into sets once.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (HashSet<string> Properties, HashSet<string> Methods)> Known = new();
+    private (HashSet<string> Properties, HashSet<string> Methods) _known;
+
     public virtual MemberKind GetMemberKind(string name)
     {
-        if (CommonMethods.Contains(name) || KnownMethods.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (_known.Properties is null)
+            _known = Known.GetOrAdd(GetType(), static (_, element) =>
+                (new HashSet<string>(element.KnownProperties, StringComparer.OrdinalIgnoreCase), new HashSet<string>(element.KnownMethods, StringComparer.OrdinalIgnoreCase)), this);
+        if (CommonMethods.Contains(name) || _known.Methods.Contains(name))
             return MemberKind.Method;
-        if (_properties.ContainsKey(name) || CommonProperties.Contains(name) || KnownProperties.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (_properties.ContainsKey(name) || CommonProperties.Contains(name) || _known.Properties.Contains(name))
             return MemberKind.Property;
         return MemberKind.None;
     }

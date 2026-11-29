@@ -433,7 +433,7 @@ internal sealed partial class FullScreenControls
                     var (text, chosen, run) = grid.Cells[i];
                     var box = new Rect(area.X + (i % 4) * (cell + 4), area.Y + i / 4 * 36, cell, 31);
                     var id = $"{PopupPrefix}{number++}:{text}";
-                    context.DrawRectangle(chosen ? theme.AccentBrush : _hoverId == id ? Lit : null, chosen ? null : new Pen(theme.Edge, 1), box, 4, 4);
+                    context.DrawRectangle(chosen ? theme.AccentBrush : _hoverId == id ? Lit : null, chosen ? null : Stroke(theme.Edge), box, 4, 4);
                     var label = Format(text, 12.5, chosen ? Brushes.Black : theme.Ink, strong: chosen);
                     TextAt(context, label, box.Center.X - label.Width / 2, box.Center.Y);
                     AddPopupHit(id, box, clip, run);

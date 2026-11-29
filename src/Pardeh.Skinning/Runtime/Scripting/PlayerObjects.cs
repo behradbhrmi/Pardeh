@@ -5,11 +5,17 @@ namespace Pardeh.Skinning.Runtime.Scripting;
 /// <summary>The <c>player</c> object skins script against (WMP 9 object model subset).</summary>
 public sealed class PlayerObject : ScriptableObject
 {
+    private readonly Action _detach;
+
+    /// <summary>Lets go of the player, which outlives this look.</summary>
+    internal void Detach() => _detach();
+
     public PlayerObject(SkinSession session)
     {
         var player = session.Player;
         var controls = new ControlsObject(player);
         var settings = new SettingsObject(player);
+        _detach = settings.Detach;
         var network = new NetworkObject();
         var dvd = new DvdObject();
         var playlist = new PlaylistObject(player);
@@ -93,6 +99,10 @@ public sealed class ControlsObject : ScriptableObject
 
 public sealed class SettingsObject : ScriptableObject
 {
+    private readonly Action _detach;
+
+    internal void Detach() => _detach();
+
     public SettingsObject(MediaPlayer player)
     {
         var autoStart = true;
@@ -101,7 +111,9 @@ public sealed class SettingsObject : ScriptableObject
         Property("balance", () => player.Balance, v => player.Balance = SkinValue.ToDouble(v));
         Property("autoStart", () => autoStart, v => autoStart = SkinValue.ToBool(v));
         Property("rate", () => player.Rate, v => player.Rate = SkinValue.ToDouble(v, 1));
-        player.RateChanged += (_, _) => NotifyChanged("rate");
+        EventHandler rateChanged = (_, _) => NotifyChanged("rate");
+        player.RateChanged += rateChanged;
+        _detach = () => player.RateChanged -= rateChanged;
         Property("playCount", () => 1.0, _ => { });
         Property("enableErrorDialogs", () => false, _ => { });
         Property("invokeURLs", () => true, _ => { });

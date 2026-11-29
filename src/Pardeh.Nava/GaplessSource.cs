@@ -59,6 +59,20 @@ internal sealed class GaplessSource(IAudioSource first) : IAudioSource
 
     public void ResetGain() => _gain = 1f;
 
+    /// <summary>
+    /// Puts another reader in the place of the one playing, which is closed: another audio track of the same item. A track
+    /// queued behind stays queued. False (the reader stays the caller's) when it has another format, or the chain is closed.
+    /// </summary>
+    public bool Replace(IAudioSource source)
+    {
+        if (_disposed || !CanFollow(source))
+            return false;
+        var old = _current;
+        _current = source;
+        old.Dispose();
+        return true;
+    }
+
     public int Read(float[] buffer, int offset, int count)
     {
         var filled = 0;

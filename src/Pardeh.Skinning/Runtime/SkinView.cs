@@ -55,12 +55,22 @@ public sealed class SkinView
 
     public IReadOnlyList<SkinElement> Elements => _all;
 
+    /// <summary>The expressions re-evaluated on every tick, with the element each belongs to (for tests).</summary>
+    internal IEnumerable<(SkinElement Element, string Expression)> LiveExpressions => _bindings.Select(b => (b.Element, b.Expression));
+
     /// <summary>Raised when something visible changed.</summary>
     public event Action? Invalidated;
 
     public SkinElement? FindById(string id) => _byId.GetValueOrDefault(id);
 
-    public void Invalidate() => Invalidated?.Invoke();
+    public void Invalidate()
+    {
+        Session.NoteChange();
+        Invalidated?.Invoke();
+    }
+
+    /// <summary>An element is moving or fading, here or in an embedded pane.</summary>
+    public bool IsAnimating => _animating.Count > 0 || _all.Any(e => e is HostAreaElement { Embedded.IsAnimating: true });
 
     internal void Animate(SkinElement element) => _animating.Add(element);
 
@@ -330,8 +340,6 @@ public sealed class SkinView
                 Root.FireEvent("ontimer");
             }
         }
-
-        Invalidate();
     }
 
     private void SyncWithPlayer()
@@ -424,8 +432,20 @@ public sealed class SkinView
     // ---- Layout queries -----------------------------------------------------------------------------------
 
     /// <summary>Children in paint order (zIndex, then document order).</summary>
-    public static IEnumerable<SkinElement> PaintOrder(SkinElement element) =>
-        element.Children.Where(c => c.IsVisual).OrderBy(c => c.ZIndex);
+    public static IReadOnlyList<SkinElement> PaintOrder(SkinElement element)
+    {
+        // Asked for every element on every frame, and the children are nearly always in order already: no sorting then.
+        var children = element.Children;
+        var last = int.MinValue;
+        foreach (var child in children)
+        {
+            if (!child.IsVisual || child.ZIndex < last)
+                return [.. children.Where(c => c.IsVisual).OrderBy(c => c.ZIndex)];
+            last = child.ZIndex;
+        }
+
+        return children;
+    }
 
     /// <summary>The top-most visible element at a point in view coordinates.</summary>
     public SkinElement? HitTest(double x, double y) => HitTest(Root, x, y, null);

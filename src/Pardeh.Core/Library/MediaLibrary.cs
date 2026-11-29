@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Pardeh.Core.Playback;
+using Pardeh.Core.Storage;
 
 namespace Pardeh.Core.Library;
 
@@ -62,7 +63,13 @@ public sealed class MediaLibrary
     {
         _reader = reader;
         _cachePath = cachePath;
+        _cache = new BackgroundFile(cachePath);
     }
+
+    private readonly BackgroundFile _cache;
+
+    /// <summary>Writes a play count still waiting to be saved: when the app closes or goes to the background.</summary>
+    public void Flush() => _cache.Flush();
 
     /// <summary>Folders the library watches (default: the user's Music and Videos folders).</summary>
     public List<string> Folders { get; } =
@@ -71,7 +78,9 @@ public sealed class MediaLibrary
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
     ];
 
-    public bool IsScanning { get; private set; }
+    public bool IsScanning => Volatile.Read(ref _scanning) > 0;
+
+    private int _scanning; // a cancelled scan may still be ending while its replacement runs
 
     /// <summary>Raised (on any thread) when items were added or the scan finished.</summary>
     public event EventHandler? Changed;
@@ -99,7 +108,7 @@ public sealed class MediaLibrary
             if (cached is null)
                 return;
             lock (_gate)
-                _items = Deduplicate(cached.Where(i => MediaSources.Exists(i.Path)).ToList());
+                _items = Deduplicate(cached.Where(i => MediaSources.Exists(i.Path) || IsAway(i.Path)).ToList());
             Changed?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -217,23 +226,26 @@ public sealed class MediaLibrary
         var settings = false;
         if (!string.Equals(oldPath, file.Path, StringComparison.Ordinal))
         {
-            if (_files.Remove(oldPath))
+            lock (_gate)
             {
-                _files.Add(file.Path);
-                settings = true;
-            }
+                if (_files.Remove(oldPath))
+                {
+                    _files.Add(file.Path);
+                    settings = true;
+                }
 
-            if (_removed.Remove(oldPath))
-            {
-                _removed.Add(file.Path);
-                settings = true;
+                if (_removed.Remove(oldPath))
+                {
+                    _removed.Add(file.Path);
+                    settings = true;
+                }
             }
         }
 
         if (settings)
             SaveSettings();
         if (items is not null)
-            SaveCache(items);
+            SaveCache();
         if (items is not null || settings)
             Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -250,16 +262,20 @@ public sealed class MediaLibrary
             _items = items;
         }
 
-        SaveCache(items);
+        SaveCache();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>True when the path was added as a single file, or was removed from the library by the user.</summary>
-    public bool IsHidden(string path) => _removed.Contains(path);
+    public bool IsHidden(string path)
+    {
+        lock (_gate)
+            return _removed.Contains(path);
+    }
 
     private void Scan(CancellationToken cancel)
     {
-        IsScanning = true;
+        Interlocked.Increment(ref _scanning);
         try
         {
             Dictionary<string, LibraryItem> known;
@@ -291,20 +307,19 @@ public sealed class MediaLibrary
                 if (DateTime.UtcNow - lastNotify > TimeSpan.FromSeconds(1))
                 {
                     lastNotify = DateTime.UtcNow;
-                    Publish(Deduplicate(found.ToList()));
+                    Publish(found, known, complete: false, cancel);
                 }
             }
 
-            found = Deduplicate(found);
-            Publish(found);
-            SaveCache(found);
+            Publish(found, known, complete: true, cancel);
+            SaveCache();
         }
         catch (OperationCanceledException)
         {
         }
         finally
         {
-            IsScanning = false;
+            Interlocked.Decrement(ref _scanning);
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -366,11 +381,60 @@ public sealed class MediaLibrary
         return changed ? result : items;
     }
 
-    private void Publish(List<LibraryItem> items)
+    /// <summary>
+    /// Shows what a scan has found. Anything saved while it runs (a play, a rating) writes the list shown, so that list is
+    /// never only a part of the library: until the scan is <paramref name="complete"/>, the items it has not reached stay.
+    /// What the user did since the scan began is kept: ratings and plays given meanwhile, and removals.
+    /// <paramref name="known"/> is the library as the scan began.
+    /// </summary>
+    private void Publish(List<LibraryItem> found, Dictionary<string, LibraryItem> known, bool complete, CancellationToken cancel)
     {
+        var seen = new HashSet<string>(found.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
+        // The end of a scan drops what is gone, but not what is only out of reach.
+        var away = complete ? known.Values.Where(i => !seen.Contains(i.Path) && IsAway(i.Path)).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
         lock (_gate)
-            _items = items;
+        {
+            cancel.ThrowIfCancellationRequested();
+            var current = new Dictionary<string, LibraryItem>(_items.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in _items)
+                current[item.Path] = item;
+
+            var result = new List<LibraryItem>(Math.Max(found.Count, _items.Count));
+            foreach (var item in found)
+            {
+                if (_removed.Contains(item.Path))
+                    continue;
+                var changed = current.TryGetValue(item.Path, out var now)
+                    && (!known.TryGetValue(item.Path, out var before) || before.Rating != now.Rating || before.PlayCount != now.PlayCount || before.LastPlayed != now.LastPlayed);
+                result.Add(changed ? item with { Rating = now!.Rating, PlayCount = now.PlayCount, LastPlayed = now.LastPlayed } : item);
+            }
+
+            foreach (var item in _items)
+            {
+                if (!seen.Contains(item.Path) && (away is null || away.Contains(item.Path)))
+                    result.Add(item);
+            }
+
+            _items = Deduplicate(result);
+        }
+
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// True for a file in one of the library's folders, or added by itself, whose whole drive or share is not there (a USB
+    /// drive unplugged, a network share off line). It stays in the library, with its rating and play history; a file or
+    /// folder deleted from a drive that is there leaves it.
+    /// </summary>
+    private bool IsAway(string path)
+    {
+        if (path.Contains("://", StringComparison.Ordinal) || path.StartsWith("mediastore:", StringComparison.Ordinal))
+            return false;
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root) || Directory.Exists(root))
+            return false;
+        lock (_gate)
+            return _files.Contains(path) || Folders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
     }
 
     // Android keeps a trashed file, and one still being written, next to the others under such a name. Its media store
@@ -381,11 +445,18 @@ public sealed class MediaLibrary
     private IEnumerable<SourceFile> EnumerateMedia(CancellationToken cancel)
     {
         // Snapshots: the UI thread may add or remove while a scan runs.
-        var removed = new HashSet<string>(_removed.ToList(), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> removed;
+        List<string> files, folders;
+        lock (_gate)
+        {
+            removed = new HashSet<string>(_removed, StringComparer.OrdinalIgnoreCase);
+            files = [.. _files];
+            folders = [.. Folders];
+        }
+
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = _files.ToList();
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
-        foreach (var folder in Folders.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (MediaSources.Provider is { } provider && provider.Handles(folder))
             {
@@ -409,23 +480,34 @@ public sealed class MediaLibrary
                 var extension = Path.GetExtension(file);
                 if (!removed.Contains(file) && !IsSetAside(Path.GetFileName(file)) && (AudioExtensions.Contains(extension) || VideoExtensions.Contains(extension)) && seen.Add(file))
                 {
-                    var info = new FileInfo(file);
-                    yield return new SourceFile(file, info.Length, info.LastWriteTimeUtc, info.Name);
+                    if (Describe(file) is { } listed)
+                        yield return listed;
                 }
             }
         }
 
         foreach (var file in files)
         {
-            if (!MediaSources.Exists(file) || Folders.Any(f => file.StartsWith(f, StringComparison.OrdinalIgnoreCase)) || !seen.Add(file))
+            if (!MediaSources.Exists(file) || folders.Any(f => file.StartsWith(f, StringComparison.OrdinalIgnoreCase)) || !seen.Add(file))
                 continue;
             if (MediaSources.IsContent(file))
                 yield return new SourceFile(file, 0, DateTime.MinValue, Uri.UnescapeDataString(file[(file.LastIndexOf('/') + 1)..]));
-            else
-            {
-                var info = new FileInfo(file);
-                yield return new SourceFile(file, info.Length, info.LastWriteTimeUtc, info.Name);
-            }
+            else if (Describe(file) is { } listed)
+                yield return listed;
+        }
+    }
+
+    /// <summary>Null for a file that went away after it was listed: the scan goes on.</summary>
+    private static SourceFile? Describe(string file)
+    {
+        try
+        {
+            var info = new FileInfo(file);
+            return new SourceFile(file, info.Length, info.LastWriteTimeUtc, info.Name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -478,10 +560,13 @@ public sealed class MediaLibrary
         {
             if (!File.Exists(SettingsPath) || JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) is not { } settings)
                 return;
-            Folders.Clear();
-            Folders.AddRange(settings.Folders);
-            _files.UnionWith(settings.Files);
-            _removed.UnionWith(settings.Removed);
+            lock (_gate)
+            {
+                Folders.Clear();
+                Folders.AddRange(settings.Folders);
+                _files.UnionWith(settings.Files);
+                _removed.UnionWith(settings.Removed);
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -492,8 +577,10 @@ public sealed class MediaLibrary
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new Settings(Folders.ToList(), _files.ToList(), _removed.ToList())));
+            Settings settings;
+            lock (_gate)
+                settings = new Settings([.. Folders], [.. _files], [.. _removed]);
+            DataFiles.Write(SettingsPath, JsonSerializer.Serialize(settings));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -503,10 +590,14 @@ public sealed class MediaLibrary
     /// <summary>Watches another folder (saved) and rescans.</summary>
     public void AddFolder(string folder)
     {
-        if (!Folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
-            Folders.Add(folder);
+        lock (_gate)
+        {
+            if (!Folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+                Folders.Add(folder);
+            _removed.RemoveWhere(p => p.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        }
+
         WatchFolders();
-        _removed.RemoveWhere(p => p.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
         SaveSettings();
         _ = ScanAsync();
     }
@@ -514,7 +605,8 @@ public sealed class MediaLibrary
     /// <summary>Stops watching a folder (its items leave the library at the next scan).</summary>
     public void RemoveFolder(string folder)
     {
-        Folders.RemoveAll(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase));
+        lock (_gate)
+            Folders.RemoveAll(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase));
         SaveSettings();
         WatchFolders();
         _ = ScanAsync();
@@ -523,10 +615,14 @@ public sealed class MediaLibrary
     /// <summary>Adds single files (outside the watched folders too) and rescans.</summary>
     public void AddFiles(IEnumerable<string> files)
     {
-        foreach (var file in files)
+        var added = files.ToList(); // read outside the lock: it may be a lazy sequence
+        lock (_gate)
         {
-            _files.Add(file);
-            _removed.Remove(file);
+            foreach (var file in added)
+            {
+                _files.Add(file);
+                _removed.Remove(file);
+            }
         }
 
         SaveSettings();
@@ -537,27 +633,39 @@ public sealed class MediaLibrary
     public void Remove(IEnumerable<string> paths)
     {
         var set = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
-        _removed.UnionWith(set);
-        _files.ExceptWith(set);
-        List<LibraryItem> items;
         lock (_gate)
-            items = _items = _items.Where(i => !set.Contains(i.Path)).ToList();
+        {
+            _removed.UnionWith(set);
+            _files.ExceptWith(set);
+            _items = _items.Where(i => !set.Contains(i.Path)).ToList();
+        }
+
         SaveSettings();
-        SaveCache(items);
+        SaveCache();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Lists items hidden by <see cref="Remove"/> again (the next scan finds them).</summary>
     public void Unhide(IEnumerable<string> paths, IEnumerable<string>? singleFiles = null)
     {
-        _removed.ExceptWith(paths);
-        if (singleFiles is not null)
-            _files.UnionWith(singleFiles);
+        var back = paths.ToList();
+        var single = singleFiles?.ToList();
+        lock (_gate)
+        {
+            _removed.ExceptWith(back);
+            if (single is not null)
+                _files.UnionWith(single);
+        }
+
         SaveSettings();
     }
 
     /// <summary>True for a file added by itself rather than found in a watched folder.</summary>
-    public bool IsAddedFile(string path) => _files.Contains(path);
+    public bool IsAddedFile(string path)
+    {
+        lock (_gate)
+            return _files.Contains(path);
+    }
 
     // ---- Ratings, play history, folder watching -------------------------------------------------
 
@@ -569,9 +677,9 @@ public sealed class MediaLibrary
     public void SetRating(string path, int stars) => Update(path, item => item with { Rating = Math.Clamp(stars, 0, 5) });
 
     /// <summary>Counts a play (called when an item starts).</summary>
-    public void RecordPlay(string path) => Update(path, item => item with { PlayCount = item.PlayCount + 1, LastPlayed = DateTime.UtcNow });
+    public void RecordPlay(string path) => Update(path, item => item with { PlayCount = item.PlayCount + 1, LastPlayed = DateTime.UtcNow }, atOnce: false);
 
-    private void Update(string path, Func<LibraryItem, LibraryItem> change)
+    private void Update(string path, Func<LibraryItem, LibraryItem> change, bool atOnce = true)
     {
         List<LibraryItem> items;
         lock (_gate)
@@ -584,7 +692,12 @@ public sealed class MediaLibrary
             _items = items;
         }
 
-        SaveCache(items);
+        // What the user gave a track is on disk before this returns. A play count comes with every track that starts, on the UI
+        // thread: the whole library is not written while that waits.
+        if (atOnce)
+            SaveCache();
+        else
+            QueueCache();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -601,7 +714,9 @@ public sealed class MediaLibrary
         {
             try
             {
-                var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
+                var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite, InternalBufferSize = 64 * 1024 };
+                // Too many changes at once overflow the buffer and some are lost: only a scan tells what they were.
+                watcher.Error += (_, _) => ScheduleRescan();
                 FileSystemEventHandler changed = (_, e) =>
                 {
                     var extension = Path.GetExtension(e.FullPath);
@@ -623,18 +738,22 @@ public sealed class MediaLibrary
 
     private void ScheduleRescan()
     {
-        _rescanSoon?.Dispose();
-        _rescanSoon = new Timer(_ => ScanAsync(), null, TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
+        // Watchers call from several threads.
+        lock (_watchers)
+        {
+            _rescanSoon ??= new Timer(_ => ScanAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _rescanSoon.Change(TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
+        }
     }
-    private void SaveCache(List<LibraryItem> items)
+
+    // A published list is never changed afterwards (every change makes a new one), so it can be written from any thread.
+    // The list is taken when it is written: a save asked for earlier can never put an older list over a newer one.
+    private void QueueCache() => _cache.Save(() => JsonSerializer.SerializeToUtf8Bytes((List<LibraryItem>)Items));
+
+    /// <summary>Writes the library before returning, for the changes that must not be lost.</summary>
+    private void SaveCache()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
-            File.WriteAllText(_cachePath, JsonSerializer.Serialize(items));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        QueueCache();
+        _cache.Flush();
     }
 }

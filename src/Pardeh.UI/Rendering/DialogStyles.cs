@@ -27,7 +27,7 @@ internal static class DialogStyles
     private static readonly IBrush XpTabPage = Solid("#FCFCFE");
     private static readonly IBrush XpTick = Solid("#21A121");
 
-    private static IBrush Solid(string color) => new SolidColorBrush(Color.Parse(color));
+    private static IBrush Solid(string color) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(color));
 
     private static IBrush Vertical(string top, string bottom) => new LinearGradientBrush
     {

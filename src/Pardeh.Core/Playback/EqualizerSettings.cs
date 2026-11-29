@@ -37,6 +37,20 @@ public sealed class EqualizerSettings
 
     public event EventHandler? Changed;
 
+    private int _version;
+
+    /// <summary>
+    /// Goes up with every change. The audio chain of each track compares it instead of subscribing to <see cref="Changed"/>: these
+    /// settings live as long as the player does, so a subscription would keep every finished chain, and its buffers, alive.
+    /// </summary>
+    public int Version => Volatile.Read(ref _version);
+
+    private void OnChanged()
+    {
+        Interlocked.Increment(ref _version);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>True when the equalizer is off.</summary>
     public bool Bypass
     {
@@ -46,7 +60,7 @@ public sealed class EqualizerSettings
             if (_bypass == value)
                 return;
             _bypass = value;
-            Changed?.Invoke(this, EventArgs.Empty);
+            OnChanged();
         }
     }
 
@@ -59,7 +73,7 @@ public sealed class EqualizerSettings
                 return;
             _currentPreset = value;
             Presets[value].Gains.CopyTo(_gains, 0);
-            Changed?.Invoke(this, EventArgs.Empty);
+            OnChanged();
         }
     }
 
@@ -72,7 +86,7 @@ public sealed class EqualizerSettings
         if (Math.Abs(_gains[band] - gain) < 0.001)
             return;
         _gains[band] = gain;
-        Changed?.Invoke(this, EventArgs.Empty);
+        OnChanged();
     }
 
     public void Reset() => CurrentPreset = 0;
@@ -88,7 +102,7 @@ public sealed class EqualizerSettings
         if (EqualityComparer<T>.Default.Equals(field, value))
             return;
         field = value;
-        Changed?.Invoke(this, EventArgs.Empty);
+        OnChanged();
     }
 
     /// <summary>Crossfading: the end of a track fades into the start of the next.</summary>

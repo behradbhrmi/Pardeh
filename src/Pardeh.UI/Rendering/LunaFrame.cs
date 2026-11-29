@@ -25,24 +25,24 @@ internal sealed class LunaFrame : Decorator
             new GradientStop(Color.Parse("#0050EE"), 0.5), new GradientStop(Color.Parse("#0066FF"), 0.88),
             new GradientStop(Color.Parse("#0047D8"), 1),
         },
-    };
+    }.ToImmutable();
 
-    private static readonly IBrush FrameBrush = new SolidColorBrush(Color.Parse("#0855DD"));
-    private static readonly IBrush MenuBrush = new SolidColorBrush(Color.Parse("#ECE9D8"));
-    private static readonly IBrush HighlightBrush = new SolidColorBrush(Color.Parse("#316AC5"));
+    private static readonly IBrush FrameBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#0855DD"));
+    private static readonly IBrush MenuBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#ECE9D8"));
+    private static readonly IBrush HighlightBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#316AC5"));
 
     // Windows 11 (light): a Mica-like flat surface, a thin grey outline, Segoe Fluent Icons caption glyphs.
-    private static readonly IBrush ModernSurface = new SolidColorBrush(Color.Parse("#F3F3F3"));
-    private static readonly IBrush ModernOutline = new SolidColorBrush(Color.Parse("#B4B4B4"));
-    private static readonly IBrush ModernOutlineInactive = new SolidColorBrush(Color.Parse("#D2D2D2"));
-    private static readonly IBrush ModernHairline = new SolidColorBrush(Color.FromArgb(0x14, 0, 0, 0));
-    private static readonly IBrush ModernText = new SolidColorBrush(Color.Parse("#1A1A1A"));
-    private static readonly IBrush ModernTextInactive = new SolidColorBrush(Color.Parse("#8A8A8A"));
-    private static readonly IBrush ModernTextPressed = new SolidColorBrush(Color.Parse("#5F5F5F"));
-    private static readonly IBrush ModernButtonHover = new SolidColorBrush(Color.FromArgb(0x0F, 0, 0, 0));
-    private static readonly IBrush ModernButtonPressed = new SolidColorBrush(Color.FromArgb(0x0A, 0, 0, 0));
-    private static readonly IBrush ModernCloseHover = new SolidColorBrush(Color.Parse("#C42B1C"));
-    private static readonly IBrush ModernClosePressed = new SolidColorBrush(Color.Parse("#C83C31"));
+    private static readonly IBrush ModernSurface = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#F3F3F3"));
+    private static readonly IBrush ModernOutline = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#B4B4B4"));
+    private static readonly IBrush ModernOutlineInactive = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#D2D2D2"));
+    private static readonly IBrush ModernHairline = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x14, 0, 0, 0));
+    private static readonly IBrush ModernText = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#1A1A1A"));
+    private static readonly IBrush ModernTextInactive = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#8A8A8A"));
+    private static readonly IBrush ModernTextPressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#5F5F5F"));
+    private static readonly IBrush ModernButtonHover = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x0F, 0, 0, 0));
+    private static readonly IBrush ModernButtonPressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x0A, 0, 0, 0));
+    private static readonly IBrush ModernCloseHover = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#C42B1C"));
+    private static readonly IBrush ModernClosePressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#C83C31"));
     private static readonly Typeface GlyphFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     private readonly List<(string Menu, Rect Bounds)> _menuBounds = [];

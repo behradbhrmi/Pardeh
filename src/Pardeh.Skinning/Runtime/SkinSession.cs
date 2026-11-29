@@ -440,6 +440,14 @@ public sealed class SkinSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Goes up whenever something in a view of this look changed in a way that shows. The window compares it to the value it
+    /// last drew, to tell whether there is anything new to draw.
+    /// </summary>
+    public long ChangeCount { get; private set; }
+
+    internal void NoteChange() => ChangeCount++;
+
     public void Log(string message) => Host.Log($"[{Package.Id}] {message}");
 
     public void Dispose()
@@ -449,6 +457,7 @@ public sealed class SkinSession : IDisposable
         Player.StatusChanged -= OnStatusChanged;
         Player.ModeChanged -= OnModeChanged;
         Player.CurrentMediaChanged -= OnMediaChanged;
+        PlayerObject.Detach();
         CurrentView?.Close();
     }
 

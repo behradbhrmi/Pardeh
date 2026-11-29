@@ -123,9 +123,8 @@ public sealed class BookmarkStore
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var data = _marks.ToDictionary(pair => pair.Key, pair => pair.Value.Select(m => m.Name.Length == 0 ? (object)m.Seconds : new { t = m.Seconds, n = m.Name }).ToList());
-            File.WriteAllText(_path, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
+            Storage.DataFiles.Write(_path, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

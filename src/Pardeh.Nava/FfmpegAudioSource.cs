@@ -39,6 +39,17 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
             return chapters;
         try
         {
+            return ReadChapters(format);
+        }
+        finally
+        {
+            FfmpegIo.Close(&format);
+        }
+    }
+
+    private static IReadOnlyList<Pardeh.Core.Playback.Chapter> ReadChapters(AVFormatContext* format)
+    {
+        var chapters = new List<Pardeh.Core.Playback.Chapter>();
             for (var i = 0; i < (int)format->nb_chapters; i++)
             {
                 var chapter = format->chapters[i];
@@ -50,11 +61,6 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
                     TimeSpan.FromSeconds(chapter->start * scale),
                     TimeSpan.FromSeconds(chapter->end * scale)));
             }
-        }
-        finally
-        {
-            FfmpegIo.Close(&format);
-        }
 
         return [.. chapters.OrderBy(c => c.Start)];
     }
@@ -68,8 +74,17 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
             return tracks;
         try
         {
-            if (ffmpeg.avformat_find_stream_info(format, null) < 0)
-                return tracks;
+            return ffmpeg.avformat_find_stream_info(format, null) < 0 ? tracks : ReadTracks(format);
+        }
+        finally
+        {
+            FfmpegIo.Close(&format);
+        }
+    }
+
+    private static IReadOnlyList<(int Stream, string Label)> ReadTracks(AVFormatContext* format)
+    {
+        var tracks = new List<(int, string)>();
             for (var i = 0; i < (int)format->nb_streams; i++)
             {
                 var stream = format->streams[i];
@@ -88,24 +103,29 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
                 var name = string.Join(" – ", new[] { language, title }.Where(s => !string.IsNullOrWhiteSpace(s)));
                 tracks.Add((i, $"{(name.Length > 0 ? name : $"Track {tracks.Count + 1}")} ({details})"));
             }
-        }
-        finally
-        {
-            FfmpegIo.Close(&format);
-        }
 
         return tracks;
     }
 
     private readonly NetworkAbort? _abort;
 
+    /// <summary>The path or address given.</summary>
+    public string Source { get; }
+
+    /// <summary>The file's chapters and audio tracks, read while it was open: asking for them does not open it again.</summary>
+    public IReadOnlyList<Pardeh.Core.Playback.Chapter> Chapters { get; } = [];
+
+    public IReadOnlyList<(int Stream, string Label)> AudioTracks { get; } = [];
+
     /// <summary>True when the input also has a picture (cover art does not count).</summary>
     public bool HasVideo { get; private set; }
 
     /// <param name="streamIndex">The audio stream to play (a dubbed language …); -1 picks the best one.</param>
     /// <param name="network">For a network address; this object then owns its abort switch.</param>
-    public FfmpegAudioSource(string path, int streamIndex = -1, NetworkInput? network = null)
+    /// <param name="outputRate">The sample rate to give out; 0 for the stream's own.</param>
+    public FfmpegAudioSource(string path, int streamIndex = -1, NetworkInput? network = null, int outputRate = 0)
     {
+        Source = path;
         _abort = network?.Abort;
         try
         {
@@ -113,6 +133,8 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
             FfmpegLibrary.Check(FfmpegIo.Open(&format, path, network), network is null ? "Opening the file" : "Connecting");
             _format = format;
             FfmpegLibrary.Check(ffmpeg.avformat_find_stream_info(format, null), "Reading stream info");
+            Chapters = ReadChapters(format);
+            AudioTracks = ReadTracks(format);
 
             AVCodec* decoder = null;
             _stream = ffmpeg.av_find_best_stream(format, AVMediaType.AVMEDIA_TYPE_AUDIO, streamIndex, -1, &decoder, 0);
@@ -137,6 +159,8 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
                 throw new InvalidDataException("The audio stream has no sample rate.");
             if (_rate > MaxOutputRate)
                 _rate = 48000;
+            if (outputRate > 0)
+                _rate = outputRate;
 
             if (_codec->ch_layout.nb_channels <= 0)
                 ffmpeg.av_channel_layout_default(&_codec->ch_layout, 2);
@@ -285,6 +309,28 @@ internal sealed unsafe class FfmpegAudioSource : IAudioSource
 
         _discardUntil = null;
         _framePosition = Math.Max(0, frameStart + Math.Max(0, drop));
+    }
+
+    /// <summary>Decodes far enough that the next sample is ready (after a seek: finds the place).</summary>
+    public void Prime()
+    {
+        if (_pendingCount == 0 && !_disposed)
+            DecodeMore();
+    }
+
+    /// <summary>Decodes and drops what is before <paramref name="position"/>. For short distances; a long one is a seek.</summary>
+    public void SkipTo(TimeSpan position)
+    {
+        var target = (long)(position.TotalSeconds * _rate);
+        while (_framePosition < target && !_disposed)
+        {
+            if (_pendingCount == 0 && !DecodeMore())
+                return;
+            var frames = (int)Math.Min(target - _framePosition, _pendingCount / 2);
+            _pendingStart += frames * 2;
+            _pendingCount -= frames * 2;
+            _framePosition += frames;
+        }
     }
 
     private void Seek(TimeSpan position)
