@@ -72,7 +72,7 @@ public sealed partial class MediaPlayer : IDisposable
 
     /// <summary>The subtitle text to show now, or null.</summary>
     public string? CurrentSubtitle =>
-        ShowSubtitles && Subtitles is { } subtitles ? subtitles.TextAt(TimeSpan.FromSeconds(CurrentPosition) - SubtitleDelay) : null;
+        ShowSubtitles && Subtitles is { } subtitles ? subtitles.TextAt(TimeSpan.FromSeconds(CurrentPosition) + AudioDelay - SubtitleDelay) : null;
 
     /// <summary>Uses a subtitle file for the current item. False when it has no usable cues.</summary>
     public bool LoadSubtitles(string path)
@@ -608,6 +608,7 @@ public sealed partial class MediaPlayer : IDisposable
     {
         CurrentMedia = item;
         SubtitleDelay = TimeSpan.Zero;
+        _engine.AudioDelay = TimeSpan.Zero;
         ResumedAt = null;
         if (LoopStart is not null || LoopEnd is not null)
         {

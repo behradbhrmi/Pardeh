@@ -39,6 +39,21 @@ internal sealed class FakeEngine : IPlaybackEngine
     public bool GetSpectrum(Span<float> bins) => false;
     public (int Width, int Height) VideoSize { get; set; }
     public VideoFrame? CurrentVideoFrame => null;
+
+    /// <summary>Chapters and a seek preview of whatever is opened (none unless a test gives them).</summary>
+    public List<Chapter> ChapterList { get; } = [];
+    public IReadOnlyList<Chapter> Chapters => ChapterList;
+    public ISeekPreview? Preview { get; set; }
+    public ISeekPreview? OpenSeekPreview(string source) => Preview;
+    public TimeSpan AudioDelay { get; set; }
+    public int Steps { get; private set; }
+
+    public bool StepFrame()
+    {
+        Steps++;
+        return true;
+    }
+
     public void Dispose() { }
     public void End() => PlaybackEnded?.Invoke(this, EventArgs.Empty);
 }

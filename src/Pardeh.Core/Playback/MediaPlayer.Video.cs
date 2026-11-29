@@ -27,6 +27,41 @@ public sealed partial class MediaPlayer
 
     // ---- Resume where a video was left -------------------------------------------------------------------
 
+    public static readonly TimeSpan AudioDelayStep = TimeSpan.FromMilliseconds(50);
+
+    private const double MaxAudioDelaySeconds = 10;
+
+    /// <summary>How much later the sound is than the picture, for a video whose two are out of step. The next item starts at zero.</summary>
+    public TimeSpan AudioDelay => _engine.AudioDelay;
+
+    /// <summary>"+0.05 s"</summary>
+    public static string DescribeAudioDelay(TimeSpan delay) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(delay > TimeSpan.Zero ? "+" : delay < TimeSpan.Zero ? "-" : "")}{Math.Abs(delay.TotalSeconds):0.00} s");
+
+    public void SetAudioDelay(TimeSpan delay)
+    {
+        _engine.AudioDelay = TimeSpan.FromMilliseconds(Math.Round(Math.Clamp(delay.TotalSeconds, -MaxAudioDelaySeconds, MaxAudioDelaySeconds) * 1000));
+        SetStatus("Audio delay " + DescribeAudioDelay(AudioDelay));
+    }
+
+    public void NudgeAudioDelay(int steps) => SetAudioDelay(AudioDelay + steps * AudioDelayStep);
+
+    /// <summary>Shows the video's next picture, pausing first. False when there is no video to step.</summary>
+    public bool StepFrame()
+    {
+        if (!HasVideo)
+            return false;
+        if (_playState == PlayState.Playing)
+            Pause();
+        return _playState == PlayState.Paused && _engine.StepFrame();
+    }
+
+    /// <summary>A reader of small pictures for the playing video, or null. The caller disposes it.</summary>
+    public ISeekPreview? OpenSeekPreview() => HasVideo && CurrentMedia is { } media ? _engine.OpenSeekPreview(media.Source) : null;
+
+    /// <summary>A file's stream information. Reads the file: call it off the interface thread.</summary>
+    public IReadOnlyList<MediaDetail> ReadDetails(MediaItem media) => _engine.ReadDetails(media.Source);
+
     /// <summary>Shorter videos always start at the beginning.</summary>
     public const double ResumeMinDuration = 60;
 

@@ -523,7 +523,14 @@ internal static partial class OptionsDialog
                 Look("Dialogs and settings", "Options, questions, Edit Info and this page", _settings.ModernDialogs, v => _settings.ModernDialogs = v),
                 Look("Scrollbars and tooltips", "Classic dialogs and panes", _settings.ModernControls, v => _settings.ModernControls = v),
                 Look("Task pane toolbars", "Media Library, Radio Tuner and other Pardeh panes", _settings.ModernToolbars, v => _settings.ModernToolbars = v),
-                Look("Full-screen control bar", "The bar over video in full screen", _settings.ModernFullScreenBar, v => _settings.ModernFullScreenBar = v),
+                Look("Full-screen controls", "The controls over the picture in full screen", _settings.ModernFullScreenBar, v => _settings.ModernFullScreenBar = v),
+                Section("Full screen"),
+                Row("Layout of the controls", "Cinema: title at the top, controls along the bottom. Floating panel: one panel above the bottom edge. Bar: everything in one bar",
+                    Choice(FullScreenChoices.LayoutNames, FullScreenChoices.LayoutIndex(_settings),
+                        i => { _settings.FullScreenLayout = FullScreenChoices.LayoutKeys[i]; _settings.Save(); }, 150)),
+                Look("Pictures over the seek bar", "A small picture of the place the mouse points at in a video", _settings.FullScreenSeekPreview, v => _settings.FullScreenSeekPreview = v),
+                Look("Thin progress line", "Along the bottom edge while the controls are hidden", _settings.FullScreenProgressLine, v => _settings.FullScreenProgressLine = v),
+                Look("Tidy video titles", "Show a file name such as Film.2004.1080p as Film (2004)", _settings.FullScreenCleanTitle, v => _settings.FullScreenCleanTitle = v),
                 Section("Window"),
                 Toggle("Rounded window corners", "With the menu bar shown (Windows 11)", _settings.RoundedCorners, v => { _settings.RoundedCorners = v; _settings.Save(); }));
         }

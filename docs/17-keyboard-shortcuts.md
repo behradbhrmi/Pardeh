@@ -29,6 +29,8 @@
 | Shuffle, repeat | R, L |
 | Audio track, subtitle track, subtitles on / off | B, V, Shift+V |
 | Subtitle delay | G, H |
+| Audio delay: earlier, later (0.05 s a press) | J, K |
+| Next frame (pauses first) | E |
 | Aspect ratio, crop, picture of the video | A, C, Shift+S |
 | Playlist bookmarks: go to, set | F1 to F10, Ctrl+F1 to Ctrl+F10 |
 | Open file, files, folder, address, clipboard | Ctrl+O, Ctrl+Shift+O, Ctrl+F, Ctrl+N, Ctrl+V |
@@ -45,7 +47,7 @@ inherits, so it gets these too unless you changed them.
 
 ### Not in Pardeh yet
 
-These VLC actions keep their keys but only show a "not in Pardeh yet" message: next frame, record, audio device, audio delay, subtitle
+These VLC actions keep their keys but only show a "not in Pardeh yet" message: record, audio device, subtitle
 sync marks, the zoom / autoscale / deinterlace / wallpaper / pixel-crop / 360° / program video actions, disc, title and
 chapter navigation, codec information, open disc or capture device, convert, stream, messages log, stream manager.
 The editor lists them under "Show actions Pardeh can't do yet". The desktop widget uses `Ctrl+Shift+W`, which is the

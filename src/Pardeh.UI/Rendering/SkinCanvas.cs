@@ -63,7 +63,9 @@ internal sealed class SkinCanvas : Control
             return;
         if (FullScreen)
         {
-            _renderer.RenderFullScreen(context, view, Bounds.Size);
+            // Subtitles stay above the controls while these show.
+            var covered = Controls.BottomInset;
+            _renderer.RenderFullScreen(context, view, Bounds.Size, covered);
             Controls.Draw(context, Bounds.Size, view.Session.Player);
         }
         else
@@ -80,8 +82,7 @@ internal sealed class SkinCanvas : Control
         base.OnPointerMoved(e);
         if (View is not null && FullScreen)
         {
-            Controls.Activity();
-            Controls.Drag(e.GetPosition(this), View.Session.Player);
+            Controls.PointerAt(e.GetPosition(this), View.Session.Player);
             return;
         }
 
@@ -125,6 +126,7 @@ internal sealed class SkinCanvas : Control
             var at = e.GetPosition(this);
             if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
             {
+                Controls.ClosePopup();
                 Controls.Activity();
                 ContextRequestedOnSkin?.Invoke(this, e);
             }
@@ -256,6 +258,8 @@ internal sealed class SkinCanvas : Control
     {
         base.OnPointerReleased(e);
         Controls.Release();
+        if (FullScreen && e.Pointer.Type == PointerType.Touch)
+            Controls.PointerLeft(); // a lifted finger hovers over nothing
         FinishSwipe();
         var flung = _scrolling && e.Pointer.Type == PointerType.Touch;
         EndTouch();
@@ -280,6 +284,8 @@ internal sealed class SkinCanvas : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        if (FullScreen)
+            Controls.PointerLeft();
         if (_captured is null)
             SetHovered(null);
     }
@@ -287,6 +293,16 @@ internal sealed class SkinCanvas : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if (View is { } shown && FullScreen)
+        {
+            if (Controls.Wheel(e.GetPosition(this), e.Delta.Y, shown.Session.Player))
+            {
+                e.Handled = true;
+                InvalidateVisual();
+                return;
+            }
+        }
+
         if (View is null)
             return;
         var p = e.GetPosition(this);

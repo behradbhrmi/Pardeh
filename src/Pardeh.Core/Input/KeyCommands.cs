@@ -133,7 +133,7 @@ public static class KeyCommandCatalog
         Add(KeyCmd.Shuffle, "Shuffle on / off");
         Add(KeyCmd.Repeat, "Repeat on / off");
         Add(KeyCmd.AbRepeat, "A-B repeat: set A, set B, clear");
-        Missing(KeyCmd.FrameStep, "Next frame");
+        Add(KeyCmd.FrameStep, "Next frame");
         Missing(KeyCmd.Record, "Record");
 
         Group("Speed");
@@ -165,8 +165,8 @@ public static class KeyCommandCatalog
         Add(KeyCmd.Mute, "Mute");
         Add(KeyCmd.NextAudioTrack, "Next audio track");
         Missing(KeyCmd.AudioDevice, "Next audio device");
-        Missing(KeyCmd.AudioDelayUp, "Audio delay up");
-        Missing(KeyCmd.AudioDelayDown, "Audio delay down");
+        Add(KeyCmd.AudioDelayUp, "Audio delay up");
+        Add(KeyCmd.AudioDelayDown, "Audio delay down");
 
         Group("Subtitles");
         Add(KeyCmd.SubtitleToggle, "Show / hide subtitles");
