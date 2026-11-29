@@ -159,6 +159,7 @@ sliders. The Pardeh logo can follow the colour too.
 ### Library and queue
 
 - Library by artist, album, genre and year; sorting, filters and favourites.
+- Music on an unplugged drive or an unreachable network share stays listed, with its ratings and play counts.
 - Queue tools: sort, reverse, shuffle, remove duplicates, filter. The last queue comes back paused.
 - Playlists, including downloaded `.m3u`, `.pls`, `.asx`, `.xspf` and `.wpl` lists of network addresses.
 
