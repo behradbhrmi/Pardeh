@@ -17,7 +17,7 @@ public sealed partial class Subtitles
     private Subtitles(string path, List<SubtitleCue> cues)
     {
         Path = path;
-        _cues = cues.OrderBy(c => c.Start).ToList();
+        _cues = cues.OrderBy(c => c.Start).Select(c => c with { Text = RepairPunctuation(c.Text) }).ToList();
     }
 
     public string Path { get; }
@@ -47,6 +47,50 @@ public sealed partial class Subtitles
         var lines = _cues.Where(c => c.Start <= position && position < c.End).Select(c => c.Text).ToList();
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
+
+    /// <summary>
+    /// Whether a cue reads from right to left (Persian, Arabic, Hebrew): its first letter does, or at least as many of its
+    /// letters do as not. So a Persian line that opens with a Latin name still reads from the right.
+    /// </summary>
+    public static bool IsRightToLeft(string text)
+    {
+        int right = 0, left = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!Rune.IsLetter(rune))
+                continue;
+            if (LyricsKit.LyricLine.DetectDirection(rune.ToString()) == LyricsKit.LyricsTextDirection.RightToLeft)
+                right++;
+            else
+                left++;
+        }
+
+        return right > 0 && (right >= left || LyricsKit.LyricLine.DetectDirection(text) == LyricsKit.LyricsTextDirection.RightToLeft);
+    }
+
+    /// <summary>
+    /// Many right-to-left subtitle files were typed for players that lay every line out from the left, with the closing
+    /// punctuation put at the start of the line so that it lands on the left. Laid out from the right it would show on the
+    /// wrong side, so it goes back to the end. A leading ellipsis is left: a sentence can really start with one.
+    /// </summary>
+    public static string RepairPunctuation(string text)
+    {
+        if (!IsRightToLeft(text))
+            return text;
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = LeadingPunctuation().Match(lines[i]);
+            if (match.Success && !match.Groups[2].Value.StartsWith("..", StringComparison.Ordinal))
+                lines[i] = match.Groups[1].Value + match.Groups[3].Value + match.Groups[2].Value;
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    // 1: invisible direction marks; 2: the marks that end a sentence or a clause; 3: the rest, which ends in none of them.
+    [GeneratedRegex(@"^([‎‏‪-‮⁦-⁩]*)([.,!?:;،؛؟]+)(?![.,!?:;،؛؟])\s*(?![A-Za-z0-9])(.*[^.,!?:;،؛؟\s])\s*$")]
+    private static partial Regex LeadingPunctuation();
 
     /// <summary>A subtitle file next to the media with the same name (movie.srt, movie.en.srt …), or null.</summary>
     public static string? FindFor(string mediaPath)

@@ -344,7 +344,8 @@ internal sealed partial class SkinRenderer
     private static void DrawSubtitle(DrawingContext context, string text, Rect picture, bool fullScreen, double floor)
     {
         var size = Math.Clamp(picture.Height / 18, 11, 44);
-        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+        var direction = Pardeh.Core.Playback.Subtitles.IsRightToLeft(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, direction,
             new Typeface("Segoe UI", FontStyle.Normal, FontWeight.SemiBold), size, Brushes.White)
         {
             MaxTextWidth = Math.Max(1, picture.Width * 0.9),

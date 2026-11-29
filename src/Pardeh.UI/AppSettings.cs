@@ -26,7 +26,10 @@ public sealed class AppSettings
 
     // On-screen messages (the short notes over the player after a command).
 
-    public bool OnScreenMessages { get; set; } = true;
+    // Off on Android until turned on. Saved under a new name: earlier builds wrote "on" into every phone's settings
+    // without anyone having chosen it.
+    [System.Text.Json.Serialization.JsonPropertyName("ShowOnScreenMessages")]
+    public bool OnScreenMessages { get; set; } = !OperatingSystem.IsAndroid();
 
     /// <summary>"Top", "TopLeft", "TopRight", "Centre" or "Bottom".</summary>
     public string NoticePlace { get; set; } = "Top";

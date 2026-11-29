@@ -79,6 +79,8 @@ public sealed partial class MediaPlayer : IDisposable
     {
         if (Subtitles.Load(path) is not { } loaded)
             return false;
+        _subtitleLoad?.Cancel(); // a track still being read must not replace the file chosen now
+        _subtitlesSettled = true;
         Subtitles = loaded;
         EmbeddedSubtitle = null;
         ShowSubtitles = true;
@@ -93,9 +95,49 @@ public sealed partial class MediaPlayer : IDisposable
 
     private CancellationTokenSource? _subtitleLoad;
 
-    /// <summary>Reads an embedded subtitle track (in the background) and shows it. False when it has no usable cues or the item changed meanwhile.</summary>
-    public async Task<bool> SelectSubtitleTrackAsync(SubtitleTrack track)
+    /// <summary>This item's subtitles have been decided (a track or a file was loaded or asked for).</summary>
+    private bool _subtitlesSettled;
+
+    /// <summary>The track chosen last ("Persian"); later videos (the next episode) start with it when they have it.</summary>
+    private string? _preferredSubtitle;
+
+    /// <summary>
+    /// The track a video starts with: the one with the preferred label, else the one the file marks as default, else the
+    /// first. A forced track (signs only) is taken only when there is no other.
+    /// </summary>
+    public static SubtitleTrack? PickSubtitleTrack(IReadOnlyList<SubtitleTrack> tracks, string? preferred) =>
+        tracks.FirstOrDefault(t => t.Label == preferred)
+        ?? tracks.FirstOrDefault(t => t.IsDefault && !t.IsForced)
+        ?? tracks.FirstOrDefault(t => !t.IsForced)
+        ?? (tracks.Count > 0 ? tracks[0] : null);
+
+    /// <summary>The loading of the track taken by itself, once it has started (for tests).</summary>
+    public Task? DefaultSubtitleLoad { get; private set; }
+
+    /// <summary>
+    /// A video with subtitles inside starts with them, unless a subtitle file next to it was taken. The tracks are listed a
+    /// moment after it opens. Subtitles that were turned off stay off: the track is only made ready.
+    /// </summary>
+    private void SelectSubtitleByDefault()
     {
+        if (_subtitlesSettled || Subtitles is not null || !HasVideo || CurrentMedia is not { } media)
+            return;
+        var tracks = _engine.SubtitleTracks;
+        if (tracks.Count == 0 || tracks[0].Source != media.Source || PickSubtitleTrack(tracks, _preferredSubtitle) is not { } track)
+            return;
+        DefaultSubtitleLoad = LoadSubtitleTrackAsync(track, show: false);
+    }
+
+    /// <summary>Reads an embedded subtitle track (in the background) and shows it. False when it has no usable cues or the item changed meanwhile.</summary>
+    public Task<bool> SelectSubtitleTrackAsync(SubtitleTrack track)
+    {
+        _preferredSubtitle = track.Label;
+        return LoadSubtitleTrackAsync(track, show: true);
+    }
+
+    private async Task<bool> LoadSubtitleTrackAsync(SubtitleTrack track, bool show)
+    {
+        _subtitlesSettled = true;
         _subtitleLoad?.Cancel();
         var load = _subtitleLoad = new CancellationTokenSource();
         var item = CurrentMedia;
@@ -113,7 +155,8 @@ public sealed partial class MediaPlayer : IDisposable
             return false;
         Subtitles = loaded;
         EmbeddedSubtitle = track;
-        ShowSubtitles = true;
+        if (show)
+            ShowSubtitles = true;
         return true;
     }
 
@@ -548,6 +591,7 @@ public sealed partial class MediaPlayer : IDisposable
         TickSleepTimer(elapsed);
         TickVideoPosition(elapsed);
         TickSectionLoop();
+        SelectSubtitleByDefault();
         CheckCrossfade();
         CheckGapless();
         TickNetwork(elapsed);
@@ -617,6 +661,7 @@ public sealed partial class MediaPlayer : IDisposable
         }
 
         _subtitleLoad?.Cancel();
+        _subtitlesSettled = false;
         EmbeddedSubtitle = null;
         Subtitles = Playback.Subtitles.FindFor(item.Source) is { } subtitleFile ? Playback.Subtitles.Load(subtitleFile) : null;
     }

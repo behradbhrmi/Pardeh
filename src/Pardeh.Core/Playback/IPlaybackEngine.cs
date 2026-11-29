@@ -169,7 +169,14 @@ public interface IMediaInfoReader
 public sealed record Chapter(string Title, TimeSpan Start, TimeSpan End);
 
 /// <summary>A text subtitle stream inside a media file.</summary>
-public sealed record SubtitleTrack(string Source, int Stream, string Label);
+public sealed record SubtitleTrack(string Source, int Stream, string Label)
+{
+    /// <summary>The file marks this track as the one to show.</summary>
+    public bool IsDefault { get; init; }
+
+    /// <summary>Only the parts that need it (signs, lines in another language), not the whole dialogue.</summary>
+    public bool IsForced { get; init; }
+}
 
 /// <summary>An audio track: a stream inside the media file (Stream ≥ 0) or a separate audio file (a dub).</summary>
 public sealed record AudioTrack(string Source, int Stream, string Label);
