@@ -32,6 +32,38 @@ internal sealed class NamaPlayer(Func<TimeSpan> soundPosition, Func<bool> soundP
 
     public string? DecoderName => _video?.DecoderName;
 
+    /// <summary>How much later the sound is than the picture: the picture runs this far ahead of what is heard.</summary>
+    public TimeSpan AudioDelay
+    {
+        get => _audioDelay;
+        set
+        {
+            if (_audioDelay == value)
+                return;
+            _audioDelay = value;
+            if (_silentClock is null)
+                Resync();
+        }
+    }
+
+    private TimeSpan _audioDelay;
+
+    /// <summary>Shows the next picture while playback is paused. False without a picture.</summary>
+    public bool Step()
+    {
+        if (_video is not { Current: not null } video)
+            return false;
+        video.RequestStep();
+        return true;
+    }
+
+    /// <summary>A silent video was stepped: its timer follows to the picture, without looking for it again.</summary>
+    public void FollowStep(TimeSpan place)
+    {
+        if (_silentClock is { } clock && place > clock.Position)
+            clock.Position = place;
+    }
+
     /// <summary>Play speed. The picture follows the sound's clock; without sound, its own runs at this speed.</summary>
     public double Rate
     {
@@ -137,6 +169,10 @@ internal sealed class NamaPlayer(Func<TimeSpan> soundPosition, Func<bool> soundP
         });
     }
 
+    public static ISeekPreview OpenSeekPreview(string source) => new FfmpegSeekPreview(source);
+
+    public static IReadOnlyList<MediaDetail> ReadDetails(string source) => FfmpegMediaDetails.Read(source);
+
     public static IReadOnlyList<SubtitleCue>? ReadSubtitleTrack(SubtitleTrack track, CancellationToken cancel) =>
         FfmpegLibrary.IsAvailable ? FfmpegSubtitleReader.Extract(track.Source, track.Stream, cancel) : null;
 
@@ -155,7 +191,12 @@ internal sealed class NamaPlayer(Func<TimeSpan> soundPosition, Func<bool> soundP
     {
         if (_silentClock is { } clock)
             return clock.Position;
+        var shown = HeardClock() + _audioDelay;
+        return shown > TimeSpan.Zero ? shown : TimeSpan.Zero;
+    }
 
+    private TimeSpan HeardClock()
+    {
         var now = _wall.Elapsed.TotalSeconds;
         if (!soundPlaying())
         {

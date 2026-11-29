@@ -31,6 +31,15 @@ internal sealed partial class PlayerView
         if (e.Handled || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
             return;
 
+        // Esc closes a menu of the full-screen controls before it does anything else.
+        if (_fullScreen && e.Key == Key.Escape && _canvas.Controls.ClosePopup())
+        {
+            if (OperatingSystem.IsAndroid())
+                _backLeftFullScreenAt = _clock.ElapsedMilliseconds; // Android's Back, which comes next, has done its work
+            e.Handled = true;
+            return;
+        }
+
         // Android's Back key reaches us as Escape first and then as BackRequested: it leaves full screen whatever the keymap
         // says, and that press is remembered so it does no more.
         if (OperatingSystem.IsAndroid() && _fullScreen && e.Key == Key.Escape)
@@ -99,6 +108,8 @@ internal sealed partial class PlayerView
             case KeyCmd.AbRepeat:
                 _player.CycleSectionLoop();
                 return true;
+            case KeyCmd.FrameStep:
+                return _player.StepFrame();
 
             // ---- Speed ----
             case KeyCmd.Faster:
@@ -162,6 +173,11 @@ internal sealed partial class PlayerView
                 return true;
             case KeyCmd.NextAudioTrack:
                 CycleAudioTrack();
+                return true;
+            case KeyCmd.AudioDelayUp or KeyCmd.AudioDelayDown:
+                if (!_player.HasVideo)
+                    return false;
+                _player.NudgeAudioDelay(command == KeyCmd.AudioDelayDown ? -1 : 1);
                 return true;
             case KeyCmd.SubtitleToggle:
                 _player.ShowSubtitles = !_player.ShowSubtitles;

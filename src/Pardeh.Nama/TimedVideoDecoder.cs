@@ -37,7 +37,19 @@ internal abstract class TimedVideoDecoder : IDisposable
     }
 
     /// <summary>The playback position was set: find the new picture now rather than waiting to notice the jump.</summary>
-    public void RequestSeek() => _seekRequested = true;
+    public void RequestSeek()
+    {
+        Interlocked.Exchange(ref _steps, 0);
+        _seekRequested = true;
+    }
+
+    private int _steps;
+
+    /// <summary>True while a stepped-to picture is ahead of the clock (which has not moved): that is not a jump back.</summary>
+    private bool _stepped;
+
+    /// <summary>Frame stepping: show the next picture now, whatever the clock says.</summary>
+    public void RequestStep() => Interlocked.Increment(ref _steps);
 
     /// <summary>The play speed (1 = normal); the loop shows no more than about 40 pictures per real second, so a fast speed does not flood the screen.</summary>
     public volatile float PlaybackRate = 1;
@@ -143,9 +155,12 @@ internal abstract class TimedVideoDecoder : IDisposable
 
             // Seek detection: the clock jumped backwards, or far ahead of what we're decoding.
             var reference = pending ?? lastShown;
+            if (_stepped && clock >= lastShown)
+                _stepped = false;
             if (_seekRequested || (lastShown != TimeSpan.MinValue &&
-                (clock < lastShown - TimeSpan.FromMilliseconds(500) || clock > reference + CatchUpSeek)))
+                ((!_stepped && clock < lastShown - TimeSpan.FromMilliseconds(500)) || clock > reference + CatchUpSeek)))
             {
+                _stepped = false;
                 if (pending is not null)
                     DropPending();
                 _seekRequested = false;
@@ -190,8 +205,9 @@ internal abstract class TimedVideoDecoder : IDisposable
                 pending = time;
             }
 
+            var step = Volatile.Read(ref _steps) > 0 && lastShown != TimeSpan.MinValue;
             var wait = pending.Value - clock;
-            if (wait > TimeSpan.Zero && lastShown != TimeSpan.MinValue)
+            if (!step && wait > TimeSpan.Zero && lastShown != TimeSpan.MinValue)
             {
                 Thread.Sleep(wait > TimeSpan.FromMilliseconds(10) ? 10 : Math.Max(1, (int)wait.TotalMilliseconds));
                 continue;
@@ -199,7 +215,7 @@ internal abstract class TimedVideoDecoder : IDisposable
 
             // Faster than the screen needs (a fast play speed): skip the picture without converting it.
             var rate = Math.Max(1f, PlaybackRate);
-            if (rate > 1.01f && lastShown != TimeSpan.MinValue && pending.Value - lastShown < TimeSpan.FromSeconds(0.025 * rate) && pending.Value + LateThreshold >= clock)
+            if (!step && rate > 1.01f && lastShown != TimeSpan.MinValue && pending.Value - lastShown < TimeSpan.FromSeconds(0.025 * rate) && pending.Value + LateThreshold >= clock)
             {
                 DropPending();
                 pending = null;
@@ -211,6 +227,11 @@ internal abstract class TimedVideoDecoder : IDisposable
             _current = new VideoFrame(Width, Height, pixels, Interlocked.Increment(ref _sequence)) { Time = pending.Value };
             lastShown = pending.Value;
             pending = null;
+            if (step)
+            {
+                _stepped = true;
+                Interlocked.Decrement(ref _steps);
+            }
         }
 
         if (pending is not null)

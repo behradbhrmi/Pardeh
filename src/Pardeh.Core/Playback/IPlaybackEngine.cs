@@ -114,6 +114,22 @@ public interface IPlaybackEngine : IDisposable
     /// <summary>Reads every cue of an embedded subtitle track (a pass over the file; call it off the interface thread). Null when it can't be read.</summary>
     IReadOnlyList<SubtitleCue>? ReadSubtitleTrack(SubtitleTrack track, CancellationToken cancel) => null;
 
+    /// <summary>Small pictures of other places in a video file, or null (a stream, or the engine can't).</summary>
+    ISeekPreview? OpenSeekPreview(string source) => null;
+
+    /// <summary>What the file's streams are (codec, size, frame rate ...). Reads the file: call it off the interface thread.</summary>
+    IReadOnlyList<MediaDetail> ReadDetails(string source) => [];
+
+    /// <summary>While paused: shows the video's next picture. False when there is none to show.</summary>
+    bool StepFrame() => false;
+
+    /// <summary>How much later the sound is than the picture (negative: earlier). Engines that can't shift it ignore it.</summary>
+    TimeSpan AudioDelay
+    {
+        get => TimeSpan.Zero;
+        set { }
+    }
+
     bool GetWaveform(Span<float> samples)
     {
         samples.Clear();
@@ -126,6 +142,19 @@ public interface IPlaybackEngine : IDisposable
     /// <summary>The frame to show now, or null.</summary>
     VideoFrame? CurrentVideoFrame { get; }
 }
+
+/// <summary>Pictures of places in a video, made in the background on their own reader, so playback is not touched.</summary>
+public interface ISeekPreview : IDisposable
+{
+    /// <summary>Asks for the picture at a place. The newest request replaces older ones; it never blocks.</summary>
+    void Request(TimeSpan at);
+
+    /// <summary>The picture for a place if it is ready, else the newest one made (its <see cref="VideoFrame.Time"/> says where it is from), else null.</summary>
+    VideoFrame? Picture(TimeSpan at);
+}
+
+/// <summary>One line of media information: "Video codec" / "HEVC (Main 10)".</summary>
+public sealed record MediaDetail(string Label, string Value);
 
 /// <summary>Reads tags and technical info for a media source.</summary>
 public interface IMediaInfoReader

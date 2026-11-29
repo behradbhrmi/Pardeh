@@ -55,15 +55,70 @@ public sealed partial class MediaEngine : IPlaybackEngine
 
     public TimeSpan Position
     {
-        get => _picture.KeepsTime ? _picture.Position : _sound.Position;
+        get => SteppedPlace() ?? (_picture.KeepsTime ? _picture.Position : _sound.Position);
         set
         {
+            _stepping = false;
             if (_picture.KeepsTime)
                 _picture.Position = value;
             else
                 _sound.Position = value; // the picture follows when the seek has been carried out
         }
     }
+
+    // ---- Frame stepping, audio delay, previews and file details ---------------------------------------------------
+
+    private bool _stepping;
+    private TimeSpan _steppedFrom;
+
+    /// <summary>While stepping, the place is the picture's; the sound stays where it was paused until playing again.</summary>
+    private TimeSpan? SteppedPlace()
+    {
+        if (!_stepping || _picture.CurrentFrame is not { } frame)
+            return null;
+        var place = frame.Time - (_picture.KeepsTime ? TimeSpan.Zero : _picture.AudioDelay);
+        return place > _steppedFrom ? place : _steppedFrom;
+    }
+
+    public bool StepFrame()
+    {
+        var from = Position;
+        if (!_picture.Step())
+            return false;
+        if (!_stepping)
+            _steppedFrom = from;
+        _stepping = true;
+        return true;
+    }
+
+    /// <summary>Leaves frame stepping: the sound (or the silent video's timer) goes to the picture showing.</summary>
+    private void EndStepping()
+    {
+        var stepped = SteppedPlace();
+        _stepping = false;
+        if (stepped is not { } place)
+            return;
+        if (_picture.KeepsTime)
+            _picture.FollowStep(place);
+        else
+            _sound.Position = place;
+    }
+
+    public TimeSpan AudioDelay
+    {
+        get => _picture.AudioDelay;
+        set => _picture.AudioDelay = value;
+    }
+
+    /// <summary>Previews are made for video files (and Android's content addresses), not for streams.</summary>
+    public ISeekPreview? OpenSeekPreview(string source) =>
+        FfmpegLibrary.IsAvailable && _picture.HasPicture
+        && (!source.Contains("://", StringComparison.Ordinal) || source.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
+            ? NamaPlayer.OpenSeekPreview(source)
+            : null;
+
+    public IReadOnlyList<MediaDetail> ReadDetails(string source) =>
+        FfmpegLibrary.IsAvailable ? NamaPlayer.ReadDetails(source) : [];
 
     public EqualizerSettings Equalizer => _sound.Equalizer;
 
@@ -177,6 +232,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
 
     public void Close()
     {
+        _stepping = false;
         _sound.CloseOutput(); // silent first
         _picture.Close();
         _sound.Close();
@@ -185,6 +241,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
 
     public void Play()
     {
+        EndStepping();
         _picture.Play();
         _sound.Play();
     }
@@ -197,6 +254,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
 
     public void Stop()
     {
+        _stepping = false;
         _picture.Pause();
         _sound.Stop();
     }

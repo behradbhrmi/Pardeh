@@ -735,6 +735,14 @@ internal sealed partial class MobileSettingsView : UserControl
                     Look("Toolbars", "Media Library, Radio and other panes", _settings.ModernToolbars, v => _settings.ModernToolbars = v)),
                 Note("Pardeh Glass is drawn after a classic handheld player design."),
                 Card(Look("Classic branding", "The flag logo and \"Windows Media Player\" name of that design (off: Pardeh's own)", _settings.ClassicBranding, v => _settings.ClassicBranding = v)),
+                Heading("Full screen"),
+                Card(
+                    Choice("Layout of the controls", null, FullScreenChoices.LayoutNames,
+                        () => FullScreenChoices.LayoutIndex(_settings), i => { _settings.FullScreenLayout = FullScreenChoices.LayoutKeys[i]; _settings.Save(); }),
+                    Look("Windows 11 style", "Flat dark controls instead of the classic blue ones", _settings.ModernFullScreenBar, v => _settings.ModernFullScreenBar = v),
+                    Look("Pictures over the seek bar", "A small picture of the place you drag to in a video", _settings.FullScreenSeekPreview, v => _settings.FullScreenSeekPreview = v),
+                    Look("Thin progress line", "Along the bottom edge while the controls are hidden", _settings.FullScreenProgressLine, v => _settings.FullScreenProgressLine = v),
+                    Look("Tidy video titles", "Show a file name such as Film.2004.1080p as Film (2004)", _settings.FullScreenCleanTitle, v => _settings.FullScreenCleanTitle = v)),
             },
         };
         if (_t.Glass) // the skin colour only exists on Pardeh Glass; the other looks' page stays as it was

@@ -140,6 +140,11 @@ sliders. The Pardeh logo can follow the colour too.
 - On-screen messages: after a command a short card over the picture shows the result, such as the volume, the time and time
   left after a skip, the speed, or the audio or subtitle track. It works in every look and in full screen. Where it sits,
   how long it stays and which groups show are in the settings.
+- Full-screen controls in three layouts: **Cinema** (title and clock at the top, controls along the bottom), **Floating
+  panel** and **Bar**. They show the time played and left, when the video will end at the chosen speed, the chapter,
+  resolution, audio track and place in the queue, and have menus for speed, audio and subtitles, picture shape and more.
+  Pointing at the seek bar shows that time and, for a video file, a small picture of the place. A thin progress line
+  while the controls are hidden is optional. Choose the layout in the settings or from the controls themselves.
 
 ### Online media
 

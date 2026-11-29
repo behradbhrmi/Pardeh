@@ -50,7 +50,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
         _startup = startup;
         _scaler = new LayoutTransformControl { Child = new Panel { Children = { _canvas, _overlay, _noticeLayer } } };
         _canvas.FullScreenExitRequested += (_, _) => SetFullScreen(false);
-        _canvas.Controls.ExitRequested += () => SetFullScreen(false);
+        _canvas.Controls.Host = this;
         _canvas.FullScreenEnterRequested += (_, _) => SetFullScreen(true);
         _canvas.PicturePressed += (_, e) => MoveWindowOnDrag(e);
         if (OperatingSystem.IsAndroid())
@@ -1002,7 +1002,15 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             Look("Dialogs", () => s.ModernDialogs, v => s.ModernDialogs = v),
             Look("Scrollbars and tooltips", () => s.ModernControls, v => s.ModernControls = v),
             Look("Task pane toolbars", () => s.ModernToolbars, v => s.ModernToolbars = v),
-            Look("Full-screen control bar", () => s.ModernFullScreenBar, v => s.ModernFullScreenBar = v),
+            Look("Full-screen controls", () => s.ModernFullScreenBar, v => s.ModernFullScreenBar = v),
+            ("Appearance", "Full-screen layout", () => Rendering.FullScreenChoices.LayoutNames[Rendering.FullScreenChoices.LayoutIndex(s)], () =>
+            {
+                s.FullScreenLayout = Rendering.FullScreenChoices.LayoutKeys[(Rendering.FullScreenChoices.LayoutIndex(s) + 1) % Rendering.FullScreenChoices.LayoutKeys.Length];
+                s.Save();
+            }),
+            OnOff("Appearance", "Pictures over the seek bar", () => s.FullScreenSeekPreview, v => s.FullScreenSeekPreview = v),
+            OnOff("Appearance", "Full-screen thin progress line", () => s.FullScreenProgressLine, v => s.FullScreenProgressLine = v),
+            OnOff("Appearance", "Tidy video titles", () => s.FullScreenCleanTitle, v => s.FullScreenCleanTitle = v),
             OnOff("Appearance", "Rounded window corners", () => s.RoundedCorners, v => s.RoundedCorners = v),
             OnOff("Appearance", "Classic branding", () => s.ClassicBranding, v => s.ClassicBranding = v),
             OnOff("Audio", "Crossfading between tracks", () => eq.CrossFade, v => eq.CrossFade = v, save: false),
@@ -1016,7 +1024,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             ("Library", "Search folders now", () => "Run", () => _ = _library.ScanAsync()),
         ];
         return OperatingSystem.IsAndroid()
-            ? all.Where(a => a.Name is not ("Always on top" or "Window style" or "Title bar style" or "Menu bar style" or "Rounded window corners" or "Full-screen control bar" or "One Pardeh at a time (open files in it)")).ToList()
+            ? all.Where(a => a.Name is not ("Always on top" or "Window style" or "Title bar style" or "Menu bar style" or "Rounded window corners" or "One Pardeh at a time (open files in it)")).ToList()
             : all;
     }
 
@@ -1496,6 +1504,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, Rendering.ISe
             return;
         _fullScreen = on;
         _canvas.FullScreen = on;
+        _canvas.Controls.Reset();
         _pendingMove = null;
         // Desktop: the panels and pages laid over the skin are placed for the window, not for the whole screen.
         if (Shell is not null)

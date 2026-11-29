@@ -136,8 +136,23 @@ public sealed class AppSettings
     /// <summary>Flat task pane toolbars (Pardeh-drawn panes) instead of the bordered classic buttons.</summary>
     public bool ModernToolbars { get; set; }
 
-    /// <summary>A flat dark Windows 11 full-screen control bar instead of the Luna one.</summary>
+    /// <summary>Flat dark Windows 11 full-screen controls instead of the classic blue ones.</summary>
     public bool ModernFullScreenBar { get; set; }
+
+    /// <summary>How the full-screen controls are arranged: "Cinema", "Panel" or "Bar".</summary>
+    public string FullScreenLayout { get; set; } = "Cinema";
+
+    /// <summary>A small picture over the full-screen seek bar of the place pointed at.</summary>
+    public bool FullScreenSeekPreview { get; set; } = true;
+
+    /// <summary>A thin progress line along the bottom while the full-screen controls are hidden.</summary>
+    public bool FullScreenProgressLine { get; set; }
+
+    /// <summary>A video file's name shown as a title: "Some Film (2004)" without the release tags.</summary>
+    public bool FullScreenCleanTitle { get; set; } = true;
+
+    /// <summary>The full-screen seek bar's right-hand time: the time left, or (off) the total. A click on it changes it.</summary>
+    public bool FullScreenShowRemaining { get; set; } = true;
 
     /// <summary>Windows 11 rounded corners on the framed window (menu bar shown).</summary>
     public bool RoundedCorners { get; set; }

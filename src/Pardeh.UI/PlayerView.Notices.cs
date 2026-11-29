@@ -146,7 +146,7 @@ internal sealed partial class PlayerView
             case KeyCmd.SubtitleToggle when _player.Subtitles is null:
                 NoSubtitles();
                 break;
-            case KeyCmd.AspectRatio or KeyCmd.Crop or KeyCmd.Snapshot when !_player.HasVideo:
+            case KeyCmd.AspectRatio or KeyCmd.Crop or KeyCmd.Snapshot or KeyCmd.FrameStep or KeyCmd.AudioDelayUp or KeyCmd.AudioDelayDown when !_player.HasVideo:
                 _notices.Say("noVideo", NoticeCategory.Picture, NoticeIcon.Video, "No video");
                 break;
             case KeyCmd.MarkerPrevious or KeyCmd.MarkerNext when _player.CurrentMarkers.Count == 0:
@@ -168,6 +168,9 @@ internal sealed partial class PlayerView
                 break;
             case KeyCmd.Faster or KeyCmd.Slower or KeyCmd.NormalSpeed or KeyCmd.FasterFine or KeyCmd.SlowerFine:
                 _notices.Say("speed", NoticeCategory.Playback, NoticeIcon.Speed, "Speed", PlayerNotices.FormatRate(_player.Rate));
+                break;
+            case KeyCmd.AudioDelayUp or KeyCmd.AudioDelayDown when ran:
+                _notices.Say("audioDelay", NoticeCategory.Tracks, NoticeIcon.AudioTrack, "Audio delay", MediaPlayer.DescribeAudioDelay(_player.AudioDelay));
                 break;
             case KeyCmd.SubtitleNext or KeyCmd.SubtitlePrevious or KeyCmd.SubtitleEarlier or KeyCmd.SubtitleLater when !ran:
                 NoSubtitles();
@@ -224,8 +227,8 @@ internal sealed partial class PlayerView
         var whole = new Rect(_noticeLayer.Bounds.Size);
         if (_fullScreen || _session?.CurrentView is not { } view)
         {
-            var controls = _fullScreen && _canvas.Controls.IsShown ? 72 : 0;
-            return new NoticeFrame(whole, place, accent, Math.Clamp(whole.Height / 720, 1, 2), 0, controls);
+            return new NoticeFrame(whole, place, accent, Math.Clamp(whole.Height / 720, 1, 2),
+                _fullScreen ? _canvas.Controls.TopInset : 0, _fullScreen ? _canvas.Controls.BottomInset : 0);
         }
 
         var root = new Rect(0, 0, view.Root.Width, view.Root.Height);

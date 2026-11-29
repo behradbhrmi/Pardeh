@@ -47,8 +47,9 @@ internal sealed partial class SkinRenderer
 
 
     /// <summary>Full screen: only the video, or the visualization stretched to the screen, on black.</summary>
-    public void RenderFullScreen(DrawingContext context, SkinView view, Size size)
+    public void RenderFullScreen(DrawingContext context, SkinView view, Size size, double coveredAtBottom = 0)
     {
+        _subtitleFloor = coveredAtBottom > 0 ? size.Height - coveredAtBottom : double.PositiveInfinity;
         var bounds = new Rect(size);
         context.FillRectangle(Brushes.Black, bounds);
         var elements = AllElements(view).ToList();
@@ -288,6 +289,9 @@ internal sealed partial class SkinRenderer
         }
     }
 
+    /// <summary>Full screen: the lowest a subtitle may reach (the top of the controls while they show).</summary>
+    private double _subtitleFloor = double.PositiveInfinity;
+
     private WriteableBitmap? _videoBitmap;
     private long _videoSequence = -1;
 
@@ -332,12 +336,12 @@ internal sealed partial class SkinRenderer
             using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
                 context.DrawImage(_videoBitmap, new Rect(0, 0, frame.Width, frame.Height), target);
             if (player.CurrentSubtitle is { } subtitle)
-                DrawSubtitle(context, subtitle, target.Intersect(bounds), fullScreen);
+                DrawSubtitle(context, subtitle, target.Intersect(bounds), fullScreen, fullScreen ? _subtitleFloor : double.PositiveInfinity);
         }
     }
 
     /// <summary>Subtitles: white with a dark outline, centred near the bottom of the picture, sized to it.</summary>
-    private static void DrawSubtitle(DrawingContext context, string text, Rect picture, bool fullScreen)
+    private static void DrawSubtitle(DrawingContext context, string text, Rect picture, bool fullScreen, double floor)
     {
         var size = Math.Clamp(picture.Height / 18, 11, 44);
         var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -347,7 +351,7 @@ internal sealed partial class SkinRenderer
             TextAlignment = TextAlignment.Center,
         };
         var origin = new Point(picture.X + (picture.Width - formatted.MaxTextWidth) / 2,
-            picture.Bottom - formatted.Height - picture.Height * (fullScreen ? 0.1 : 0.05));
+            Math.Min(picture.Bottom - formatted.Height - picture.Height * (fullScreen ? 0.1 : 0.05), floor - formatted.Height - 6));
         var outline = formatted.BuildGeometry(origin);
         if (outline is not null)
             context.DrawGeometry(Brushes.White, new Pen(new SolidColorBrush(Color.FromArgb(230, 0, 0, 0)), Math.Max(2, size / 8), lineJoin: PenLineJoin.Round), outline);
