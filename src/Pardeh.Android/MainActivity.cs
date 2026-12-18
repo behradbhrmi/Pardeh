@@ -38,6 +38,29 @@ public sealed class MainActivity : AvaloniaMainActivity
     /// <summary>The running activity (system bar icons, moving to the background).</summary>
     internal static MainActivity? Current { get; private set; }
 
+    // Keep the display awake only while playback is active and this activity is visible. The playback service's partial
+    // wake lock separately keeps audio processing alive when Android puts the display to sleep in the background.
+    private static bool _playbackActive;
+
+    internal static void SetPlaybackScreenOn(bool active)
+    {
+        _playbackActive = active;
+        if (Current is { } activity)
+            activity.RunOnUiThread(activity.ApplyPlaybackScreenOn);
+    }
+
+    private void ApplyPlaybackScreenOn()
+    {
+        if (Window is null)
+            return;
+        if (_playbackActive)
+            Window.AddFlags(global::Android.Views.WindowManagerFlags.KeepScreenOn);
+        else
+            Window.ClearFlags(global::Android.Views.WindowManagerFlags.KeepScreenOn);
+    }
+
+    private void ClearPlaybackScreenOn() => Window?.ClearFlags(global::Android.Views.WindowManagerFlags.KeepScreenOn);
+
     protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
     {
         Current = this;
@@ -138,14 +161,22 @@ public sealed class MainActivity : AvaloniaMainActivity
         AppVisibility.Set(true);
     }
 
+    protected override void OnResume()
+    {
+        base.OnResume();
+        ApplyPlaybackScreenOn();
+    }
+
     protected override void OnStop()
     {
         AppVisibility.Set(false);
+        ClearPlaybackScreenOn();
         base.OnStop();
     }
 
     protected override void OnDestroy()
     {
+        ClearPlaybackScreenOn();
         if (ReferenceEquals(Current, this))
             Current = null;
         base.OnDestroy();
