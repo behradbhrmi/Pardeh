@@ -621,6 +621,19 @@ internal sealed class MiniWidget : Window
         flyout.Items.Add(style);
         flyout.Items.Add(theme);
         flyout.Items.Add(opacity);
+        var openPlayer = new MenuItem { Header = "Open Pardeh" };
+        openPlayer.Click += (_, _) =>
+        {
+            if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
+                && desktop.MainWindow is { } main)
+            {
+                if (main.WindowState == WindowState.Minimized)
+                    main.WindowState = WindowState.Normal;
+                main.Show();
+                main.Activate();
+            }
+        };
+        flyout.Items.Add(openPlayer);
         flyout.Items.Add(new Separator());
         flyout.Items.Add(Check("Seekbar and time", _s.MiniWidgetSeek, v => _s.MiniWidgetSeek = v));
         flyout.Items.Add(Check("Back / forward 10 seconds", _s.MiniWidgetSkip, v => _s.MiniWidgetSkip = v));
