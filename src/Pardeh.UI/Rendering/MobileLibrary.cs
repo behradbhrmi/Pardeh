@@ -1243,12 +1243,18 @@ internal sealed partial class MobileLibraryView : UserControl
     private const int MaxCachedArtwork = 256;
     private static readonly Dictionary<string, Avalonia.Media.Imaging.Bitmap?> ArtCache = new();
     private static readonly Queue<string> ArtCacheOrder = new();
+    private static readonly object ArtCacheSync = new();
+    private static readonly AsyncLoadCoalescer<string, Avalonia.Media.Imaging.Bitmap?> ArtLoads = new();
     private static readonly SemaphoreSlim ArtGate = new(2);
 
     private void LoadArt(Border tile, LibraryItem item, int decodeWidth)
     {
         var key = (item.Album.Length > 0 ? item.Album + "|" + item.Artist : item.Path) + "|" + decodeWidth;
-        if (ArtCache.TryGetValue(key, out var cached))
+        bool found;
+        Avalonia.Media.Imaging.Bitmap? cached;
+        lock (ArtCacheSync)
+            found = ArtCache.TryGetValue(key, out cached);
+        if (found)
         {
             if (cached is not null)
                 ShowArt(tile, cached);
@@ -1256,41 +1262,73 @@ internal sealed partial class MobileLibraryView : UserControl
         }
 
         var media = item.ToMediaItem();
-        _ = Task.Run(async () =>
+        var load = ArtLoads.GetOrLoad(key, async () =>
         {
-            await ArtGate.WaitAsync();
-            Avalonia.Media.Imaging.Bitmap? bitmap = null;
+            await ArtGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                var data = _player.GetAlbumArt(media);
-                if ((data is null || data.Length == 0) && item.IsVideo)
-                    data = PlatformServices.Current.VideoThumbnail(item.Path, decodeWidth); // no embedded picture: a frame of the video
-                if (data is { Length: > 0 })
+                var bitmap = await Task.Run(() =>
                 {
-                    using var stream = new MemoryStream(data);
-                    bitmap = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, decodeWidth);
+                    try
+                    {
+                        var data = _player.GetAlbumArt(media);
+                        if ((data is null || data.Length == 0) && item.IsVideo)
+                            data = PlatformServices.Current.VideoThumbnail(item.Path, decodeWidth); // no embedded picture: a frame of the video
+                        if (data is not { Length: > 0 })
+                            return null;
+
+                        using var stream = new MemoryStream(data);
+                        return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, decodeWidth);
+                    }
+                    catch (Exception)
+                    {
+                        // Unreadable picture: the drawn tile stays; the null result is cached too.
+                        return null;
+                    }
+                }).ConfigureAwait(false);
+
+                // Populate the completed cache before the in-flight entry is removed, so a new caller
+                // cannot start a duplicate decode in the completion-to-UI-dispatch window.
+                lock (ArtCacheSync)
+                {
+                    if (!ArtCache.ContainsKey(key))
+                        ArtCacheOrder.Enqueue(key);
+                    ArtCache[key] = bitmap;
+                    while (ArtCache.Count > MaxCachedArtwork && ArtCacheOrder.TryDequeue(out var oldest))
+                        ArtCache.Remove(oldest);
                 }
-            }
-            catch (Exception)
-            {
-                // Unreadable picture: the drawn tile stays.
+
+                return bitmap;
             }
             finally
             {
                 ArtGate.Release();
             }
+        });
 
+        _ = ApplyArtAsync(load, new WeakReference<Border>(tile));
+    }
+
+    private static async Task ApplyArtAsync(Task<Avalonia.Media.Imaging.Bitmap?> load, WeakReference<Border> tile)
+    {
+        try
+        {
+            var bitmap = await load.ConfigureAwait(false);
+            if (bitmap is null)
+                return;
+
+            // A weak reference lets an unrealized-but-still-live tile receive its image without
+            // keeping virtualized rows alive after navigation or recycling.
             Dispatcher.UIThread.Post(() =>
             {
-                if (!ArtCache.ContainsKey(key))
-                    ArtCacheOrder.Enqueue(key);
-                ArtCache[key] = bitmap;
-                while (ArtCache.Count > MaxCachedArtwork && ArtCacheOrder.TryDequeue(out var oldest))
-                    ArtCache.Remove(oldest);
-                if (bitmap is not null)
-                    ShowArt(tile, bitmap);
+                if (tile.TryGetTarget(out var target))
+                    ShowArt(target, bitmap);
             });
-        });
+        }
+        catch (Exception)
+        {
+            // A failed load leaves the drawn tile in place; the coalescer removes failed entries for retry.
+        }
     }
 
     private static void ShowArt(Border tile, Avalonia.Media.Imaging.Bitmap bitmap) =>
