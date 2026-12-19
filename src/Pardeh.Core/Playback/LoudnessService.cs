@@ -16,6 +16,8 @@ public sealed class LoudnessService : IDisposable
     private readonly string? _path;
     private readonly Func<string, CancellationToken, LoudnessResult?> _measure;
     private readonly Dictionary<string, Entry> _cache;
+    private readonly LinkedList<string> _cacheOrder = new();
+    private readonly Dictionary<string, LinkedListNode<string>> _cacheNodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<string> _queue = new();
     private readonly HashSet<string> _failed = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _stop = new();
@@ -41,6 +43,19 @@ public sealed class LoudnessService : IDisposable
         }
 
         _cache = new Dictionary<string, Entry>(loaded ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var key in _cache.Keys.ToList())
+        {
+            var node = _cacheOrder.AddLast(key);
+            _cacheNodes[key] = node;
+        }
+
+        while (_cacheOrder.Count > MaxEntries)
+        {
+            var oldest = _cacheOrder.First!;
+            _cacheOrder.RemoveFirst();
+            _cacheNodes.Remove(oldest.Value);
+            _cache.Remove(oldest.Value);
+        }
     }
 
     /// <summary>Raised (on a background thread) when a track has been measured.</summary>
@@ -68,7 +83,18 @@ public sealed class LoudnessService : IDisposable
     {
         var stamp = StampOf(source);
         lock (_lock)
-            return _cache.TryGetValue(KeyOf(source), out var entry) && entry.Stamp == stamp ? new LoudnessResult(entry.Lufs ?? double.NegativeInfinity, entry.Peak) : null;
+        {
+            var key = KeyOf(source);
+            if (!_cache.TryGetValue(key, out var entry) || entry.Stamp != stamp)
+                return null;
+            if (_cacheNodes.TryGetValue(key, out var node))
+            {
+                _cacheOrder.Remove(node);
+                _cacheOrder.AddLast(node);
+            }
+
+            return new LoudnessResult(entry.Lufs ?? double.NegativeInfinity, entry.Peak);
+        }
     }
 
     /// <summary>Asks for a track to be measured. <paramref name="first"/>: before the ones already waiting (the playing track).</summary>
@@ -142,9 +168,20 @@ public sealed class LoudnessService : IDisposable
                     continue;
                 }
 
-                if (_cache.Count >= MaxEntries)
-                    _cache.Clear();
-                _cache[KeyOf(source)] = new Entry(stamp, double.IsFinite(result.Lufs) ? result.Lufs : null, result.Peak);
+                var key = KeyOf(source);
+                if (_cacheNodes.TryGetValue(key, out var existing))
+                {
+                    _cacheOrder.Remove(existing);
+                }
+                else if (_cache.Count >= MaxEntries && _cacheOrder.First is { } oldest)
+                {
+                    _cacheOrder.RemoveFirst();
+                    _cacheNodes.Remove(oldest.Value);
+                    _cache.Remove(oldest.Value);
+                }
+
+                _cache[key] = new Entry(stamp, double.IsFinite(result.Lufs) ? result.Lufs : null, result.Peak);
+                _cacheNodes[key] = _cacheOrder.AddLast(key);
                 Save();
             }
 

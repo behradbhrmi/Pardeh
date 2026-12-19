@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Runtime;
 using Pardeh.UI.FullMode;
@@ -226,4 +227,40 @@ public sealed partial class PerfBench
             }
         }
     }
+
+    /// <summary>Sort and filter synthetic 10k / 50k libraries. Set PARDEH_BENCH=1 to print elapsed time and allocations.</summary>
+    [Fact]
+    public void Sorting_and_filtering_a_large_library()
+    {
+        if (!Enabled)
+            Assert.Skip("set PARDEH_BENCH=1");
+
+        foreach (var count in new[] { 10_000, 50_000 })
+        {
+            var items = Enumerable.Range(0, count).Select(i => new LibraryItem(
+                $"/bench/{i:D6}.mp3",
+                $"Track {i % 7_500:D5}",
+                $"Artist {i % 1_200:D4}",
+                $"Album {i % 2_400:D4}",
+                i % 8 == 0 ? "Jazz" : "Rock",
+                (1980 + i % 45).ToString(),
+                i % 18 + 1,
+                90 + i % 4_000,
+                false,
+                1_000_000 + i,
+                DateTime.UnixEpoch.AddMinutes(i))).ToList();
+
+            foreach (var field in new[] { SortField.Title, SortField.Artist, SortField.Album })
+            {
+                var (us, bytes) = Measure(5, () => _ = TrackSort.Sort(items, new SortSpec(field)));
+                Report($"library sort {count:N0} by {field}: {us:0} us, {bytes / 1024:0.0} KB");
+            }
+
+            var (filterUs, filterBytes) = Measure(5, () =>
+                _ = items.Count(i => QueueFilter.Contains(i.Title, "track 0042") || QueueFilter.Contains(i.Artist, "artist 0042")));
+            Report($"library filter {count:N0}: {filterUs:0} us, {filterBytes / 1024:0.0} KB");
+        }
+    }
+
+
 }
