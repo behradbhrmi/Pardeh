@@ -50,13 +50,14 @@ internal sealed class AndroidDownloadTarget : IDownloadTarget
         var finished = false;
         try
         {
+            cancel.ThrowIfCancellationRequested();
             // The store never overwrites: a taken name gets a number.
             uri = resolver.Insert(MediaStore.Audio.Media.GetContentUri(MediaStore.VolumeExternalPrimary)!, values)
                 ?? throw new IOException("Android did not make the new file.");
             using (var from = File.OpenRead(localFile))
             using (var to = resolver.OpenOutputStream(uri) ?? throw new IOException("Android did not open the new file."))
             {
-                from.CopyTo(to);
+                CopyTo(from, to, cancel);
                 to.Flush();
             }
 
@@ -92,6 +93,20 @@ internal sealed class AndroidDownloadTarget : IDownloadTarget
                 {
                 }
             }
+        }
+    }
+
+    /// <summary>Copies in cancellable chunks so a large publication can be stopped without exposing a partial media item.</summary>
+    private static void CopyTo(Stream source, Stream destination, CancellationToken cancel)
+    {
+        var buffer = new byte[81920];
+        while (true)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var read = source.Read(buffer, 0, buffer.Length);
+            if (read == 0)
+                return;
+            destination.Write(buffer, 0, read);
         }
     }
 }
