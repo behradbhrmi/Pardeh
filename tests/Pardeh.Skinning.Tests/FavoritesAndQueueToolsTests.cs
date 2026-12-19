@@ -42,6 +42,7 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
     {
         public List<IReadOnlyList<string>> Menus { get; } = [];
         public Queue<int> Choices { get; } = [];
+        public Queue<string> MenuChoices { get; } = [];
         public List<string> Commands { get; } = [];
         public Action<string>? Prompted { get; private set; }
 
@@ -62,7 +63,26 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
 
         public int ShowPopupModal(SkinView view, IReadOnlyList<string> items) => -1;
         public List<IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry>> ContextMenus { get; } = [];
-        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries) => ContextMenus.Add(entries);
+        public void ShowMenu(SkinView view, IReadOnlyList<Pardeh.Skinning.Runtime.Menus.MenuEntry> entries)
+        {
+            ContextMenus.Add(entries);
+            if (MenuChoices.Count == 0)
+                return;
+            var id = MenuChoices.Dequeue();
+            Pardeh.Skinning.Runtime.Menus.MenuEntry? Find(IEnumerable<Pardeh.Skinning.Runtime.Menus.MenuEntry> rows)
+            {
+                foreach (var row in rows)
+                {
+                    if (row.Id == id)
+                        return row;
+                    var nested = Find(row.Children);
+                    if (nested is not null)
+                        return nested;
+                }
+                return null;
+            }
+            Find(entries)?.Run?.Invoke();
+        }
         public void ShowMessage(string text) { }
         public double MeasureText(string text, string fontFamily, double sizePoints, bool bold) => text.Length * sizePoints * 0.75;
 
@@ -262,35 +282,37 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         var list = player.CurrentPlaylist;
         var sort = view.FindById("bQSort")!;
 
-        host.Choices.Enqueue(0); // Sort by Title
+        host.MenuChoices.Enqueue("queue.sort:Title");
         Press(sort);
         Assert.Equal(["alpha", "alpha", "Bravo", "Charlie"], list.Items.Select(i => i.Name));
         Assert.Same(media, player.CurrentMedia);
         Assert.Equal(3, list.CurrentIndex);
-        Assert.Contains(host.Menus[0], m => m == "Sort by Title");
-        Assert.Contains(host.Menus[0], m => m == "Reverse order");
-        Assert.Contains(host.Menus[0], m => m == "Shuffle now");
-        Assert.Contains(host.Menus[0], m => m == "Remove duplicates");
-        Assert.Contains(host.Menus[0], m => m.StartsWith("Clear the queue", StringComparison.Ordinal));
+        var tools = host.ContextMenus[0];
+        Assert.Contains(tools, e => e.Id == "queue.sort");
+        Assert.Contains(tools, e => e.Id == "queue.reverse");
+        Assert.Contains(tools, e => e.Id == "queue.shuffleNow");
+        Assert.Contains(tools, e => e.Id == "queue.removeDuplicates");
+        Assert.Contains(tools, e => e.Id == "queue.clear");
 
         Press(sort);
-        Assert.Contains("Sort by Title (ascending)", host.Menus[^1]); // the active sort is marked, a second tap on it flips the direction
-        host.Choices.Enqueue(0);
+        var activeSort = host.ContextMenus[^1].Single(e => e.Id == "queue.sort");
+        Assert.Contains(activeSort.Children, e => e.Text.Contains("ascending", StringComparison.Ordinal)); // active sort is marked; choosing it again flips direction
+        host.MenuChoices.Enqueue("queue.sort:Title");
         Press(sort);
         Assert.Equal(["Charlie", "Bravo", "alpha", "alpha"], list.Items.Select(i => i.Name));
         Assert.Equal(0, list.CurrentIndex);
 
-        host.Choices.Enqueue(6); // Reverse order
+        host.MenuChoices.Enqueue("queue.reverse");
         Press(sort);
         Assert.Equal(["alpha", "alpha", "Bravo", "Charlie"], list.Items.Select(i => i.Name));
         Assert.Same(media, list.Current);
 
-        host.Choices.Enqueue(8); // Remove duplicates
+        host.MenuChoices.Enqueue("queue.removeDuplicates");
         Press(sort);
         Assert.Equal(["alpha", "Bravo", "Charlie"], list.Items.Select(i => i.Name));
         Assert.Same(media, list.Current);
 
-        host.Choices.Enqueue(7); // Shuffle now
+        host.MenuChoices.Enqueue("queue.shuffleNow");
         Press(sort);
         Assert.Equal(3, list.Count);
         Assert.Same(media, list.Current);
@@ -332,14 +354,11 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
     {
         var (_, player, host, _, view) = StartWithQueue();
         var sort = view.FindById("bQSort")!;
-        host.Choices.Enqueue(9); // Clear the queue...
-        host.Choices.Enqueue(1); // ... "No, keep the queue"
-        Press(sort);
+        Press(sort); // opening the clear submenu does not clear anything
         Assert.Equal(4, player.CurrentPlaylist.Count);
-        Assert.Contains(host.Menus[^1], m => m.StartsWith("Yes, clear", StringComparison.Ordinal));
+        Assert.Contains(host.ContextMenus[^1], e => e.Id == "queue.clear");
 
-        host.Choices.Enqueue(9);
-        host.Choices.Enqueue(0); // yes
+        host.MenuChoices.Enqueue("queue.clearConfirm");
         Press(sort);
         Assert.Equal(0, player.CurrentPlaylist.Count);
     }
@@ -354,7 +373,7 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         Assert.Equal([0, 1, 2, 3], playlist.Shown);
 
         // Filter by text (the prompt command carries the answer back).
-        host.Choices.Enqueue(0);
+        host.MenuChoices.Enqueue("queue.filter.text");
         Press(filterButton);
         Assert.Contains("prompt", host.Commands);
         host.Prompted!("brav");
@@ -384,7 +403,7 @@ public sealed class FavoritesAndQueueToolsTests : IDisposable
         list.Filter.FavoritesOnly = true;
         Assert.Equal([0], playlist.Shown);
         Assert.True(list.Filter.IsActive);
-        host.Choices.Enqueue(2); // Show everything
+        host.MenuChoices.Enqueue("queue.filter.clear"); // Show everything
         Press(filterButton);
         Assert.False(list.Filter.IsActive);
         Assert.Equal(4, playlist.Shown.Count);
