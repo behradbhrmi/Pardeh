@@ -182,7 +182,7 @@ public sealed class DownloadsViewTests : IDisposable
         TestPlatform.OnUiThreadAsync(async () =>
         {
             Assert.SkipWhen(FfmpegTool.Tool is null, "ffmpeg is not in tools/ffmpeg (scripts/get-ffmpeg.ps1)");
-            var panel = new PasteLinkPanel(CleanupInk.Desktop, Context(Instant(_ => Audio([]))), () => { });
+            var panel = new PasteLinkPanel(CleanupInk.Desktop, Context(Instant(_ => FakeWeb.Ok("<html></html>"))), () => { });
             panel.AddressBox.Text = "https://music.example.org/page";
 
             await panel.Look();
