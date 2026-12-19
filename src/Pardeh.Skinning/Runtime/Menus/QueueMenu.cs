@@ -106,7 +106,24 @@ public static class QueueMenu
             MenuEntry.Submenu("queue.clear", "Clear the queue",
             [ MenuEntry.Item("queue.clearConfirm", list.Count == 1 ? "Yes, clear the song" : $"Yes, clear all {list.Count} songs", () => Change(() => { session.Player.Stop(); list.Clear(); })) ]) with { Enabled = list.Count > 0 },
         };
+        if (FindQueueList(view.Root) is { } queueList && list.Count > 0)
+        {
+            entries.Add(MenuEntry.Item("queue.goToPlaying", "Go to now playing", queueList.ScrollToCurrent) with { Enabled = list.CurrentIndex >= 0 });
+            entries.Add(MenuEntry.Item("queue.goToFirst", "Jump to the first song", queueList.ScrollToTop));
+            entries.Add(MenuEntry.Item("queue.goToLast", "Jump to the last song", queueList.ScrollToBottom));
+        }
+
         return MenuEntries.Tidy(entries);
+    }
+
+    private static Pardeh.Skinning.Runtime.Elements.PlaylistElement? FindQueueList(Pardeh.Skinning.Runtime.Elements.SkinElement element)
+    {
+        if (element is Pardeh.Skinning.Runtime.Elements.PlaylistElement { Visible: true } found)
+            return found;
+        foreach (var child in element.Children)
+            if (FindQueueList(child) is { } nested)
+                return nested;
+        return null;
     }
 
     /// <summary>The queue filter sheet used by the phone's dedicated filter button.</summary>
