@@ -189,6 +189,9 @@ internal sealed class MediaSessionController : IDisposable
         var media = _player.CurrentMedia;
         var playing = IsPlaying;
         var paused = _player.PlayState == PlayState.Paused;
+        // A visible player window must not time out during playback (audio as well as video).
+        // Background audio is covered separately by the foreground service and partial wake lock.
+        MainActivity.SetPlaybackScreenOn(media is not null && playing);
         if (media is null || !(playing || paused))
         {
             Release();
@@ -738,6 +741,7 @@ internal sealed class MediaSessionController : IDisposable
 
     private void Release()
     {
+        MainActivity.SetPlaybackScreenOn(false);
         _timer.Stop();
         if (_wake is { IsHeld: true })
             _wake.Release();
