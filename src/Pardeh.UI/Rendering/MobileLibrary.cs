@@ -1240,7 +1240,9 @@ internal sealed partial class MobileLibraryView : UserControl
 
     // ---- Cover art: the picture embedded in the file or a folder.jpg / cover.jpg, else the drawn tile ----
 
+    private const int MaxCachedArtwork = 256;
     private static readonly Dictionary<string, Avalonia.Media.Imaging.Bitmap?> ArtCache = new();
+    private static readonly Queue<string> ArtCacheOrder = new();
     private static readonly SemaphoreSlim ArtGate = new(2);
 
     private void LoadArt(Border tile, LibraryItem item, int decodeWidth)
@@ -1280,7 +1282,11 @@ internal sealed partial class MobileLibraryView : UserControl
 
             Dispatcher.UIThread.Post(() =>
             {
+                if (!ArtCache.ContainsKey(key))
+                    ArtCacheOrder.Enqueue(key);
                 ArtCache[key] = bitmap;
+                while (ArtCache.Count > MaxCachedArtwork && ArtCacheOrder.TryDequeue(out var oldest))
+                    ArtCache.Remove(oldest);
                 if (bitmap is not null)
                     ShowArt(tile, bitmap);
             });
