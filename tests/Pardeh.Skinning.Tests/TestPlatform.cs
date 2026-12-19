@@ -25,29 +25,6 @@ internal static class TestPlatform
         public override void Post(SendOrPostCallback callback, object? state) =>
             Work.Add(() => callback(state));
 
-        public override void Send(SendOrPostCallback callback, object? state)
-        {
-            Exception? failure = null;
-            using var done = new ManualResetEventSlim();
-            Work.Add(() =>
-            {
-                try
-                {
-                    callback(state);
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            });
-            done.Wait();
-            if (failure is not null)
-                ExceptionDispatchInfo.Throw(failure);
-        }
     }
 
     public static void Ensure()
