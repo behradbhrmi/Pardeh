@@ -751,16 +751,12 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
                 session.Host.RunCommand("prompt", ["Search the library", SearchText, (Action<string>)Search]);
                 break;
             case "add":
-                string[] adds = ["Add Folder...", "Add File...", "Search Folders Again"];
-                session.Host.ShowPopup(View, adds, -1, choice =>
-                {
-                    switch (choice)
-                    {
-                        case 0: session.Host.RunCommand("libraryAddFolder", []); break;
-                        case 1: session.Host.RunCommand("libraryAddFiles", []); break;
-                        case 2: _ = session.Library?.ScanAsync(); break;
-                    }
-                });
+                session.Host.ShowMenu(View,
+                [
+                    MenuEntry.Item("library.addFolder", "Add folder...", () => session.Host.RunCommand("libraryAddFolder", [])),
+                    MenuEntry.Item("library.addFiles", "Add files...", () => session.Host.RunCommand("libraryAddFiles", [])),
+                    MenuEntry.Item("library.rescan", "Search folders again", () => _ = session.Library?.ScanAsync()),
+                ]);
                 break;
             case "delete":
                 Remove(selected);
@@ -781,35 +777,37 @@ public sealed class LibraryElement(SkinView view, SkinNode node, SkinElement? pa
     {
         var session = View.Session;
         var names = Playlists?.Names ?? [];
-        var items = new List<string> { "New Playlist from Now Playing...", "Import Playlist..." };
-        items.AddRange(names);
-        var deletable = SelectedNodeKey.StartsWith("playlist:", StringComparison.Ordinal);
-        if (deletable)
-            items.Add("Delete \"" + SelectedNodeKey["playlist:".Length..] + "\"");
-        session.Host.ShowPopup(View, items, -1, choice =>
+        var entries = new List<MenuEntry>
         {
-            if (choice == 0)
+            MenuEntry.Item("library.playlists.new", "New playlist from Now Playing...", () =>
             {
                 if (session.Player.CurrentPlaylist.Count == 0)
                     session.Host.ShowMessage("Now Playing is empty: play or add some items first.");
                 else
                     session.Host.RunCommand("prompt", ["Save Now Playing as a playlist", session.Player.CurrentPlaylist.Name, (Action<string>)SavePlaylist]);
-            }
-            else if (choice == 1)
-            {
-                session.Host.RunCommand("libraryImportPlaylist", []);
-            }
-            else if (choice > 1 && choice <= names.Count + 1)
+            }),
+            MenuEntry.Item("library.playlists.import", "Import playlist...", () => session.Host.RunCommand("libraryImportPlaylist", [])),
+        };
+        if (names.Count > 0)
+        {
+            entries.Add(MenuEntry.Separator);
+            entries.AddRange(names.Select((name, index) => MenuEntry.Item("library.playlists.open:" + index, name, () =>
             {
                 _expanded.Add("playlists");
-                Select("playlist:" + names[choice - 2]);
-            }
-            else if (deletable && choice == items.Count - 1)
+                Select("playlist:" + name);
+            })));
+        }
+        if (SelectedNodeKey.StartsWith("playlist:", StringComparison.Ordinal))
+        {
+            var selected = SelectedNodeKey["playlist:".Length..];
+            entries.Add(MenuEntry.Separator);
+            entries.Add(MenuEntry.Item("library.playlists.delete", "Delete \"" + selected + "\"", () =>
             {
-                Playlists?.Delete(SelectedNodeKey["playlist:".Length..]);
+                Playlists?.Delete(selected);
                 Select("playlists");
-            }
-        });
+            }));
+        }
+        session.Host.ShowMenu(View, MenuEntries.Tidy(entries));
     }
 
     private void Remove(LibraryItem? item)
