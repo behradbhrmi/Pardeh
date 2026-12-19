@@ -112,7 +112,7 @@ internal static class TestPlatform
     /// Runs an asynchronous test body on the Avalonia thread. Its awaits capture a synchronization context whose
     /// continuations are drained by the UI thread, so controls are never resumed on a pool thread after an incomplete await.
     /// </summary>
-    public static void OnUiThreadAsync(Func<Task> body)
+    public static Task OnUiThreadAsync(Func<Task> body)
     {
         Ensure();
         using var done = new ManualResetEventSlim();
@@ -151,5 +151,6 @@ internal static class TestPlatform
         done.Wait();
         if (failure is not null)
             ExceptionDispatchInfo.Throw(failure);
+        return Task.CompletedTask;
     }
 }
