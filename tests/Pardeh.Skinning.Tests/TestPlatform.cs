@@ -11,14 +11,21 @@ namespace Pardeh.Skinning.Tests;
 /// own could start drawing before the platform was ready.
 /// </summary>
 /// <remarks>
-/// Avalonia is started on a thread of its own, because a window works only on the thread that started it: a test that shows
-/// one runs there (<see cref="OnUiThread"/>). No message loop runs, so posted work waits until such a test asks for it.
+/// Avalonia is started on a thread of its own, because a window works only on the thread that started it. Tests that touch
+/// controls run there. The work queue also acts as the synchronization-context queue for asynchronous UI tests.
 /// </remarks>
 internal static class TestPlatform
 {
     private static readonly object Gate = new();
     private static readonly BlockingCollection<Action> Work = [];
     private static bool _up;
+
+    private sealed class UiSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback callback, object? state) =>
+            Work.Add(() => callback(state));
+
+    }
 
     public static void Ensure()
     {
@@ -52,7 +59,7 @@ internal static class TestPlatform
         }
     }
 
-    /// <summary>Runs a test body on the thread Avalonia was started on, and waits for it.</summary>
+    /// <summary>Runs a synchronous test body on the thread Avalonia was started on.</summary>
     public static void OnUiThread(Action body)
     {
         Ensure();
@@ -68,11 +75,59 @@ internal static class TestPlatform
             {
                 failure = ex;
             }
-
-            done.Set();
+            finally
+            {
+                done.Set();
+            }
         });
         done.Wait();
         if (failure is not null)
             ExceptionDispatchInfo.Throw(failure);
+    }
+
+    /// <summary>
+    /// Runs an asynchronous test body on the Avalonia thread. Its awaits capture a synchronization context whose
+    /// continuations are drained by the UI thread, so controls are never resumed on a pool thread after an incomplete await.
+    /// </summary>
+    public static Task OnUiThreadAsync(Func<Task> body)
+    {
+        Ensure();
+        using var done = new ManualResetEventSlim();
+        Exception? failure = null;
+        Work.Add(() =>
+        {
+            var previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new UiSynchronizationContext());
+            try
+            {
+                var operation = body();
+                operation.GetAwaiter().OnCompleted(() => Work.Add(() =>
+                {
+                    try
+                    {
+                        operation.GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                    }
+                    finally
+                    {
+                        SynchronizationContext.SetSynchronizationContext(previous);
+                        done.Set();
+                    }
+                }));
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                SynchronizationContext.SetSynchronizationContext(previous);
+                done.Set();
+            }
+        });
+        done.Wait();
+        if (failure is not null)
+            ExceptionDispatchInfo.Throw(failure);
+        return Task.CompletedTask;
     }
 }
