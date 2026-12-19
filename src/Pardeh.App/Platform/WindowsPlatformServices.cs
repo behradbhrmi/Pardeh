@@ -19,7 +19,7 @@ internal sealed class WindowsPlatformServices : IPlatformServices
             _ = TaskbarButtons.TryCreate(window, hwnd, player, log); // kept alive by its window hook
         try { Pardeh.App.Platform.FileAssociations.EnsureShellAppearance(); } catch (Exception) { }
         var widget = MiniWidget.Attach(player);
-        return new Composite(mediaControls, widget);
+        return new Composite(mediaControls, widget, new WindowsPlaybackAwake(player, log));
     }
 
     public void ListenForOpenRequests(Action<string[]> received) => SingleInstance.Listen(received);
