@@ -78,4 +78,67 @@ public static class QueueMenu
         entries.Add(MenuEntry.Item("queue.playerMenu", "Player Menu...", () => session.Host.RunCommand("appMenu", [])));
         return MenuEntries.Tidy(entries);
     }
+    /// <summary>The queue sort/tools sheet used by the phone's dedicated sort button.</summary>
+    public static IReadOnlyList<MenuEntry> BuildSortTools(SkinSession session, SkinView view)
+    {
+        var list = session.Player.CurrentPlaylist;
+        var fields = Fields.Select(field =>
+        {
+            var active = list.SortedBy is { } sorted && sorted.Field == field;
+            var descending = active && list.SortedBy!.Value.Descending;
+            var label = field == SortField.Default ? "Order added" : SortSpec.Label(field);
+            if (active)
+                label += descending ? " (descending)" : " (ascending)";
+            return MenuEntry.Radio("queue.sort:" + field, label, active, () =>
+            {
+                list.Sort(new SortSpec(field, active && !descending));
+                view.Invalidate();
+            });
+        }).ToList();
+
+        void Change(Action action) { action(); view.Invalidate(); }
+        var entries = new List<MenuEntry>
+        {
+            MenuEntry.Submenu("queue.sort", "Sort by", fields) with { Enabled = list.Count > 0 },
+            MenuEntry.Item("queue.reverse", "Reverse order", () => Change(list.Reverse)) with { Enabled = list.Count > 0 },
+            MenuEntry.Item("queue.shuffleNow", "Shuffle now", () => Change(list.Randomize)) with { Enabled = list.Count > 0 },
+            MenuEntry.Item("queue.removeDuplicates", "Remove duplicates", () => Change(() => session.Host.Log($"Queue: {list.RemoveDuplicates()} duplicate(s) removed"))) with { Enabled = list.Count > 0 },
+            MenuEntry.Submenu("queue.clear", "Clear the queue",
+            [ MenuEntry.Item("queue.clearConfirm", list.Count == 1 ? "Yes, clear the song" : $"Yes, clear all {list.Count} songs", () => Change(() => { session.Player.Stop(); list.Clear(); })) ]) with { Enabled = list.Count > 0 },
+        };
+        if (FindQueueList(view.Root) is { } queueList && list.Count > 0)
+        {
+            entries.Add(MenuEntry.Item("queue.goToPlaying", "Go to now playing", queueList.ScrollToCurrent) with { Enabled = list.CurrentIndex >= 0 });
+            entries.Add(MenuEntry.Item("queue.goToFirst", "Jump to the first song", queueList.ScrollToTop));
+            entries.Add(MenuEntry.Item("queue.goToLast", "Jump to the last song", queueList.ScrollToBottom));
+        }
+
+        return MenuEntries.Tidy(entries);
+    }
+
+    private static Pardeh.Skinning.Runtime.Elements.PlaylistElement? FindQueueList(Pardeh.Skinning.Runtime.Elements.SkinElement element)
+    {
+        if (element is Pardeh.Skinning.Runtime.Elements.PlaylistElement { Visible: true } found)
+            return found;
+        foreach (var child in element.Children)
+            if (FindQueueList(child) is { } nested)
+                return nested;
+        return null;
+    }
+
+    /// <summary>The queue filter sheet used by the phone's dedicated filter button.</summary>
+    public static IReadOnlyList<MenuEntry> BuildFilterTools(SkinSession session, SkinView view)
+    {
+        var filter = session.Player.CurrentPlaylist.Filter;
+        var entries = new List<MenuEntry>
+        {
+            MenuEntry.Item("queue.filter.text", filter.Text.Length > 0 ? $"Filter by text... (\"{filter.Text}\")" : "Filter by text...",
+                () => session.Host.RunCommand("prompt", ["Show queue rows containing:", filter.Text, (Action<string>)(text => { filter.Text = text; view.Invalidate(); })])),
+            MenuEntry.Check("queue.filter.favorites", "Favourites only", filter.FavoritesOnly, () => { filter.FavoritesOnly = !filter.FavoritesOnly; view.Invalidate(); }),
+        };
+        if (filter.IsActive)
+            entries.Add(MenuEntry.Item("queue.filter.clear", "Show everything", () => { filter.Clear(); view.Invalidate(); }));
+        return MenuEntries.Tidy(entries);
+    }
+
 }

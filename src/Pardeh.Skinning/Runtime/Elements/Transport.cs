@@ -1,4 +1,5 @@
 using Pardeh.Core.Playback;
+using Pardeh.Skinning.Runtime.Menus;
 
 namespace Pardeh.Skinning.Runtime.Elements;
 
@@ -97,8 +98,8 @@ public static class Transport
             case TransportAction.Repeat: player.Loop = !player.Loop; break;
             case TransportAction.Return: session.Host.ReturnToFullMode(); break;
             case TransportAction.Favorite: player.ToggleFavorite(); break;
-            case TransportAction.QueueSort when session.CurrentView is { } sortView: QueueMenus.ShowSortMenu(session, sortView); break;
-            case TransportAction.QueueFilter when session.CurrentView is { } filterView: QueueMenus.ShowFilterMenu(session, filterView); break;
+            case TransportAction.QueueSort when session.CurrentView is { } sortView: session.Host.ShowMenu(sortView, QueueMenu.BuildSortTools(session, sortView)); break;
+            case TransportAction.QueueFilter when session.CurrentView is { } filterView: session.Host.ShowMenu(filterView, QueueMenu.BuildFilterTools(session, filterView)); break;
         }
     }
 }
