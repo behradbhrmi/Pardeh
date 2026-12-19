@@ -1306,10 +1306,10 @@ internal sealed partial class MobileLibraryView : UserControl
             }
         });
 
-        _ = ApplyArtAsync(load, tile);
+        _ = ApplyArtAsync(load, new WeakReference<Border>(tile));
     }
 
-    private static async Task ApplyArtAsync(Task<Avalonia.Media.Imaging.Bitmap?> load, Border tile)
+    private static async Task ApplyArtAsync(Task<Avalonia.Media.Imaging.Bitmap?> load, WeakReference<Border> tile)
     {
         try
         {
@@ -1317,11 +1317,12 @@ internal sealed partial class MobileLibraryView : UserControl
             if (bitmap is null)
                 return;
 
-            // Do not keep a virtualized row alive or paint it after it has left the visual tree.
+            // A weak reference lets an unrealized-but-still-live tile receive its image without
+            // keeping virtualized rows alive after navigation or recycling.
             Dispatcher.UIThread.Post(() =>
             {
-                if (tile.VisualRoot is not null)
-                    ShowArt(tile, bitmap);
+                if (tile.TryGetTarget(out var target))
+                    ShowArt(target, bitmap);
             });
         }
         catch (Exception)
