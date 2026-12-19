@@ -189,56 +189,63 @@ public sealed class LinksViewTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Nothing_is_asked_without_agreement_and_a_link_opens_only_through_the_app(bool narrow)
+    public void Nothing_is_asked_without_agreement_and_a_link_opens_only_through_the_app(bool narrow)
     {
-        var allow = false;
-        var asked = 0;
-        var opened = new List<Uri>();
-        var view = new LinksView(narrow ? CleanupInk.Phone : CleanupInk.Desktop, new LinksContext
+        // Avalonia controls and their property pool belong to the one test UI thread.
+        TestPlatform.OnUiThread(() =>
         {
-            Allow = () => Task.FromResult(allow),
-            OpenPage = (page, _) =>
+            var allow = false;
+            var asked = 0;
+            var opened = new List<Uri>();
+            var view = new LinksView(narrow ? CleanupInk.Phone : CleanupInk.Desktop, new LinksContext
             {
-                opened.Add(page);
-                return Task.CompletedTask;
-            },
-            Fetch = (_, _) =>
-            {
-                asked++;
-                return Task.FromResult(new SongLinks([new SongLink(SongLinkKind.FreeDownloadPage, "https://artist.example/free")], Insecure: 2));
-            },
-        }, new LinkTarget(OnlineData.RecordingId, "Quiet River"), () => { });
+                Allow = () => Task.FromResult(allow),
+                OpenPage = (page, _) =>
+                {
+                    opened.Add(page);
+                    return Task.CompletedTask;
+                },
+                Fetch = (_, _) =>
+                {
+                    asked++;
+                    return Task.FromResult(new SongLinks([new SongLink(SongLinkKind.FreeDownloadPage, "https://artist.example/free")], Insecure: 2));
+                },
+            }, new LinkTarget(OnlineData.RecordingId, "Quiet River"), () => { });
 
-        await view.Ask();
-        Assert.Equal(0, asked);
+            view.Ask().GetAwaiter().GetResult();
+            Assert.Equal(0, asked);
 
-        allow = true;
-        await view.Ask();
-        Assert.Contains("Free download page", Texts(view));
-        Assert.Contains("2 listed links are not secure", Texts(view));
-        Click(view, "Open");
-        Assert.Equal("https://artist.example/free", Assert.Single(opened).AbsoluteUri);
+            allow = true;
+            view.Ask().GetAwaiter().GetResult();
+            Assert.Contains("Free download page", Texts(view));
+            Assert.Contains("2 listed links are not secure", Texts(view));
+            Click(view, "Open");
+            Assert.Equal("https://artist.example/free", Assert.Single(opened).AbsoluteUri);
+        });
     }
 
     [Fact]
-    public async Task Without_links_it_says_so_and_offers_the_entry_on_the_most_releases()
+    public void Without_links_it_says_so_and_offers_the_entry_on_the_most_releases()
     {
-        var asked = new List<string>();
-        var view = new LinksView(CleanupInk.Desktop, new LinksContext
+        TestPlatform.OnUiThread(() =>
         {
-            Allow = () => Task.FromResult(true),
-            OpenPage = (_, _) => Task.CompletedTask,
-            Fetch = (id, _) =>
+            var asked = new List<string>();
+            var view = new LinksView(CleanupInk.Desktop, new LinksContext
             {
-                asked.Add(id);
-                return Task.FromResult(new SongLinks([]));
-            },
-        }, new LinkTarget("first", "Quiet River"), () => { }, new LinkTarget("most", "Quiet River (album)"));
+                Allow = () => Task.FromResult(true),
+                OpenPage = (_, _) => Task.CompletedTask,
+                Fetch = (id, _) =>
+                {
+                    asked.Add(id);
+                    return Task.FromResult(new SongLinks([]));
+                },
+            }, new LinkTarget("first", "Quiet River"), () => { }, new LinkTarget("most", "Quiet River (album)"));
 
-        await view.Ask();
-        Assert.Contains("does not mean", Texts(view));
-        Click(view, "Try the entry on the most releases");
+            view.Ask().GetAwaiter().GetResult();
+            Assert.Contains("does not mean", Texts(view));
+            Click(view, "Try the entry on the most releases");
 
-        Assert.Equal(["first", "most"], asked);
+            Assert.Equal(["first", "most"], asked);
+        });
     }
 }
