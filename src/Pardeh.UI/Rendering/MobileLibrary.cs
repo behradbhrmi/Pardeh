@@ -147,6 +147,7 @@ internal sealed partial class MobileLibraryView : UserControl
         {
             _library.Changed -= OnLibraryChanged;
             _library.Changed += OnLibraryChanged;
+            _refreshing = _library.IsScanning; // also repaint when the startup scan finishes after this page opens
             UpdateRefreshButton();
         };
         DetachedFromVisualTree += (_, _) => _library.Changed -= OnLibraryChanged;
