@@ -73,13 +73,18 @@ internal sealed class RelatedView : UserControl
         var related = song is null || report is null
             ? []
             : DuplicateFinder.Related(song, report.Copies, report.Groups, _context.Scanner.Store);
-        var state = progress.IsActive
-            ? $"Still checking: {progress.Stage.ToLowerInvariant()}, {progress.Done} of {progress.Total}. This list may grow."
-            : report is null
+        var state = progress.State switch
+        {
+            DuplicateScanState.Running =>
+                $"Checking: {progress.Stage.ToLowerInvariant()}, {progress.Done:N0} of {progress.Total:N0}. This list may grow.",
+            DuplicateScanState.Paused =>
+                $"Paused: {progress.Stage.ToLowerInvariant()}, {progress.Done:N0} of {progress.Total:N0}. Resume to continue.",
+            _ => report is null
                 ? "Looking at what is known..."
                 : report.NotRead > 0
                     ? $"The check is unfinished: {DuplicateText.Count(report.NotRead, "song has", "songs have")} not been read, so this list may be missing some."
-                    : string.Empty;
+                    : string.Empty
+        };
         _check.IsVisible = progress.State == DuplicateScanState.Paused
             || (!progress.IsActive && (report is null || report.NotRead > 0));
         _check.Content = progress.State == DuplicateScanState.Paused ? "Resume check" : "Check the library";
