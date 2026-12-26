@@ -556,4 +556,19 @@ public sealed class DuplicateScanTests : IDisposable
         Assert.Equal(group.Copies[1].Source, Assert.Single(plan.Requests).Source);
         Assert.Single(plan.Problems);
     }
+
+    [Fact]
+    public async Task Forgetting_changed_tracks_is_saved_before_the_next_app_start()
+    {
+        var song = Tone("changed.mp3", 300, "Song");
+        await _f.ScanAsync();
+        var scanner = Scanner();
+        await scanner.Start();
+        Assert.Equal(0, scanner.Report(Ct).NotRead);
+
+        scanner.Forget([song]);
+        var restarted = Scanner();
+
+        Assert.Equal(1, restarted.Report(Ct).NotRead);
+    }
 }
