@@ -80,35 +80,89 @@ internal sealed class RelatedView : UserControl
                 : report.NotRead > 0
                     ? $"The check is unfinished: {DuplicateText.Count(report.NotRead, "song has", "songs have")} not been read, so this list may be missing some."
                     : string.Empty;
-        _check.IsVisible = !progress.IsActive && report is { NotRead: > 0 };
+        _check.IsVisible = progress.State == DuplicateScanState.Paused
+            || (!progress.IsActive && (report is null || report.NotRead > 0));
+        _check.Content = progress.State == DuplicateScanState.Paused ? "Resume check" : "Check the library";
 
-        // Built again only when something changed, so that the page keeps its place.
-        var signature = state + "|" + song?.Source + "|" +
-                        string.Join(';', related.Select(r => r.Copy.Source + r.List + r.Reason));
+        // Include progress in the signature: the status card should advance without rebuilding the whole page.
+        var signature = state + "|" + progress.Done + "|" + progress.Total + "|" + song?.Source + "|"
+                        + string.Join(';', related.Select(r => r.Copy.Source + r.List + r.Reason));
 
         if (signature == _filled)
             return;
         _filled = signature;
         _content.Children.Clear();
-        if (state.Length > 0)
-            _content.Children.Add(_ink.Label(state, 12, colour: _ink.Sub));
+
+        if (progress.IsActive)
+        {
+            var status = new StackPanel { Spacing = 6 };
+            status.Children.Add(_ink.Label("LIBRARY CHECK", 11, true, _ink.Sub));
+            status.Children.Add(_ink.Label(state, 13, true));
+            status.Children.Add(new ProgressBar
+            {
+                Minimum = 0, Maximum = Math.Max(1, progress.Total),
+                Value = Math.Clamp(progress.Done, 0, Math.Max(1, progress.Total)),
+                IsIndeterminate = progress.Total <= 0, Height = 7
+            });
+            status.Children.Add(_ink.Label(progress.Total > 0
+                ? $"{progress.Done:N0} of {progress.Total:N0} tracks analysed"
+                : "Preparing the library scan...", 11, colour: _ink.Sub));
+            _content.Children.Add(_ink.Boxed(status));
+        }
+        else if (state.Length > 0)
+        {
+            _content.Children.Add(_ink.Boxed(new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    _ink.Label("LIBRARY STATUS", 11, true, _ink.Sub),
+                    _ink.Label(state, 13)
+                }
+            }));
+        }
 
         if (song is null)
         {
-            if (report is not null)
-                _content.Children.Add(
-                    _ink.Label("This song has not been read by the check yet. Check the library to find its copies."));
+            var waiting = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    _ink.Label("CURRENT TRACK", 11, true, _ink.Sub),
+                    _ink.Label(System.IO.Path.GetFileName(_context.Source), 15, true),
+                    _ink.Label("This track has not been analysed yet. Its copies and similar recordings will appear here after the check reaches it.",
+                        12, colour: _ink.Sub)
+                }
+            };
+            _content.Children.Add(_ink.Boxed(waiting));
 
             return;
         }
 
-        _content.Children.Add(_ink.Label(DuplicateText.Song(song), 15, true));
-        _content.Children.Add(_ink.Label(song.Facts.FileName + DuplicateText.Dot + DuplicateText.Facts(song), 12,
-            colour: _ink.Sub));
-
+        _content.Children.Add(_ink.Boxed(new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                _ink.Label("CURRENT TRACK", 11, true, _ink.Sub),
+                _ink.Label(DuplicateText.Song(song), 15, true),
+                _ink.Label(song.Facts.FileName + DuplicateText.Dot + DuplicateText.Facts(song), 12, colour: _ink.Sub)
+            }
+        }));
         if (related.Count == 0)
         {
-            _content.Children.Add(_ink.Label("No copies, other versions or similar songs were found."));
+            _content.Children.Add(_ink.Boxed(new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    _ink.Label("NO RELATED TRACKS FOUND", 12, true),
+                    _ink.Label(progress.IsActive
+                        ? "No matches have been found for this track yet. Results may still appear as the check continues."
+                        : "No copies, other versions or similar songs were found.", 12, colour: _ink.Sub)
+                }
+            }));
 
             return;
         }
