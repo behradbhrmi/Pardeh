@@ -78,6 +78,7 @@ internal sealed partial class MobileLibraryView : UserControl
     private readonly StackPanel _sheetRows = new();
     private readonly TextBlock _sheetTitle;
     private bool _searching;
+    private bool _refreshing;
     private bool _compact; // short view (phone in landscape): slimmer header, no mini strip, so the list gets the room
     private int _homeTab; // Glass: 0 Music, 1 Videos, 2 Pictures
     private bool _albumGrid = true; // Glass: albums as a cover grid (the bottom bar's last pill switches to a list)
@@ -521,8 +522,12 @@ internal sealed partial class MobileLibraryView : UserControl
     private void OnLibraryChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         UpdateRefreshButton();
-        if (!_library.IsScanning && _levels.Count > 0)
-            Render(_scroll.Offset.Y);
+        if (_refreshing && !_library.IsScanning)
+        {
+            _refreshing = false;
+            if (_levels.Count > 0)
+                Render(_scroll.Offset.Y);
+        }
     });
 
     private void UpdateRefreshButton()
@@ -535,6 +540,7 @@ internal sealed partial class MobileLibraryView : UserControl
     {
         if (_library.IsScanning)
             return;
+        _refreshing = true;
         UpdateRefreshButton();
         _refreshButton.IsEnabled = false;
         _refreshButton.Opacity = 0.45;
