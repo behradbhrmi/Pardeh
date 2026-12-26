@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: PlaybackToolsTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 
 namespace Pardeh.Skinning.Tests;

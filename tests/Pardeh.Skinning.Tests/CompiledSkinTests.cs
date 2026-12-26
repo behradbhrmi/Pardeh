@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: CompiledSkinTests.cs
+// 
+// ====================================================
+
 using System.Text;
 using Pardeh.Skinning.Runtime.Elements;
 using Pardeh.Skinning.Wmp;

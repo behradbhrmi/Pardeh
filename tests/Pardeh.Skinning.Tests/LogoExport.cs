@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LogoExport.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;

@@ -1,7 +1,18 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: DownloadManager.cs
+// 
+// ====================================================
+
 namespace Pardeh.Core.Downloads;
 
 public enum DownloadStage
 {
+
     Downloading,
 
     /// <summary>All of it has come and is being checked.</summary>
@@ -14,25 +25,37 @@ public enum DownloadStage
 
     Failed,
 
-    Done,
+    Done
+
 }
 
 /// <param name="Message">Why it failed, or something the user should know.</param>
-public sealed record DownloadStatus(DownloadJob Job, DownloadStage Stage, long Done, long? Total, string? Message = null)
+public sealed record DownloadStatus(
+    DownloadJob Job,
+    DownloadStage Stage,
+    long Done,
+    long? Total,
+    string? Message = null)
 {
+
     public bool IsRunning => Stage is DownloadStage.Downloading or DownloadStage.Checking or DownloadStage.Adding;
 
     /// <summary>Whether what has come is kept, to go on with.</summary>
     public bool CanResume { get; init; }
+
 }
 
 /// <summary>Runs downloads, one at a time, only while the app is open.</summary>
 public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, IDownloadTarget target)
 {
+
     private readonly Lock _gate = new();
-    private CancellationTokenSource? _stop;
+
     private bool _discard;
+
     private long _reported;
+
+    private CancellationTokenSource? _stop;
 
     public DownloadEngine Engine => engine;
 
@@ -48,7 +71,9 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
         get
         {
             lock (_gate)
+            {
                 return _stop is not null;
+            }
         }
     }
 
@@ -71,6 +96,7 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
     public bool Start(DownloadJob job)
     {
         CancellationToken cancel;
+
         lock (_gate)
         {
             if (_stop is not null)
@@ -83,6 +109,7 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
         store.Keep(job);
         Report(new DownloadStatus(job, DownloadStage.Downloading, PartLength(job.Id), job.Size));
         Completion = Task.Run(() => RunAsync(job, cancel));
+
         return true;
     }
 
@@ -90,7 +117,9 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
     public void Pause()
     {
         lock (_gate)
+        {
             _stop?.Cancel();
+        }
     }
 
     /// <summary>Stops the running download, or drops an unfinished one, and deletes what had come.</summary>
@@ -102,6 +131,7 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
             {
                 _discard = true;
                 _stop.Cancel();
+
                 return;
             }
         }
@@ -117,6 +147,7 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
         try
         {
             var file = new FileInfo(store.PartialPath(id));
+
             return file.Exists ? file.Length : 0;
         }
         catch (IOException)
@@ -125,17 +156,12 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
         }
     }
 
-    // Not through Progress<T>: its reports are posted, and a late one could follow the end.
-    private sealed class Reports(Action<DownloadBytes> take) : IProgress<DownloadBytes>
-    {
-        public void Report(DownloadBytes value) => take(value);
-    }
-
     private async Task RunAsync(DownloadJob job, CancellationToken cancel)
     {
         var partial = store.PartialPath(job.Id);
         DownloadStatus end;
         DownloadRecord? record = null;
+
         try
         {
             string? note;
@@ -155,25 +181,27 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
             var length = PartLength(job.Id);
             Report(new DownloadStatus(job, DownloadStage.Checking, length, job.Size, note));
             record = await engine.CompleteAsync(job, partial, store.WorkFolder, target,
-                () => Report(new DownloadStatus(job, DownloadStage.Adding, length, job.Size, note)), cancel).ConfigureAwait(false);
+                    () => Report(new DownloadStatus(job, DownloadStage.Adding, length, job.Size, note)), cancel)
+                .ConfigureAwait(false);
             store.Add(record);
             store.Discard(job.Id);
             end = new DownloadStatus(job, DownloadStage.Done, length, job.Size, note);
         }
         catch (OperationCanceledException)
         {
-            end = Stopped(job, DownloadStage.Paused, null, keep: !_discard);
+            end = Stopped(job, DownloadStage.Paused, null, !_discard);
         }
         catch (DownloadException ex)
         {
-            end = Stopped(job, DownloadStage.Failed, ex.Message, keep: ex.CanResume && !_discard);
+            end = Stopped(job, DownloadStage.Failed, ex.Message, ex.CanResume && !_discard);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            end = Stopped(job, DownloadStage.Failed, "The file couldn't be written: " + ex.Message, keep: !_discard);
+            end = Stopped(job, DownloadStage.Failed, "The file couldn't be written: " + ex.Message, !_discard);
         }
 
         var discarded = _discard;
+
         lock (_gate)
         {
             _stop?.Dispose();
@@ -182,6 +210,7 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
 
         if (record is not null)
             Added?.Invoke(this, record);
+
         if (discarded && record is null)
         {
             Status = null;
@@ -198,6 +227,19 @@ public sealed class DownloadManager(DownloadEngine engine, DownloadStore store, 
         var done = PartLength(job.Id);
         if (!keep)
             store.Discard(job.Id);
+
         return new DownloadStatus(job, stage, done, job.Size, message) { CanResume = keep };
     }
+
+    // Not through Progress<T>: its reports are posted, and a late one could follow the end.
+    private sealed class Reports(Action<DownloadBytes> take) : IProgress<DownloadBytes>
+    {
+
+        public void Report(DownloadBytes value)
+        {
+            take(value);
+        }
+
+    }
+
 }

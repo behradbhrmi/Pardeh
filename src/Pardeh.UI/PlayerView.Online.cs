@@ -1,3 +1,14 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.Online.cs
+// 
+// ====================================================
+
+using System.Net;
 using Avalonia.Threading;
 using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;
@@ -5,12 +16,14 @@ using Pardeh.Core.Library;
 using Pardeh.Core.OnlineInfo;
 using Pardeh.Core.Playback;
 using Pardeh.UI.CleanupViews;
+using Pardeh.UI.OnlineViews;
 
 namespace Pardeh.UI;
 
 /// <summary>Fix Info online: look-ups, saved results, Check Library Online and the playing song's check.</summary>
 internal sealed partial class PlayerView
 {
+
     /// <summary>What Pardeh says it sends, wherever it asks or offers the switch.</summary>
     internal const string OnlineInfoPrivacy =
         "To look a song up, sends its title and artist to MusicBrainz (if those find nothing, words from the file name, without website text), "
@@ -27,23 +40,33 @@ internal sealed partial class PlayerView
         "With the switch above on, a song from your library that plays for a few seconds is looked up by itself, once, sending the same details. "
         + "Nothing is changed: a mark shows a match.";
 
-    private MetadataLookup? _metadata;
-    private OnlineStore? _online;
-    private SongChecker? _checker;
     private LibraryCheck? _check;
-    private PlayingSongCheck? _playingCheck;
+
     private LibraryCheckView? _checkView;
+
+    private SongChecker? _checker;
+
     private DispatcherTimer? _marksSoon;
+
+    private MetadataLookup? _metadata;
+
+    private OnlineStore? _online;
+
+    private PlayingSongCheck? _playingCheck;
 
     // One for the app: it keeps to MusicBrainz's one request a second, and remembers what it was told.
     private MetadataLookup Metadata => _metadata ??= new MetadataLookup(new MusicBrainzProvider(
         new HttpClient(new SocketsHttpHandler
         {
-            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(8), AutomaticDecompression = System.Net.DecompressionMethods.All,
+            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(8),
+            AutomaticDecompression = DecompressionMethods.All
         }) { Timeout = Timeout.InfiniteTimeSpan }, // the provider times each request
         $"Pardeh/{AppInfo.Version} ({AppInfo.SourcePage})"));
 
-    private static bool DatabaseScript() => AppSettings.Current.FixInfoDatabaseScript;
+    private static bool DatabaseScript()
+    {
+        return AppSettings.Current.FixInfoDatabaseScript;
+    }
 
     private void StartOnlineInfo()
     {
@@ -52,7 +75,8 @@ internal sealed partial class PlayerView
         StartDownloads();
         _checker = new SongChecker(Metadata, _online, ReadSong, DatabaseScript) { History = _history };
         _check = new LibraryCheck(_checker, () => AppSettings.Current.FixInfoOnline);
-        _playingCheck = new PlayingSongCheck(_checker, () => AppSettings.Current is { FixInfoOnline: true, FixInfoCheckPlaying: true }, PlayingSongDue);
+        _playingCheck = new PlayingSongCheck(_checker,
+            () => AppSettings.Current is { FixInfoOnline: true, FixInfoCheckPlaying: true }, PlayingSongDue);
         _online.Changed += (_, _) => Dispatcher.UIThread.Post(OnlineResultsChanged);
         _check.Changed += (_, _) => Dispatcher.UIThread.Post(OnlineResultsChanged);
         _player.CurrentMediaChanged += (_, _) => PlayingSongChanged();
@@ -81,14 +105,19 @@ internal sealed partial class PlayerView
     private async Task<SongFacts?> ReadSong(string source)
     {
         // A song that can't be changed has no use for a look-up.
-        if (_changes is not { } changes || _cleanup is not { } cleanup || await Task.Run(() => changes.WhyUnchangeable(source)).ConfigureAwait(false) is not null)
+        if (_changes is not { } changes || _cleanup is not { } cleanup ||
+            await Task.Run(() => changes.WhyUnchangeable(source)).ConfigureAwait(false) is not null)
             return null;
         var tags = await changes.ReadTagsAsync(source).ConfigureAwait(false);
         var proposal = await Task.Run(() => cleanup.Analyze(source)).ConfigureAwait(false);
+
         return proposal is null ? null : new SongFacts(proposal, tags, cleanup.Store.Rules);
     }
 
-    private OnlineEntry? SavedFor(LibraryItem item) => _online?.Get(item.Path, item.FileSize, item.Modified);
+    private OnlineEntry? SavedFor(LibraryItem item)
+    {
+        return _online?.Get(item.Path, item.FileSize, item.Modified);
+    }
 
     private SongToCheck? SongFor(string source)
     {
@@ -97,6 +126,7 @@ internal sealed partial class PlayerView
         var seconds = item.DurationSeconds;
         if (seconds <= 0 && string.Equals(_player.CurrentMedia?.Source, source, StringComparison.OrdinalIgnoreCase))
             seconds = _player.Duration;
+
         return new SongToCheck(item.Path, item.FileSize, item.Modified, seconds);
     }
 
@@ -117,7 +147,9 @@ internal sealed partial class PlayerView
         // A running library check will come to it.
         if (_cleanup is not { } cleanup || _online is not { } online || _check?.Progress.IsActive == true)
             return null;
-        return SongFor(source) is { } song && online.IsDue(song.Source, song.Size, song.Modified) && !cleanup.Store.IsIgnored(song.Source) && CanFixInfo(song.Source)
+
+        return SongFor(source) is { } song && online.IsDue(song.Source, song.Size, song.Modified) &&
+               !cleanup.Store.IsIgnored(song.Source) && CanFixInfo(song.Source)
             ? song
             : null;
     }
@@ -128,11 +160,13 @@ internal sealed partial class PlayerView
     {
         _checkView?.Fill();
         _historyView?.Fill();
+
         // While a check runs results come every second or two: the lists behind are not redrawn that often.
         if (_check?.Progress.IsActive != true)
         {
             _marksSoon?.Stop();
             UpdateMarks();
+
             return;
         }
 
@@ -145,22 +179,28 @@ internal sealed partial class PlayerView
             _marksSoon.Start();
     }
 
-    private FixInfoState StateOf(string source, OnlineEntry? entry) =>
-        FixInfoStates.Of(_cleanup!.Store.IsIgnored(source), _cleanup.ProposalFor(source), entry);
+    private FixInfoState StateOf(string source, OnlineEntry? entry)
+    {
+        return FixInfoStates.Of(_cleanup!.Store.IsIgnored(source), _cleanup.ProposalFor(source), entry);
+    }
 
     /// <summary>The details of a file the user took from a match: it is not asked about again while it stays as it is.</summary>
     private void RememberApplied(string source, BatchResult result, OnlineUse used)
     {
         var mine = result.Results.Where(r => string.Equals(r.Source, source, StringComparison.Ordinal)).ToList();
-        if (_online is not { } online || mine.Count == 0 || !mine.All(r => r.Status is ResultStatus.Done or ResultStatus.Unchanged))
+
+        if (_online is not { } online || mine.Count == 0 ||
+            !mine.All(r => r.Status is ResultStatus.Done or ResultStatus.Unchanged))
             return;
         var now = mine.LastOrDefault(r => r.NewSource is not null)?.NewSource ?? source;
+
         if (_library.Find(now) is not { } item)
             return;
         online.Put(item.Path, new OnlineEntry
         {
-            Size = item.FileSize, Modified = item.Modified, LookedUp = online.Now, Matcher = OnlineStore.MatcherVersion, Group = OnlineGroup.Checked,
-            Song = used.Song, Candidates = [used.Candidate], Applied = true,
+            Size = item.FileSize, Modified = item.Modified, LookedUp = online.Now, Matcher = OnlineStore.MatcherVersion,
+            Group = OnlineGroup.Checked,
+            Song = used.Song, Candidates = [used.Candidate], Applied = true
         });
         online.Flush();
     }
@@ -171,15 +211,22 @@ internal sealed partial class PlayerView
     {
         var song = SongFor(proposal.Source);
         var seconds = song?.Seconds ?? 0;
-        if (seconds <= 0 && string.Equals(_player.CurrentMedia?.Source, proposal.Source, StringComparison.OrdinalIgnoreCase))
+        if (seconds <= 0 && string.Equals(_player.CurrentMedia?.Source, proposal.Source,
+                StringComparison.OrdinalIgnoreCase))
             seconds = _player.Duration;
         var rules = _cleanup!.Store.Rules;
         var steps = MetadataLookup.Steps(current, proposal, seconds, rules);
         // The song as the first search sees it; one typed by hand keeps only its length and album.
-        var first = steps.Count > 0 ? steps[0].Song : new LocalSong(current.Title ?? string.Empty, current.Artists ?? [], current.Album ?? string.Empty, seconds);
+        var first = steps.Count > 0
+            ? steps[0].Song
+            : new LocalSong(current.Title ?? string.Empty, current.Artists ?? [], current.Album ?? string.Empty,
+                seconds);
+
         return new OnlineContext(Metadata, steps, first, AllowOnlineInfo, DatabaseScript)
         {
-            Saved = AppSettings.Current.FixInfoOnline && song is not null ? _online?.Get(song.Source, song.Size, song.Modified) : null,
+            Saved = AppSettings.Current.FixInfoOnline && song is not null
+                ? _online?.Get(song.Source, song.Size, song.Modified)
+                : null,
             Remember = result =>
             {
                 if (song is null || steps.Count == 0)
@@ -189,19 +236,23 @@ internal sealed partial class PlayerView
                 _history?.Flush();
             },
             RememberTyped = result => RememberSearch(result, proposal.Source),
-            WhereToGet = candidate => _ = WhereToGet(new OnlineViews.LinkTarget(candidate.Id, OnlineViews.HistoryText.Pair(candidate.Title, candidate.ArtistText))),
+            WhereToGet = candidate =>
+                _ = WhereToGet(new LinkTarget(candidate.Id, HistoryText.Pair(candidate.Title, candidate.ArtistText)))
         };
     }
 
     private async Task<bool> AllowOnlineInfo()
     {
         var settings = AppSettings.Current;
+
         if (settings.FixInfoOnline)
             return true;
-        if (!await ConfirmAsync("Look up songs online?", OnlineInfoPrivacy + (Shell is null ? string.Empty : "\n\nTurn it on?"), "Turn on", "Not now"))
+        if (!await ConfirmAsync("Look up songs online?",
+                OnlineInfoPrivacy + (Shell is null ? string.Empty : "\n\nTurn it on?"), "Turn on", "Not now"))
             return false;
         settings.FixInfoOnline = true;
         settings.Save();
+
         return true;
     }
 
@@ -221,10 +272,11 @@ internal sealed partial class PlayerView
                 Start = StartLibraryCheck,
                 Review = ReviewFromList,
                 EditPatterns = EditPatterns,
-                Apply = (picks, covers, pattern) => _ = ApplyChecked(view!, picks, covers, pattern),
+                Apply = (picks, covers, pattern) => _ = ApplyChecked(view!, picks, covers, pattern)
             };
             view = new LibraryCheckView(Ink, context, close);
             _checkView = view;
+
             return view;
         });
         _checkView = null;
@@ -235,14 +287,18 @@ internal sealed partial class PlayerView
         if (_check is not { } check || songs.Count == 0 || check.Progress.IsActive)
             return;
         var count = songs.Count == 1 ? "1 song" : $"{songs.Count} songs";
-        var text = $"The title and artist of {count} are sent to MusicBrainz (if those find nothing, words from the file name), with Pardeh's name, version and "
+        var text =
+            $"The title and artist of {count} are sent to MusicBrainz (if those find nothing, words from the file name), with Pardeh's name, version and "
             + $"project address. No folders, files or personal details.\n\nIt takes {LibraryCheckView.Range(songs.Count)} and uses up to "
             + $"{LibraryCheckView.Data(songs.Count * LibraryCheckView.KilobytesPerSong)} of data"
             + (Shell is null ? ", mobile data too. " : ". ")
             + "You can pause or stop, and what was found is kept. Nothing in your files changes.";
-        if (!await ConfirmAsync($"Check {count} online?", text + (Shell is null ? string.Empty : "\n\nStart?"), "Start", "Not now"))
+
+        if (!await ConfirmAsync($"Check {count} online?", text + (Shell is null ? string.Empty : "\n\nStart?"), "Start",
+                "Not now"))
             return;
         var settings = AppSettings.Current;
+
         if (!settings.FixInfoOnline)
         {
             settings.FixInfoOnline = true;
@@ -257,11 +313,15 @@ internal sealed partial class PlayerView
     {
         try
         {
-            return await Look(source) is var (fresh, tags) ? await ReviewSong(fresh, tags) : new ReviewResult(ReviewAnswer.Cancel);
+            return await Look(source) is var (fresh, tags)
+                ? await ReviewSong(fresh, tags)
+                : new ReviewResult(ReviewAnswer.Cancel);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException
+                                       or NotSupportedException)
         {
             ShowMessage(ex.Message);
+
             return new ReviewResult(ReviewAnswer.Cancel);
         }
     }
@@ -273,12 +333,15 @@ internal sealed partial class PlayerView
         _fixingInfo = true;
         var applied = false;
         var stop = new CancellationTokenSource();
+
         try
         {
             // The check waits while files are read and changed.
             using var held = _check!.Hold();
-            var prepared = await OnlineBatch.PrepareAsync(picks, ReadSong, Metadata.Provider, covers, pattern, DatabaseScript(),
-                new Progress<(int Done, int Total)>(view.Busy(covers ? "Preparing and getting covers" : "Preparing", stop.Cancel)),
+            var prepared = await OnlineBatch.PrepareAsync(picks, ReadSong, Metadata.Provider, covers, pattern,
+                DatabaseScript(),
+                new Progress<(int Done, int Total)>(view.Busy(covers ? "Preparing and getting covers" : "Preparing",
+                    stop.Cancel)),
                 stop.Token);
             var plan = await CleanupPlanner.PlanAsync(changes, prepared.Choices, null, stop.Token);
 
@@ -286,36 +349,44 @@ internal sealed partial class PlayerView
             if (prepared.CoversFailed > 0)
                 notes.Add($"Covers not fetched (the service didn't answer): {prepared.CoversFailed}.");
             if (prepared.CoversLeft > 0)
-                notes.Add($"No cover added where the album is unsure: {prepared.CoversLeft}. Review those songs for one.");
+                notes.Add(
+                    $"No cover added where the album is unsure: {prepared.CoversLeft}. Review those songs for one.");
             if (prepared.NotSure > 0)
                 notes.Add($"Left out, as they need a look now: {prepared.NotSure}.");
             if (plan.Problems.Count > 0)
                 notes.Add($"Can't be read and will be left alone: {plan.Problems.Count}.");
             var extra = notes.Count > 0 ? "\n" + string.Join("\n", notes) : string.Empty;
+
             if (plan.IsEmpty)
             {
                 ShowMessage("Nothing to change." + extra);
+
                 return;
             }
 
             if (!await ConfirmAsync("Apply these changes?",
-                    plan.Summary + extra + (Shell is null ? "\nYou can undo them all afterwards." : "\n\nApply them? You can undo them all afterwards."), "Apply", "Cancel"))
+                    plan.Summary + extra + (Shell is null
+                        ? "\nYou can undo them all afterwards."
+                        : "\n\nApply them? You can undo them all afterwards."), "Apply", "Cancel"))
                 return;
-            var result = await Apply($"Fix {plan.Files} {(plan.Files == 1 ? "song" : "songs")} from online results", plan, AskBeforeInterrupting() with
-            {
-                Cancel = stop.Token,
-                Progress = new Progress<(int Done, int Total)>(view.Busy("Changing files", stop.Cancel, "Stop after this file")),
-            });
+            var result = await Apply($"Fix {plan.Files} {(plan.Files == 1 ? "song" : "songs")} from online results",
+                plan, AskBeforeInterrupting() with
+                {
+                    Cancel = stop.Token,
+                    Progress = new Progress<(int Done, int Total)>(view.Busy("Changing files", stop.Cancel,
+                        "Stop after this file"))
+                });
             applied = true;
             foreach (var (source, used) in prepared.Used)
                 RememberApplied(source, result, used);
-            view.ShowList(changed: true);
+            view.ShowList(true);
             await Report(result);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException
+                                       or NotSupportedException)
         {
             ShowMessage("The changes could not be made. " + ex.Message);
         }
@@ -324,7 +395,7 @@ internal sealed partial class PlayerView
             _fixingInfo = false;
             stop.Dispose();
             if (!applied)
-                view.ShowList(changed: false);
+                view.ShowList(false);
         }
     }
 
@@ -335,6 +406,10 @@ internal sealed partial class PlayerView
             return progress.State == CheckState.Paused
                 ? $"Check Library Online (paused, {progress.Done} of {progress.Total})..."
                 : $"Check Library Online ({progress.Done} of {progress.Total})...";
-        return _matched.Count > 0 ? $"Check Library Online ({_matched.Count} {(_matched.Count == 1 ? "match" : "matches")})..." : "Check Library Online...";
+
+        return _matched.Count > 0
+            ? $"Check Library Online ({_matched.Count} {(_matched.Count == 1 ? "match" : "matches")})..."
+            : "Check Library Online...";
     }
+
 }

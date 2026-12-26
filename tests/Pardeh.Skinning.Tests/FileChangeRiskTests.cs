@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: FileChangeRiskTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Changes;
 using Pardeh.Core.LyricsKit;
 using static Pardeh.Skinning.Tests.LyricsTestData;

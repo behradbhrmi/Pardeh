@@ -1,8 +1,21 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MediaItem.cs
+// 
+// ====================================================
+
+using System.Globalization;
+
 namespace Pardeh.Core.Playback;
 
 /// <summary>A playable item: a local file or a URL, with the metadata we know about it.</summary>
 public sealed class MediaItem
 {
+
     public MediaItem(string source)
     {
         Source = source;
@@ -30,7 +43,7 @@ public sealed class MediaItem
         if (Attributes.TryGetValue(name, out var value))
             return value;
 
-        string? alias = name.ToLowerInvariant() switch
+        var alias = name.ToLowerInvariant() switch
         {
             "album" or "wm/albumtitle" => "Album",
             "author" or "artist" or "wm/albumartist" => "Author",
@@ -38,20 +51,27 @@ public sealed class MediaItem
             "genre" or "wm/genre" => "Genre",
             "year" or "wm/year" => "Year",
             "tracknumber" or "wm/tracknumber" => "TrackNumber",
-            _ => null,
+            _ => null
         };
 
         if (alias is not null && Attributes.TryGetValue(alias, out value))
             return value;
 
-        return name.Equals("title", StringComparison.OrdinalIgnoreCase) || name.Equals("name", StringComparison.OrdinalIgnoreCase)
+        return name.Equals("title", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("name", StringComparison.OrdinalIgnoreCase)
             ? Name
             : name.Equals("duration", StringComparison.OrdinalIgnoreCase)
-                ? ((int)Duration.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : name.Equals("sourceURL", StringComparison.OrdinalIgnoreCase) ? Source
-                : name.Equals("FileType", StringComparison.OrdinalIgnoreCase) ? Path.GetExtension(Source).TrimStart('.').ToLowerInvariant()
-                : string.Empty;
+                ? ((int)Duration.TotalSeconds).ToString(CultureInfo.InvariantCulture)
+                : name.Equals("sourceURL", StringComparison.OrdinalIgnoreCase)
+                    ? Source
+                    : name.Equals("FileType", StringComparison.OrdinalIgnoreCase)
+                        ? Path.GetExtension(Source).TrimStart('.').ToLowerInvariant()
+                        : string.Empty;
     }
 
-    public override string ToString() => Name;
+    public override string ToString()
+    {
+        return Name;
+    }
+
 }

@@ -1,20 +1,38 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MediaPlayer.Network.cs
+// 
+// ====================================================
+
+using System.Text.RegularExpressions;
+
 namespace Pardeh.Core.Playback;
 
 /// <summary>
-/// Network items: connecting happens off the interface thread and can be cancelled, a dropped stream is connected again, and
-/// what is going on is reported (<see cref="NetworkPhase"/>).
+///     Network items: connecting happens off the interface thread and can be cancelled, a dropped stream is connected
+///     again, and
+///     what is going on is reported (<see cref="NetworkPhase" />).
 /// </summary>
 public sealed partial class MediaPlayer
 {
+
     private static readonly TimeSpan[] ReconnectDelays =
-        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15)];
+    [
+        TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(15)
+    ];
 
     private CancellationTokenSource? _connect;
+
     private bool _connectPlay;
-    private int _reconnects;
+
     private TimeSpan _playedSinceReconnect;
-    private NetworkPhase _networkPhase;
-    private string _networkMessage = string.Empty;
+
+    private int _reconnects;
 
     public NetworkOptions Network { get; set; } = new();
 
@@ -27,19 +45,19 @@ public sealed partial class MediaPlayer
     /// <summary>The connection attempt in progress (finished when none is).</summary>
     public Task PendingOpen { get; private set; } = Task.CompletedTask;
 
-    public NetworkPhase NetworkPhase => _networkPhase;
+    public NetworkPhase NetworkPhase { get; private set; }
 
     /// <summary>One line for the interface: "Connecting...", "Buffering 40%", what went wrong.</summary>
-    public string NetworkMessage => _networkMessage;
+    public string NetworkMessage { get; private set; } = string.Empty;
 
     public event EventHandler? NetworkChanged;
 
     private void SetNetwork(NetworkPhase phase, string message = "")
     {
-        if (_networkPhase == phase && _networkMessage == message)
+        if (NetworkPhase == phase && NetworkMessage == message)
             return;
-        _networkPhase = phase;
-        _networkMessage = message;
+        NetworkPhase = phase;
+        NetworkMessage = message;
         NetworkChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -50,6 +68,7 @@ public sealed partial class MediaPlayer
             return false;
         _connect = null;
         attempt.Cancel();
+
         return true;
     }
 
@@ -82,6 +101,7 @@ public sealed partial class MediaPlayer
         var options = Network;
         IDisposable? prepared = null;
         Exception? failure = null;
+
         try
         {
             if (wait > TimeSpan.Zero)
@@ -97,12 +117,13 @@ public sealed partial class MediaPlayer
         if (cancel.IsCancellationRequested || !ReferenceEquals(_connect, attempt))
         {
             prepared?.Dispose(); // something else was asked for meanwhile
+
             return;
         }
 
         _connect = null;
+
         if (prepared is not null)
-        {
             try
             {
                 _engine.OpenPrepared(prepared);
@@ -110,6 +131,7 @@ public sealed partial class MediaPlayer
                 SetNetwork(NetworkPhase.None);
                 _playedSinceReconnect = TimeSpan.Zero;
                 FinishOpen(item, _connectPlay, startAt);
+
                 return;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -117,17 +139,18 @@ public sealed partial class MediaPlayer
                 prepared.Dispose();
                 failure = ex;
             }
-        }
 
         if (_reconnects > 0 && _reconnects < ReconnectWaits.Count)
         {
             _reconnects++;
             StartConnect(item, _connectPlay, startAt, ReconnectWaits[_reconnects - 1]);
             await PendingOpen;
+
             return;
         }
 
-        var reason = FriendlyReason(NetworkMedia.Redact(failure?.Message ?? "The address could not be opened.", item.Source));
+        var reason =
+            FriendlyReason(NetworkMedia.Redact(failure?.Message ?? "The address could not be opened.", item.Source));
         CurrentMedia = null;
         SetOpenState(OpenState.Undefined);
         SetPlayState(PlayState.Stopped);
@@ -141,10 +164,13 @@ public sealed partial class MediaPlayer
     {
         // What the server sent is not media at all: in practice, a web page that has a video on it.
         if (message.Contains("Invalid data found when processing input", StringComparison.Ordinal))
-            return "This is not audio or video. A link to a web page with a video on it is not a link to the video itself.";
-        var match = System.Text.RegularExpressions.Regex.Match(message, @"Error number -(\d+) occurred");
+            return
+                "This is not audio or video. A link to a web page with a video on it is not a link to the video itself.";
+        var match = Regex.Match(message, @"Error number -(\d+) occurred");
+
         if (!match.Success)
             return message;
+
         return match.Groups[1].Value switch
         {
             "138" or "10060" or "110" => "The server did not answer in time.",
@@ -152,26 +178,31 @@ public sealed partial class MediaPlayer
             "10054" or "104" or "108" => "The connection was closed by the server.",
             "10065" or "10051" or "113" or "101" => "The server cannot be reached (check the network).",
             "5" => "The connection failed while reading.",
-            var code => $"The connection failed (error {code}).",
+            var code => $"The connection failed (error {code})."
         };
     }
 
     /// <summary>
-    /// A network item "ended". A live stream never does, and a file that stops well before its end lost its connection: both
-    /// are connected again. True when a new try was started.
+    ///     A network item "ended". A live stream never does, and a file that stops well before its end lost its connection:
+    ///     both
+    ///     are connected again. True when a new try was started.
     /// </summary>
     private bool TryReconnect()
     {
-        if (CurrentMedia is not { } item || !Network.Reconnect || !NetworkMedia.IsNetwork(item.Source) || !_engine.OpensInBackground(item.Source))
+        if (CurrentMedia is not { } item || !Network.Reconnect || !NetworkMedia.IsNetwork(item.Source) ||
+            !_engine.OpensInBackground(item.Source))
             return false;
         var length = _engine.Duration.TotalSeconds;
         var at = _engine.Position.TotalSeconds;
         var live = length <= 0;
+
         if (!live && at >= length - 5)
             return false;
+
         if (_reconnects >= ReconnectWaits.Count)
         {
             SetNetwork(NetworkPhase.Failed, "The connection was lost.");
+
             return false;
         }
 
@@ -179,7 +210,8 @@ public sealed partial class MediaPlayer
         _engine.Close();
         SetOpenState(OpenState.MediaOpening);
         SetPlayState(PlayState.Transitioning);
-        StartConnect(item, play: true, startAt: live ? 0 : at, ReconnectWaits[_reconnects - 1]);
+        StartConnect(item, true, live ? 0 : at, ReconnectWaits[_reconnects - 1]);
+
         return true;
     }
 
@@ -187,15 +219,18 @@ public sealed partial class MediaPlayer
     {
         if (_connect is not null || CurrentMedia is not { } item || !NetworkMedia.IsNetwork(item.Source))
             return;
-        if (_engine.IsBuffering && _playState == PlayState.Playing)
+
+        if (_engine.IsBuffering && PlayState == PlayState.Playing)
         {
             SetNetwork(NetworkPhase.Buffering, $"Buffering {_engine.BufferingPercent}%");
+
             return;
         }
 
-        if (_networkPhase == NetworkPhase.Buffering)
+        if (NetworkPhase == NetworkPhase.Buffering)
             SetNetwork(NetworkPhase.None);
-        if (_reconnects > 0 && _playState == PlayState.Playing)
+
+        if (_reconnects > 0 && PlayState == PlayState.Playing)
         {
             // Half a minute of good playing: the next drop starts counting afresh.
             _playedSinceReconnect += elapsed;
@@ -203,4 +238,5 @@ public sealed partial class MediaPlayer
                 _reconnects = 0;
         }
     }
+
 }

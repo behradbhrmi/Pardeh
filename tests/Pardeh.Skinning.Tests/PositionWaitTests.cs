@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: PositionWaitTests.cs
+// 
+// ====================================================
+
 using System.Diagnostics;
 using NAudio.Wave;
 using Pardeh.Engine;

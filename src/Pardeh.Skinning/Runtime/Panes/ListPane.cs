@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: ListPane.cs
+// 
+// ====================================================
+
 using Pardeh.Skinning.Imaging;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime.Elements;
@@ -8,12 +18,16 @@ namespace Pardeh.Skinning.Runtime.Panes;
 public sealed record ListColumn(string Header, double Weight, bool AlignRight = false);
 
 /// <summary>
-/// What a task pane lists (skins, radio stations, items to copy) and what its buttons do. Drawn by
-/// <see cref="ListPaneElement"/> in the classic player's pane style: a toolbar, a list, an optional details panel.
+///     What a task pane lists (skins, radio stations, items to copy) and what its buttons do. Drawn by
+///     <see cref="ListPaneElement" /> in the classic player's pane style: a toolbar, a list, an optional details panel.
 /// </summary>
 public abstract class ListPaneModel
 {
-    protected ListPaneModel(SkinSession session) => Session = session;
+
+    protected ListPaneModel(SkinSession session)
+    {
+        Session = session;
+    }
 
     protected SkinSession Session { get; }
 
@@ -31,12 +45,18 @@ public abstract class ListPaneModel
     /// <summary>Toolbar buttons, left to right.</summary>
     public virtual IReadOnlyList<string> Buttons => [];
 
-    /// <summary>When true, a details panel shows <see cref="Details"/> and <see cref="Preview"/> for the selected row.</summary>
+    /// <summary>When true, a details panel shows <see cref="Details" /> and <see cref="Preview" /> for the selected row.</summary>
     public virtual bool HasDetails => false;
 
-    public virtual string Details(int row) => string.Empty;
+    public virtual string Details(int row)
+    {
+        return string.Empty;
+    }
 
-    public virtual SkinBitmap? Preview(int row) => null;
+    public virtual SkinBitmap? Preview(int row)
+    {
+        return null;
+    }
 
     /// <summary>Double-click / Enter on a row.</summary>
     public virtual void Activate(int row)
@@ -50,19 +70,25 @@ public abstract class ListPaneModel
     /// <summary>Raised when rows or status change (possibly from a background thread).</summary>
     public event Action? Changed;
 
-    protected void OnChanged() => Changed?.Invoke();
+    protected void OnChanged()
+    {
+        Changed?.Invoke();
+    }
 
     public virtual void Close()
     {
     }
+
 }
 
 /// <summary>LISTPANE kind="skins|appearance|radio|device": a Pardeh task pane for the full mode.</summary>
 public sealed class ListPaneElement : SkinElement
 {
+
     public const double ToolbarHeight = 30;
+
     public const double HeaderHeight = 18;
-    public static double RowHeight { get; set; } = 16;
+
     public const double FooterHeight = 18;
 
     private volatile bool _changed;
@@ -74,10 +100,12 @@ public sealed class ListPaneElement : SkinElement
             "skins" => new SkinChooserModel(view.Session),
             "radio" => new RadioTunerModel(view.Session),
             "settings" or "appearance" => new SettingsModel(view.Session),
-            _ => new DeviceCopyModel(view.Session),
+            _ => new DeviceCopyModel(view.Session)
         };
         Model.Changed += () => _changed = true;
     }
+
+    public static double RowHeight { get; set; } = 16;
 
     public ListPaneModel Model { get; }
 
@@ -90,7 +118,10 @@ public sealed class ListPaneElement : SkinElement
 
     public int PressedButton { get; private set; } = -1;
 
-    /// <summary>The details panel beside the list; noDetails="true" (opt-in, narrow phone looks) leaves the whole width to the list.</summary>
+    /// <summary>
+    ///     The details panel beside the list; noDetails="true" (opt-in, narrow phone looks) leaves the whole width to the
+    ///     list.
+    /// </summary>
     public bool ShowsDetails => Model.HasDetails && !GetBool("noDetails");
 
     public double ListWidth => ShowsDetails ? Math.Max(160, Math.Round(Width * 0.55)) : Width;
@@ -99,7 +130,10 @@ public sealed class ListPaneElement : SkinElement
 
     public override bool IsInteractive => true;
 
-    public override bool HitTest(double x, double y) => Visible && base.HitTest(x, y);
+    public override bool HitTest(double x, double y)
+    {
+        return Visible && base.HitTest(x, y);
+    }
 
     /// <summary>Called every tick: redraws after background updates (radio station lists).</summary>
     internal void Update()
@@ -115,10 +149,12 @@ public sealed class ListPaneElement : SkinElement
     public override void OnPointerPressed(double x, double y)
     {
         base.OnPointerPressed(x, y);
+
         if (y < ToolbarHeight)
         {
             PressedButton = ButtonBounds.FindIndex(b => x >= b.X && x < b.X + b.Width);
             View.Invalidate();
+
             return;
         }
 
@@ -155,11 +191,17 @@ public sealed class ListPaneElement : SkinElement
     private int? RowAt(double x, double y)
     {
         var top = ToolbarHeight + HeaderHeight;
+
         if (x >= ListWidth || y < top || y >= Height - FooterHeight)
             return null;
         var row = Scroll + (int)((y - top) / RowHeight);
+
         return row < Model.Rows.Count ? row : null;
     }
 
-    internal void Close() => Model.Close();
+    internal void Close()
+    {
+        Model.Close();
+    }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LyricsControllerTests.cs
+// 
+// ====================================================
+
 using System.Text.Json;
 using Pardeh.Core.LyricsKit;
 using Pardeh.Core.Playback;

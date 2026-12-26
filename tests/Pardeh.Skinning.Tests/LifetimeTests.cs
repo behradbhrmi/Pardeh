@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LifetimeTests.cs
+// 
+// ====================================================
+
 using System.Runtime.CompilerServices;
 using NAudio.Wave;
 using Pardeh.Core.Playback;

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: TimeStretchTests.cs
+// 
+// ====================================================
+
 using NAudio.Wave;
 using Pardeh.Nava;
 

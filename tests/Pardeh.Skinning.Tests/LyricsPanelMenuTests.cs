@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LyricsPanelMenuTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Runtime.Elements;
 using Pardeh.UI.Rendering;

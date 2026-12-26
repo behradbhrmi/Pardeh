@@ -1,15 +1,27 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MediaPlayer.Favorites.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Library;
 
 namespace Pardeh.Core.Playback;
 
 public sealed partial class MediaPlayer
 {
+
     private FavoritesStore? _favorites;
 
     /// <summary>The tracks marked with a heart (set by the host; null: favourites are not available).</summary>
     public FavoritesStore? Favorites
     {
         get => _favorites;
+
         set
         {
             if (ReferenceEquals(_favorites, value))
@@ -23,6 +35,9 @@ public sealed partial class MediaPlayer
         }
     }
 
+    /// <summary>Is the playing track a favourite.</summary>
+    public bool CurrentIsFavorite => IsFavorite(CurrentMedia);
+
     /// <summary>A favourite was added or removed (marshalled to the player's thread like the other events).</summary>
     public event EventHandler? FavoritesChanged;
 
@@ -34,17 +49,19 @@ public sealed partial class MediaPlayer
             _context.Post(_ => FavoritesChanged?.Invoke(this, EventArgs.Empty), null);
     }
 
-    public bool IsFavorite(MediaItem? item) => item is not null && _favorites?.IsFavorite(item.Source) == true;
-
-    /// <summary>Is the playing track a favourite.</summary>
-    public bool CurrentIsFavorite => IsFavorite(CurrentMedia);
+    public bool IsFavorite(MediaItem? item)
+    {
+        return item is not null && _favorites?.IsFavorite(item.Source) == true;
+    }
 
     /// <summary>Hearts or un-hearts an item (the playing track when null). Returns the new state.</summary>
     public bool ToggleFavorite(MediaItem? item = null)
     {
         item ??= CurrentMedia;
+
         if (item is null || _favorites is null || RefuseSecret(item))
             return false;
+
         return _favorites.Toggle(item.Source, item.Name, item.GetAttribute("Author"));
     }
 
@@ -62,6 +79,8 @@ public sealed partial class MediaPlayer
         if (!NetworkMedia.HasSecret(item.Source))
             return false;
         Announce("Not saved: this address contains a password or token");
+
         return true;
     }
+
 }

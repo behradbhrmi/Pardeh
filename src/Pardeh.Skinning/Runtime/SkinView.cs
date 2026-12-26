@@ -1,28 +1,47 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: SkinView.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime.Elements;
+using Pardeh.Skinning.Runtime.Panes;
 using Pardeh.Skinning.Runtime.Scripting;
 using Pardeh.Skinning.Wmp;
 
 namespace Pardeh.Skinning.Runtime;
 
 /// <summary>
-/// A live instance of one &lt;VIEW&gt;: its element tree, its own script engine, bindings, animations and timers.
+///     A live instance of one &lt;VIEW&gt;: its element tree, its own script engine, bindings, animations and timers.
 /// </summary>
 public sealed class SkinView
 {
+
     private static readonly HashSet<string> NumericAttributes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "left", "top", "width", "height", "zIndex", "alpha", "minWidth", "minHeight", "maxWidth", "maxHeight", "borderSize", "min", "max",
+        "left", "top", "width", "height", "zIndex", "alpha", "minWidth", "minHeight", "maxWidth", "maxHeight",
+        "borderSize", "min", "max"
     };
 
-    private readonly Dictionary<string, SkinElement> _byId = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SkinElement> _all = [];
-    private readonly List<Binding> _bindings = [];
+
     private readonly HashSet<SkinElement> _animating = [];
+
+    private readonly List<Binding> _bindings = [];
+
+    private readonly Dictionary<string, SkinElement> _byId = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly List<Action> _unsubscribe = [];
-    private double _timerElapsed;
+
     private bool _closed;
+
+    private double _timerElapsed;
 
     internal SkinView(SkinSession session, SkinNode node)
     {
@@ -56,12 +75,31 @@ public sealed class SkinView
     public IReadOnlyList<SkinElement> Elements => _all;
 
     /// <summary>The expressions re-evaluated on every tick, with the element each belongs to (for tests).</summary>
-    internal IEnumerable<(SkinElement Element, string Expression)> LiveExpressions => _bindings.Select(b => (b.Element, b.Expression));
+    internal IEnumerable<(SkinElement Element, string Expression)> LiveExpressions =>
+        _bindings.Select(b => (b.Element, b.Expression));
+
+    /// <summary>An element is moving or fading, here or in an embedded pane.</summary>
+    public bool IsAnimating =>
+        _animating.Count > 0 || _all.Any(e => e is HostAreaElement { Embedded.IsAnimating: true });
+
+    // ---- Loading -----------------------------------------------------------------------------------
+
+    /// <summary>Start-up profiling hook (set by the host).</summary>
+    public static Action<string>? Trace { get; set; }
+
+    // ---- Player events ---------------------------------------------------------------------------------
+
+    private IEnumerable<PlayerEventsElement> PlayerHooks => _all.OfType<PlayerEventsElement>();
+
+    private IEnumerable<SkinView> Panes => _all.OfType<HostAreaElement>().Select(h => h.Embedded).OfType<SkinView>();
 
     /// <summary>Raised when something visible changed.</summary>
     public event Action? Invalidated;
 
-    public SkinElement? FindById(string id) => _byId.GetValueOrDefault(id);
+    public SkinElement? FindById(string id)
+    {
+        return _byId.GetValueOrDefault(id);
+    }
 
     public void Invalidate()
     {
@@ -69,15 +107,10 @@ public sealed class SkinView
         Invalidated?.Invoke();
     }
 
-    /// <summary>An element is moving or fading, here or in an embedded pane.</summary>
-    public bool IsAnimating => _animating.Count > 0 || _all.Any(e => e is HostAreaElement { Embedded.IsAnimating: true });
-
-    internal void Animate(SkinElement element) => _animating.Add(element);
-
-    // ---- Loading -----------------------------------------------------------------------------------
-
-    /// <summary>Start-up profiling hook (set by the host).</summary>
-    public static Action<string>? Trace { get; set; }
+    internal void Animate(SkinElement element)
+    {
+        _animating.Add(element);
+    }
 
     internal void Load()
     {
@@ -118,23 +151,24 @@ public sealed class SkinView
         {
             if (element.Parent is not { } parent)
                 continue;
-            if (element.Width > 0 && !element.ExplicitAttributes.Contains("left") && string.Equals(element.GetString("horizontalAlignment"), "center", StringComparison.OrdinalIgnoreCase))
+            if (element.Width > 0 && !element.ExplicitAttributes.Contains("left") &&
+                string.Equals(element.GetString("horizontalAlignment"), "center", StringComparison.OrdinalIgnoreCase))
                 element.SetInitial("left", Math.Round((parent.Width - element.Width) / 2));
-            if (element.Height > 0 && !element.ExplicitAttributes.Contains("top") && string.Equals(element.GetString("verticalAlignment"), "center", StringComparison.OrdinalIgnoreCase))
+            if (element.Height > 0 && !element.ExplicitAttributes.Contains("top") &&
+                string.Equals(element.GetString("verticalAlignment"), "center", StringComparison.OrdinalIgnoreCase))
                 element.SetInitial("top", Math.Round((parent.Height - element.Height) / 2));
         }
 
         Trace?.Invoke("view: attributes evaluated");
         IsInitializing = false;
+
         foreach (var hook in _all.OfType<ObjectEventsElement>())
-        {
             if (hook.ScriptTarget is ScriptableObject target)
             {
                 Action<string> handler = name => hook.FireEvent(name + "_onchange");
                 target.MemberChanged += handler;
                 _unsubscribe.Add(() => target.MemberChanged -= handler);
             }
-        }
 
         SyncWithPlayer();
         Trace?.Invoke("view: synced with player");
@@ -142,10 +176,8 @@ public sealed class SkinView
         Trace?.Invoke("view: onload done");
         // Full-mode skins set up their task buttons when the current task is first reported.
         foreach (var hook in _all.OfType<ObjectEventsElement>())
-        {
             if (ReferenceEquals(hook.ScriptTarget, Session.App))
                 hook.FireEvent("currentTask_onchange");
-        }
 
         Invalidate();
     }
@@ -160,22 +192,27 @@ public sealed class SkinView
             if (IsEventAttribute(name, element))
             {
                 element.Handlers[name] = SkinValue.StripScriptPrefix(value);
+
                 continue;
             }
 
             element.ExplicitAttributes.Add(name);
+
             switch (SkinValue.Classify(value, out var expression))
             {
                 case AttributeValueKind.Script:
                     pending.Add(new Binding(element, name, expression));
+
                     break;
                 case AttributeValueKind.Binding:
                     _bindings.Add(new Binding(element, name, expression));
+
                     break;
                 case AttributeValueKind.LiveScript:
                     // Evaluated in document order at load like JScript:, then kept current like a binding.
                     pending.Add(new Binding(element, name, expression));
                     _bindings.Add(new Binding(element, name, expression) { Live = true });
+
                     break;
                 default:
                     var literal = SkinValue.ParseLiteral(value);
@@ -184,6 +221,7 @@ public sealed class SkinView
                         pending.Add(new Binding(element, name, text));
                     else
                         element.SetInitial(name, literal);
+
                     break;
             }
         }
@@ -214,17 +252,20 @@ public sealed class SkinView
                 => new SliderElement(this, node, parent),
             "TEXT" => new TextElement(this, node, parent),
             "GLYPHTEXT" => new GlyphTextElement(this, node, parent), // bitmap-font text (Winamp classic skins)
-            "ANALYZER" => new AnalyzerElement(this, node, parent),   // spectrum bars (Winamp classic skins)
-            "EQBARS" or "LEVELBARS" => new EqBarsElement(this, node, parent), // live equaliser glyph (opt-in, phone looks)
+            "ANALYZER" => new AnalyzerElement(this, node, parent), // spectrum bars (Winamp classic skins)
+            "EQBARS" or "LEVELBARS" => new EqBarsElement(this, node,
+                parent), // live equaliser glyph (opt-in, phone looks)
             "WMPVIDEO" or "VIDEO" => new VideoElement(this, node, parent),
             "WMPEFFECTS" or "EFFECTS" => new EffectsElement(this, node, parent),
-            "PLAYLIST" when node.Attributes.Any(a => a.Key.Equals("playlistItemsVisible", StringComparison.OrdinalIgnoreCase) && SkinValue.ToBool(a.Value, true) == false)
+            "PLAYLIST" when node.Attributes.Any(a =>
+                    a.Key.Equals("playlistItemsVisible", StringComparison.OrdinalIgnoreCase) &&
+                    !SkinValue.ToBool(a.Value, true))
                 => new DropDownPlaylistElement(this, node, parent),
             "PLAYLIST" => new PlaylistElement(this, node, parent),
             "DROPDOWNPLAYLIST" => new DropDownPlaylistElement(this, node, parent),
             "POPUP" => new PopupElement(this, node, parent),
             "LIBRARY" => new LibraryElement(this, node, parent),
-            "LISTPANE" => new Panes.ListPaneElement(this, node, parent),
+            "LISTPANE" => new ListPaneElement(this, node, parent),
             "LYRICS" => new LyricsElement(this, node, parent), // phone looks: the lyrics view of Now Playing
             "EQUALIZERSETTINGS" => new EqualizerSettingsElement(this, node, parent),
             "VIDEOSETTINGS" => new VideoSettingsElement(this, node, parent),
@@ -232,9 +273,10 @@ public sealed class SkinView
             "APP" or "PLAYERAPPLICATION" => new ObjectEventsElement(this, node, parent, Session.App),
             "MEDIACENTER" => new ObjectEventsElement(this, node, parent, Session.MediaCenter),
             "HELPER" => new ObjectEventsElement(this, node, parent, Session.Helper),
-            "PLUGINHOST" when string.Equals(node.Id, "piDisplay", StringComparison.OrdinalIgnoreCase) => new DisplayElement(this, node, parent),
+            "PLUGINHOST" when string.Equals(node.Id, "piDisplay", StringComparison.OrdinalIgnoreCase) =>
+                new DisplayElement(this, node, parent),
             "TASKCENTER" or "PLUGINHOST" => new HostAreaElement(this, node, parent),
-            _ => new GenericElement(this, node, parent),
+            _ => new GenericElement(this, node, parent)
         };
     }
 
@@ -244,6 +286,7 @@ public sealed class SkinView
             return true;
         if (name.EndsWith("_onchange", StringComparison.OrdinalIgnoreCase))
             return true;
+
         // PLAYER / NETWORK attributes are all event hooks (openstatechange, playstatechange …).
         return element is PlayerEventsElement && !name.Equals("id", StringComparison.OrdinalIgnoreCase);
     }
@@ -263,7 +306,8 @@ public sealed class SkinView
         foreach (var state in Enum.GetValues<PlayState>())
             Script.SetGlobal("ps" + state, (double)(int)state);
         foreach (var state in Enum.GetValues<OpenState>())
-            Script.SetGlobal("os" + (state == OpenState.OpeningUnknownUrl ? "OpeningUnknownURL" : state.ToString()), (double)(int)state);
+            Script.SetGlobal("os" + (state == OpenState.OpeningUnknownUrl ? "OpeningUnknownURL" : state.ToString()),
+                (double)(int)state);
 
         foreach (var (id, element) in _byId)
             Script.SetGlobal(id, element.ScriptTarget);
@@ -272,6 +316,7 @@ public sealed class SkinView
     private void LoadScripts()
     {
         var files = Root.GetString("scriptFile") ?? string.Empty;
+
         foreach (var file in files.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (file.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
@@ -279,6 +324,7 @@ public sealed class SkinView
                 // The player's shared scripts, when imported; otherwise the compatibility script below stands in.
                 if (Session.Resources?.GetText(file) is { } original)
                     Script.Execute(SkinPackage.DecodeText(original), file);
+
                 continue;
             }
 
@@ -301,13 +347,9 @@ public sealed class SkinView
 
         var ms = elapsed.TotalMilliseconds;
         if (_animating.Count > 0)
-        {
             foreach (var element in _animating.ToList())
-            {
                 if (!element.AdvanceAnimation(ms))
                     _animating.Remove(element);
-            }
-        }
 
         foreach (var binding in _bindings)
         {
@@ -317,6 +359,7 @@ public sealed class SkinView
             if (binding.Live && binding.Element.ScriptSet.Contains(binding.Property))
                 continue;
             var value = Script.EvaluateIn(binding.Element.ScriptTarget, binding.Expression);
+
             if (value is null || SkinValue.AreEqual(value, binding.LastValue))
                 continue;
             binding.LastValue = value;
@@ -325,15 +368,17 @@ public sealed class SkinView
 
         foreach (var host in _all.OfType<HostAreaElement>())
             host.Update(elapsed);
-        foreach (var pane in _all.OfType<Panes.ListPaneElement>())
+        foreach (var pane in _all.OfType<ListPaneElement>())
             pane.Update();
 
         SyncWithPlayer();
 
         var interval = Root.GetDouble("timerInterval");
+
         if (interval > 0 && Root.Handlers.ContainsKey("ontimer"))
         {
             _timerElapsed += ms;
+
             if (_timerElapsed >= interval)
             {
                 _timerElapsed = 0;
@@ -345,10 +390,8 @@ public sealed class SkinView
     private void SyncWithPlayer()
     {
         foreach (var element in _all)
-        {
             if (element is IPlayerSynced synced)
                 synced.SyncWithPlayer();
-        }
     }
 
     internal void RunHandler(SkinElement element, string code, (string Name, object? Value)[] args)
@@ -367,17 +410,11 @@ public sealed class SkinView
         _unsubscribe.Clear();
         foreach (var host in _all.OfType<HostAreaElement>())
             host.ClosePane();
-        foreach (var pane in _all.OfType<Panes.ListPaneElement>())
+        foreach (var pane in _all.OfType<ListPaneElement>())
             pane.Close();
         Root.FireEvent("onclose");
         _closed = true;
     }
-
-    // ---- Player events ---------------------------------------------------------------------------------
-
-    private IEnumerable<PlayerEventsElement> PlayerHooks => _all.OfType<PlayerEventsElement>();
-
-    private IEnumerable<SkinView> Panes => _all.OfType<HostAreaElement>().Select(h => h.Embedded).OfType<SkinView>();
 
     internal void OnPlayStateChanged(PlayState state)
     {
@@ -415,7 +452,8 @@ public sealed class SkinView
     {
         // The classic events pass the item: MediaChange(Item), CurrentItemChange(pdispMedia).
         var player = Session.Player;
-        object? item = player.CurrentMedia is { } media ? Scripting.MediaObject.For(player, media) : null;
+        object? item = player.CurrentMedia is { } media ? MediaObject.For(player, media) : null;
+
         foreach (var hook in PlayerHooks)
         {
             hook.FireEvent("mediachange", ("Item", item));
@@ -437,6 +475,7 @@ public sealed class SkinView
         // Asked for every element on every frame, and the children are nearly always in order already: no sorting then.
         var children = element.Children;
         var last = int.MinValue;
+
         foreach (var child in children)
         {
             if (!child.IsVisual || child.ZIndex < last)
@@ -448,10 +487,16 @@ public sealed class SkinView
     }
 
     /// <summary>The top-most visible element at a point in view coordinates.</summary>
-    public SkinElement? HitTest(double x, double y) => HitTest(Root, x, y, null);
+    public SkinElement? HitTest(double x, double y)
+    {
+        return HitTest(Root, x, y, null);
+    }
 
     /// <param name="alsoHit">Elements to count as hit anywhere inside them, beside the ones that take clicks.</param>
-    public SkinElement? HitTest(double x, double y, Func<SkinElement, bool> alsoHit) => HitTest(Root, x, y, alsoHit);
+    public SkinElement? HitTest(double x, double y, Func<SkinElement, bool> alsoHit)
+    {
+        return HitTest(Root, x, y, alsoHit);
+    }
 
     private static SkinElement? HitTest(SkinElement element, double x, double y, Func<SkinElement, bool>? alsoHit)
     {
@@ -463,22 +508,28 @@ public sealed class SkinView
         foreach (var child in PaintOrder(element).Reverse())
         {
             var hit = HitTest(child, x - child.Left, y - child.Top, alsoHit);
+
             if (hit is not null)
                 return hit;
         }
 
         if (!element.HitTest(x, y) && alsoHit?.Invoke(element) != true)
             return null;
+
         // Embedded panes take their own input.
         if (element is HostAreaElement { Embedded: { } pane })
             return pane.HitTest(x, y) ?? element;
+
         return element;
     }
 
     private sealed record Binding(SkinElement Element, string Property, string Expression)
     {
+
         public bool Live { get; init; }
 
         public object? LastValue { get; set; }
+
     }
+
 }

@@ -1,12 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PictorialIcons.Lyrics.cs
+// 
+// ====================================================
+
 namespace Pardeh.UI.Rendering;
 
 /// <summary>
-/// The glossy pictorial icon of the lyrics (XP-era looks only): a karaoke microphone (silver grille ball on a navy handle, tilted) with a gold
-/// music note in front. Picked from three candidates (upright studio mic, text page with a lit line and a note, tilted mic) because it
-/// stays readable at 24 units on every skin background.
+///     The glossy pictorial icon of the lyrics (XP-era looks only): a karaoke microphone (silver grille ball on a navy
+///     handle, tilted) with a gold
+///     music note in front. Picked from three candidates (upright studio mic, text page with a lit line and a note, tilted
+///     mic) because it
+///     stays readable at 24 units on every skin background.
 /// </summary>
 internal static partial class PictorialIcons
 {
+
     private static void Lyrics(Sheet s)
     {
         using (s.Rotated(35))
@@ -17,6 +30,9 @@ internal static partial class PictorialIcons
         }
 
         using (s.Placed(0.5, 0, 52))
+        {
             Note(s, Gold);
+        }
     }
+
 }

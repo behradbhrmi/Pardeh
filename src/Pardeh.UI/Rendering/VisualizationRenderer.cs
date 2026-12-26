@@ -1,3 +1,14 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: VisualizationRenderer.cs
+// 
+// ====================================================
+
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media;
@@ -9,75 +20,127 @@ using Pardeh.Skinning.Runtime;
 namespace Pardeh.UI.Rendering;
 
 /// <summary>
-/// Pardeh's own drawing for the classic visualization families (Ambience, Battery, Bars and Waves …): vector
-/// drawing for bars, scopes and spikes; a small feedback frame buffer (zoom, rotate, fade, mirror) for the
-/// flowing ones, scaled up smoothly. One instance per visualization surface.
+///     Pardeh's own drawing for the classic visualization families (Ambience, Battery, Bars and Waves …): vector
+///     drawing for bars, scopes and spikes; a small feedback frame buffer (zoom, rotate, fade, mirror) for the
+///     flowing ones, scaled up smoothly. One instance per visualization surface.
 /// </summary>
 internal sealed class VisualizationRenderer : IDisposable
 {
+
     private const int Bands = 48;
+
     private const int WaveLength = 512;
 
-    private readonly float[] _spectrum = new float[Bands];
+    private const int SineSteps = 1 << 14;
+
+    // ---- Frame time governor and diagnostics ----------------------------------------------------
+
+    private static readonly int[] BufferWidths = [320, 240, 160];
+
+    private static readonly double[] Qualities = [1, 0.75, 0.5];
+
+    private static readonly double[] Sines =
+        [.. Enumerable.Range(0, SineSteps).Select(i => Math.Sin(i * (2 * Math.PI / SineSteps)))];
+
+    private readonly GlassVisualizer _glass = new();
+
     private readonly float[] _levels = new float[Bands];
-    private readonly float[] _peaks = new float[Bands];
-    private readonly float[] _wave = new float[WaveLength];
-    private readonly Random _random = new(7);
+
     private readonly List<Particle> _particles = [];
 
-    private int _w, _h;
-    private byte[] _frame = [];
-    private byte[] _back = [];
-    private WriteableBitmap? _bitmap;
-    private double _time;
-    private int _lastIndex = -1;
+    private readonly float[] _peaks = new float[Bands];
+
+    private readonly Random _random = new(7);
+
+    private readonly float[] _spectrum = new float[Bands];
+
+    private readonly float[] _wave = new float[WaveLength];
+
     private int _alchemyPick = -1;
+
     private double _alchemyUntil;
 
-    private sealed class Particle
-    {
-        public double X, Y, Vx, Vy, Life;
-        public (byte R, byte G, byte B) Color;
-    }
+    private byte[] _back = [];
 
-    public void Dispose() => _bitmap?.Dispose();
+    private WriteableBitmap? _bitmap;
 
-    /// <summary>Opt-in (the glass phone look): the glass styles (segmented cyan / blue bars with a reflection by default) on deep blue, whatever the preset.</summary>
+    private double _costMs, _frameMs, _goodSeconds, _badSeconds, _logSeconds;
+
+    private byte[] _frame = [];
+
+    private int _lastIndex = -1;
+
+    private SpectrumFeed? _ownFeed;
+
+    private ISpectrumTap? _ownFeedSource;
+
+    private double _time;
+
+    private int _w, _h;
+
+    /// <summary>
+    ///     Opt-in (the glass phone look): the glass styles (segmented cyan / blue bars with a reflection by default) on
+    ///     deep blue, whatever the preset.
+    /// </summary>
     public bool Glass { get; set; }
 
-    /// <summary>The Glass look's style (see <see cref="VizStyles.Glass"/>); the segmented bars by default.</summary>
+    /// <summary>The Glass look's style (see <see cref="VizStyles.Glass" />); the segmented bars by default.</summary>
     public GlassVizStyle GlassStyle { get; set; }
 
     /// <summary>The current cover as a disc, for the circular style (null: the logo).</summary>
     public IImage? Cover { get; set; }
 
-    private readonly GlassVisualizer _glass = new();
-
-    // ---- Frame time governor and diagnostics ----------------------------------------------------
-
-    private static readonly int[] BufferWidths = [320, 240, 160];
-    private static readonly double[] Qualities = [1, 0.75, 0.5];
-    private int _tier;
-    private double _costMs, _frameMs, _goodSeconds, _badSeconds, _logSeconds;
-
     /// <summary>Receives a periodic "fps / ms / quality" line while a visualization draws (debug builds, or PARDEH_DIAG=1).</summary>
     public static Action<string>? Diagnostics { get; set; }
 
-    /// <summary>The quality tier now (0 = full, 2 = lowest): lowered when frames take longer than 50 ms, raised again when there is room.</summary>
-    public int QualityTier => _tier;
+    /// <summary>
+    ///     The quality tier now (0 = full, 2 = lowest): lowered when frames take longer than 50 ms, raised again when
+    ///     there is room.
+    /// </summary>
+    public int QualityTier { get; private set; }
 
-    /// <summary>Draws one frame of visualization <paramref name="index"/> in <paramref name="bounds"/>. False when idle.</summary>
+    /// <summary>
+    ///     A small thumbnail (the picker): a 96 px wide frame buffer and thinned-out vector styles, no frame time
+    ///     governor.
+    /// </summary>
+    public bool Preview { get; set; }
+
+    /// <summary>A clock in seconds for the audio feed (tests); the shared real clock when null.</summary>
+    public Func<double>? Clock { get; set; }
+
+    /// <summary>A synthetic audio source (the picker's thumbnails, tests) used instead of the player's.</summary>
+    public ISpectrumTap? Source { get; set; }
+
+    // ---- Audio helpers ------------------------------------------------------------------------
+
+    private double Bass => (_levels[0] + _levels[1] + _levels[2] + _levels[3]) / 4;
+
+    private double Mid => _levels.Skip(12).Take(16).Average();
+
+    private double Treble => _levels.Skip(32).Average();
+
+    private double Energy => _levels.Average();
+
+    public void Dispose()
+    {
+        _bitmap?.Dispose();
+    }
+
+    /// <summary>Draws one frame of visualization <paramref name="index" /> in <paramref name="bounds" />. False when idle.</summary>
     public bool Render(DrawingContext context, Rect bounds, int index, MediaPlayer? player, double elapsedSeconds)
     {
         if (Preview)
         {
             _glass.Quality = 0.5;
-            return RenderFrame(context, bounds, index, player, elapsedSeconds); // a thumbnail: always the cheap settings, no governor
+
+            return RenderFrame(context, bounds, index, player,
+                elapsedSeconds); // a thumbnail: always the cheap settings, no governor
         }
 
-        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var start = Stopwatch.GetTimestamp();
         var result = RenderFrame(context, bounds, index, player, elapsedSeconds);
-        Govern((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, elapsedSeconds);
+        Govern((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency, elapsedSeconds);
+
         return result;
     }
 
@@ -88,6 +151,7 @@ internal sealed class VisualizationRenderer : IDisposable
         _costMs += (costMs - _costMs) * 0.1;
         _frameMs += (elapsed * 1000 - _frameMs) * 0.1;
         _logSeconds += elapsed;
+
         // Frames slower than 50 ms (under 20 fps) for a second, or the drawing alone eating the budget: a lower tier. Frames under 40 ms
         // and cheap drawing for four seconds: a higher one.
         if (_frameMs > 50 || _costMs > 20)
@@ -105,49 +169,40 @@ internal sealed class VisualizationRenderer : IDisposable
             _goodSeconds = _badSeconds = 0;
         }
 
-        if (_badSeconds > 1 && _tier < Qualities.Length - 1)
+        if (_badSeconds > 1 && QualityTier < Qualities.Length - 1)
         {
-            _tier++;
+            QualityTier++;
             _badSeconds = 0;
             ApplyTier();
         }
-        else if (_goodSeconds > 4 && _tier > 0)
+        else if (_goodSeconds > 4 && QualityTier > 0)
         {
-            _tier--;
+            QualityTier--;
             _goodSeconds = 0;
             ApplyTier();
         }
 
         if (_logSeconds >= 2 && Diagnostics is { } log)
         {
-            log(FormattableString.Invariant($"viz {(Glass ? GlassStyle.ToString() : "classic")}: {1000 / Math.Max(1, _frameMs):0} fps, draw {_costMs:0.0} ms, quality tier {_tier}"));
+            log(FormattableString.Invariant(
+                $"viz {(Glass ? GlassStyle.ToString() : "classic")}: {1000 / Math.Max(1, _frameMs):0} fps, draw {_costMs:0.0} ms, quality tier {QualityTier}"));
             _logSeconds = 0;
         }
     }
 
     private void ApplyTier()
     {
-        _glass.Quality = Qualities[_tier];
+        _glass.Quality = Qualities[QualityTier];
         if (_w != 0)
             _w = 0; // the frame buffer is made again at the tier's width
     }
 
-    /// <summary>A small thumbnail (the picker): a 96 px wide frame buffer and thinned-out vector styles, no frame time governor.</summary>
-    public bool Preview { get; set; }
-
-    /// <summary>A clock in seconds for the audio feed (tests); the shared real clock when null.</summary>
-    public Func<double>? Clock { get; set; }
-
-    /// <summary>A synthetic audio source (the picker's thumbnails, tests) used instead of the player's.</summary>
-    public ISpectrumTap? Source { get; set; }
-
-    private SpectrumFeed? _ownFeed;
-    private ISpectrumTap? _ownFeedSource;
-
     private SpectrumFeed FeedFor(MediaPlayer? player)
     {
         if (Source is null)
-            return SpectrumFeed.For(player ?? throw new InvalidOperationException("A visualization needs a player or a Source."));
+            return SpectrumFeed.For(player ??
+                                    throw new InvalidOperationException("A visualization needs a player or a Source."));
+
         if (!ReferenceEquals(_ownFeedSource, Source))
         {
             _ownFeedSource = Source;
@@ -166,17 +221,19 @@ internal sealed class VisualizationRenderer : IDisposable
             {
                 GlassVizStyle.BatteryRandomization => "Battery : Randomization",
                 GlassVizStyle.BatteryEventHorizon => "Battery : Event Horizon",
-                _ => "Battery : Cottonstar",
+                _ => "Battery : Cottonstar"
             };
             index = Math.Max(0, VisualizationCatalog.All.ToList().FindIndex(v => v.Title == title));
         }
         else if (Glass)
         {
             var feed = FeedFor(player);
-            feed.Update(Clock?.Invoke() ?? SpectrumFeed.Now, wantWave: GlassStyle == GlassVizStyle.Ribbon);
+            feed.Update(Clock?.Invoke() ?? SpectrumFeed.Now, GlassStyle == GlassVizStyle.Ribbon);
+
             if (GlassStyle == GlassVizStyle.Bars)
                 return RenderGlass(context, bounds, feed);
             _glass.Draw(context, bounds, GlassStyle, feed, elapsedSeconds, Cover);
+
             return !feed.Frozen;
         }
 
@@ -187,6 +244,7 @@ internal sealed class VisualizationRenderer : IDisposable
         else
             player!.GetWaveform(_wave);
         var anything = false;
+
         for (var i = 0; i < Bands; i++)
         {
             var target = playing ? _spectrum[i] : 0f;
@@ -198,11 +256,13 @@ internal sealed class VisualizationRenderer : IDisposable
         if (!playing && !anything)
         {
             Clear();
+
             return false; // idle: black, like the original
         }
 
         _time += Math.Clamp(elapsedSeconds, 0, 0.1);
         var viz = VisualizationCatalog.All[VisualizationCatalog.Wrap(index)];
+
         if (viz.Type == "Alchemy")
         {
             // Alchemy: another visualization every 15 seconds.
@@ -225,12 +285,22 @@ internal sealed class VisualizationRenderer : IDisposable
 
         switch (viz.Title)
         {
-            case "Bars and Waves : Bars": DrawBars(context, bounds); return true;
-            case "Bars and Waves : Scope": DrawScope(context, bounds); return true;
-            case "Spikes : Bursts": DrawSpikes(context, bounds); return true;
+            case "Bars and Waves : Bars":
+                DrawBars(context, bounds);
+
+                return true;
+            case "Bars and Waves : Scope":
+                DrawScope(context, bounds);
+
+                return true;
+            case "Spikes : Bursts":
+                DrawSpikes(context, bounds);
+
+                return true;
         }
 
         EnsureBuffer(bounds);
+
         switch (viz.Title)
         {
             case "Ambience : Water": Water(); break;
@@ -247,6 +317,7 @@ internal sealed class VisualizationRenderer : IDisposable
         }
 
         Present(context, bounds);
+
         return true;
     }
 
@@ -263,24 +334,44 @@ internal sealed class VisualizationRenderer : IDisposable
         double w = bounds.Width, h = bounds.Height;
         var back = new LinearGradientBrush
         {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(GlassPalette.Parse("#020B30"), 0), new GradientStop(GlassPalette.Parse("#05185A"), 0.7), new GradientStop(GlassPalette.Parse("#0A2A8C"), 1) },
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(GlassPalette.Parse("#020B30"), 0),
+                new GradientStop(GlassPalette.Parse("#05185A"), 0.7), new GradientStop(GlassPalette.Parse("#0A2A8C"), 1)
+            }
         };
         context.FillRectangle(back, bounds);
         // The skin colour (GlassPalette) re-colours the blues; the warm top segments stay amber / orange-red.
-        Color peakColor = GlassPalette.Parse("#CFF4FF"), tipColor = GlassPalette.Parse("#A6EEFF"), lowColor = GlassPalette.Parse("#1E9BFF"), highColor = GlassPalette.Parse("#3FD8FF");
+        Color peakColor = GlassPalette.Parse("#CFF4FF"),
+            tipColor = GlassPalette.Parse("#A6EEFF"),
+            lowColor = GlassPalette.Parse("#1E9BFF"),
+            highColor = GlassPalette.Parse("#3FD8FF");
         var glow = new RadialGradientBrush
         {
-            Center = new RelativePoint(0.5, 0.74, RelativeUnit.Relative), GradientOrigin = new RelativePoint(0.5, 0.74, RelativeUnit.Relative), RadiusX = RelativeScalar.Parse("60%"), RadiusY = RelativeScalar.Parse("45%"),
-            GradientStops = { new GradientStop(GlassPalette.Map(Color.FromArgb(120, 40, 140, 255)), 0), new GradientStop(GlassPalette.Map(Color.FromArgb(0, 40, 140, 255)), 1) },
+            Center = new RelativePoint(0.5, 0.74, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.5, 0.74, RelativeUnit.Relative), RadiusX = RelativeScalar.Parse("60%"),
+            RadiusY = RelativeScalar.Parse("45%"),
+            GradientStops =
+            {
+                new GradientStop(GlassPalette.Map(Color.FromArgb(120, 40, 140, 255)), 0),
+                new GradientStop(GlassPalette.Map(Color.FromArgb(0, 40, 140, 255)), 1)
+            }
         };
         context.FillRectangle(glow, bounds);
 
         // A soft glowing floor under the bars.
         context.DrawEllipse(new RadialGradientBrush
         {
-            Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative), GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative), RadiusX = RelativeScalar.Parse("50%"), RadiusY = RelativeScalar.Parse("50%"),
-            GradientStops = { new GradientStop(GlassPalette.Map(Color.FromArgb(150, 60, 170, 255)), 0), new GradientStop(GlassPalette.Map(Color.FromArgb(0, 60, 170, 255)), 1) },
+            Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative), RadiusX = RelativeScalar.Parse("50%"),
+            RadiusY = RelativeScalar.Parse("50%"),
+            GradientStops =
+            {
+                new GradientStop(GlassPalette.Map(Color.FromArgb(150, 60, 170, 255)), 0),
+                new GradientStop(GlassPalette.Map(Color.FromArgb(0, 60, 170, 255)), 1)
+            }
         }, null, new Point(bounds.X + w / 2, h * 0.74 + bounds.Y + 4), w * 0.52, h * 0.13);
 
         const int Count = 38;
@@ -289,9 +380,11 @@ internal sealed class VisualizationRenderer : IDisposable
         var maxBar = h * 0.66;
         var slot = (w - 16) / Count;
         var barW = Math.Max(2, slot * 0.7);
+
         for (var k = 0; k < Count; k++)
         {
             float level = 0, peak = 0;
+
             for (var b = k * Bands / Count; b < (k + 1) * Bands / Count; b++)
             {
                 level = Math.Max(level, _levels[b]);
@@ -301,12 +394,14 @@ internal sealed class VisualizationRenderer : IDisposable
             var x = bounds.X + 8 + k * slot + (slot - barW) / 2;
             var lit = (int)Math.Round(level * maxBar / Pitch);
             var peakSeg = (int)Math.Round(peak * maxBar / Pitch);
+
             for (var s = 0; s <= Math.Max(lit, peakSeg); s++)
             {
                 if (s >= lit && s != peakSeg)
                     continue;
                 var fraction = Math.Min(1, s * Pitch / maxBar);
-                var color = s == peakSeg && s >= lit ? peakColor : s == lit - 1 && lit > 0 ? tipColor : Mix(lowColor, highColor, fraction);
+                var color = s == peakSeg && s >= lit ? peakColor :
+                    s == lit - 1 && lit > 0 ? tipColor : Mix(lowColor, highColor, fraction);
                 // The tallest bars end in warm segments: amber, then orange-red.
                 if (fraction > 0.84)
                     color = Color.Parse("#FF4A2A");
@@ -318,26 +413,23 @@ internal sealed class VisualizationRenderer : IDisposable
                 var ry = baseline + 3 + s * Pitch;
                 var fade = 1 - s * Pitch / (maxBar * 0.5);
                 if (fade > 0 && ry < bounds.Bottom - 1)
-                    context.FillRectangle(new SolidColorBrush(Color.FromArgb((byte)(90 * fade), color.R, color.G, color.B)), new Rect(x, ry, barW, Seg));
+                    context.FillRectangle(
+                        new SolidColorBrush(Color.FromArgb((byte)(90 * fade), color.R, color.G, color.B)),
+                        new Rect(x, ry, barW, Seg));
             }
         }
 
-        context.FillRectangle(new SolidColorBrush(GlassPalette.Map(Color.FromArgb(150, 120, 200, 255))), new Rect(bounds.X + 6, baseline + 1, w - 12, 1));
+        context.FillRectangle(new SolidColorBrush(GlassPalette.Map(Color.FromArgb(150, 120, 200, 255))),
+            new Rect(bounds.X + 6, baseline + 1, w - 12, 1));
+
         return playing || anything;
     }
 
-    private static Color Mix(Color a, Color b, double t) =>
-        Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
-
-    // ---- Audio helpers ------------------------------------------------------------------------
-
-    private double Bass => (_levels[0] + _levels[1] + _levels[2] + _levels[3]) / 4;
-
-    private double Mid => _levels.Skip(12).Take(16).Average();
-
-    private double Treble => _levels.Skip(32).Average();
-
-    private double Energy => _levels.Average();
+    private static Color Mix(Color a, Color b, double t)
+    {
+        return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t),
+            (byte)(a.B + (b.B - a.B) * t));
+    }
 
     private static (byte R, byte G, byte B) Hue(double hue, double saturation = 1, double value = 1)
     {
@@ -347,8 +439,9 @@ internal sealed class VisualizationRenderer : IDisposable
         var m = value - c;
         var (r, g, b) = (int)hue switch
         {
-            0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x), 3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x),
+            0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x), 3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x)
         };
+
         return ((byte)((r + m) * 255), (byte)((g + m) * 255), (byte)((b + m) * 255));
     }
 
@@ -358,6 +451,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         double w = bounds.Width, h = bounds.Height;
         var barWidth = w / Bands;
+
         for (var i = 0; i < Bands; i++)
         {
             var x = bounds.X + Math.Floor(i * barWidth) + 1;
@@ -366,18 +460,21 @@ internal sealed class VisualizationRenderer : IDisposable
             var color = Color.FromRgb((byte)(80 + 175 * _levels[i]), 230, (byte)(40 * (1 - _levels[i])));
             context.FillRectangle(new SolidColorBrush(color), new Rect(x, bounds.Bottom - bh, bw, bh));
             if (_peaks[i] > 0.01f)
-                context.FillRectangle(Brushes.White, new Rect(x, bounds.Bottom - Math.Round(_peaks[i] * (h - 8)) - 3, bw, 2));
+                context.FillRectangle(Brushes.White,
+                    new Rect(x, bounds.Bottom - Math.Round(_peaks[i] * (h - 8)) - 3, bw, 2));
         }
     }
 
     private void DrawScope(DrawingContext context, Rect bounds)
     {
         var geometry = new StreamGeometry();
+
         using (var g = geometry.Open())
         {
             for (var i = 0; i < WaveLength; i += 2)
             {
-                var p = new Point(bounds.X + i * bounds.Width / (WaveLength - 1), bounds.Center.Y - _wave[i] * bounds.Height * 0.45);
+                var p = new Point(bounds.X + i * bounds.Width / (WaveLength - 1),
+                    bounds.Center.Y - _wave[i] * bounds.Height * 0.45);
                 if (i == 0)
                     g.BeginFigure(p, false);
                 else
@@ -395,6 +492,7 @@ internal sealed class VisualizationRenderer : IDisposable
         var center = bounds.Center;
         var radius = Math.Min(bounds.Width, bounds.Height) * 0.48;
         var spin = _time * 0.4;
+
         for (var i = 0; i < Bands * 2; i++)
         {
             var level = _levels[i % Bands];
@@ -414,8 +512,9 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // Low resolution, the aspect of the surface; scaled up smoothly (the originals were soft too).
         // A phone that struggles gets a smaller buffer (the governor's tier): 320, 240 or 160 wide.
-        var w = Preview ? 96 : BufferWidths[_tier];
+        var w = Preview ? 96 : BufferWidths[QualityTier];
         var h = Math.Clamp((int)Math.Round(w * bounds.Height / Math.Max(1, bounds.Width)), Preview ? 24 : 60, w);
+
         if (w == _w && h == _h)
             return;
         _w = w;
@@ -423,7 +522,8 @@ internal sealed class VisualizationRenderer : IDisposable
         _frame = new byte[w * h * 4];
         _back = new byte[w * h * 4];
         _bitmap?.Dispose();
-        _bitmap = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        _bitmap = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888,
+            AlphaFormat.Opaque);
     }
 
     private void Clear()
@@ -437,79 +537,32 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         if (_bitmap is null)
             return;
+
         using (var buffer = _bitmap.Lock())
         {
             for (var y = 0; y < _h; y++)
                 Marshal.Copy(_frame, y * _w * 4, buffer.Address + y * buffer.RowBytes, _w * 4);
         }
 
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+        using (context.PushRenderOptions(new RenderOptions
+                   { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+        {
             context.DrawImage(_bitmap, new Rect(0, 0, _w, _h), bounds);
-    }
-
-    // Where each pixel of the new frame is taken from is moved by a "warp". Each is a struct, so that the loop is compiled for it:
-    // a delegate called for each of some eighty thousand pixels cost more than the work itself.
-    private interface IWarp
-    {
-        void Move(ref double x, ref double y);
-    }
-
-    private readonly struct NoWarp : IWarp
-    {
-        public void Move(ref double x, ref double y)
-        {
         }
     }
-
-    private readonly struct Shift(double dx, double dy) : IWarp
-    {
-        public void Move(ref double x, ref double y)
-        {
-            x += dx;
-            y += dy;
-        }
-    }
-
-    private readonly struct Ripples(double time) : IWarp
-    {
-        public void Move(ref double x, ref double y)
-        {
-            var dx = Sine(y * 0.08 + time * 2) * 0.8;
-            var dy = Sine(x * 0.06 + time * 1.7 + Math.PI / 2) * 0.8; // the cosine
-            x += dx;
-            y += dy;
-        }
-    }
-
-    private readonly struct Push(double centreX, double centreY, double strength) : IWarp
-    {
-        public void Move(ref double x, ref double y)
-        {
-            double dx = x - centreX, dy = y - centreY, d = Math.Sqrt(dx * dx + dy * dy) + 1;
-            x += dx / d * strength;
-            y += dy / d * strength;
-        }
-    }
-
-    private readonly struct Flames(double time, double rise) : IWarp
-    {
-        public void Move(ref double x, ref double y)
-        {
-            x += Sine(y * 0.15 + time * 7) * 0.7;
-            y += rise;
-        }
-    }
-
-    private const int SineSteps = 1 << 14;
-    private static readonly double[] Sines = [.. Enumerable.Range(0, SineSteps).Select(i => Math.Sin(i * (2 * Math.PI / SineSteps)))];
 
     /// <summary>A sine from a table: within a few ten-thousandths, far less than a picture can show.</summary>
-    private static double Sine(double angle) => Sines[(int)(long)Math.Floor(angle * (SineSteps / (2 * Math.PI)) + 0.5) & (SineSteps - 1)];
+    private static double Sine(double angle)
+    {
+        return Sines[(int)(long)Math.Floor(angle * (SineSteps / (2 * Math.PI)) + 0.5) & (SineSteps - 1)];
+    }
 
     /// <summary>The previous frame, zoomed / rotated / shifted about the centre and faded: the trails.</summary>
     private void Feedback<TWarp>(double zoom, double rotate, double fade, TWarp warp)
         where TWarp : struct, IWarp
-        => Feedback(zoom, rotate, (fade, fade, fade), warp);
+    {
+        Feedback(zoom, rotate, (fade, fade, fade), warp);
+    }
 
     /// <summary>As above, fading red, green and blue at their own rates (fire cools from white through yellow to red).</summary>
     private void Feedback<TWarp>(double zoom, double rotate, (double R, double G, double B) fade, TWarp warp)
@@ -521,11 +574,13 @@ internal sealed class VisualizationRenderer : IDisposable
         int w = _w, lastX = _w - 1, lastY = _h - 1;
         var source = MemoryMarshal.Cast<byte, uint>(_back.AsSpan()); // a pixel at a time: 0xAARRGGBB
         var target = MemoryMarshal.Cast<byte, uint>(_frame.AsSpan());
+
         for (var y = 0; y < _h; y++)
         {
             var dy = y - cy;
             double rowX = cx + dy * sin, rowY = cy + dy * cos;
             var row = target.Slice(y * w, w);
+
             for (var x = 0; x < row.Length; x++)
             {
                 var dx = x - cx;
@@ -534,9 +589,11 @@ internal sealed class VisualizationRenderer : IDisposable
                 warp.Move(ref sx, ref sy);
 
                 int ix = (int)sx, iy = (int)sy;
+
                 if ((uint)ix >= (uint)lastX || (uint)iy >= (uint)lastY)
                 {
                     row[x] = 0xFF000000;
+
                     continue;
                 }
 
@@ -548,8 +605,10 @@ internal sealed class VisualizationRenderer : IDisposable
                 ulong left = 256 - right, up = 256 - down;
                 var at = iy * w + ix;
                 uint p00 = source[at], p10 = source[at + 1], p01 = source[at + w], p11 = source[at + w + 1];
-                var blueRed = (BlueRed(p00) * left + BlueRed(p10) * right) * up + (BlueRed(p01) * left + BlueRed(p11) * right) * down;
-                var green = (((p00 >> 8) & 0xFF) * left + ((p10 >> 8) & 0xFF) * right) * up + (((p01 >> 8) & 0xFF) * left + ((p11 >> 8) & 0xFF) * right) * down;
+                var blueRed = (BlueRed(p00) * left + BlueRed(p10) * right) * up +
+                              (BlueRed(p01) * left + BlueRed(p11) * right) * down;
+                var green = (((p00 >> 8) & 0xFF) * left + ((p10 >> 8) & 0xFF) * right) * up +
+                            (((p01 >> 8) & 0xFF) * left + ((p11 >> 8) & 0xFF) * right) * down;
                 var b = ((uint)((blueRed >> 16) & 0xFF) * keepB) >> 8;
                 var g = ((uint)((green >> 16) & 0xFF) * keepG) >> 8;
                 var r = ((uint)((blueRed >> 48) & 0xFF) * keepR) >> 8;
@@ -557,12 +616,16 @@ internal sealed class VisualizationRenderer : IDisposable
             }
         }
 
-        static ulong BlueRed(uint pixel) => (pixel & 0xFF) | ((ulong)(pixel & 0x00FF0000) << 16);
+        static ulong BlueRed(uint pixel)
+        {
+            return (pixel & 0xFF) | ((ulong)(pixel & 0x00FF0000) << 16);
+        }
     }
 
     private void Plot(double x, double y, (byte R, byte G, byte B) color, double strength = 1)
     {
         int ix = (int)x, iy = (int)y;
+
         if (ix < 0 || iy < 0 || ix >= _w || iy >= _h)
             return;
         var o = (iy * _w + ix) * 4;
@@ -574,14 +637,15 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Dot(double x, double y, (byte R, byte G, byte B) color, double radius = 1.2)
     {
         for (var dy = -radius; dy <= radius; dy++)
-            for (var dx = -radius; dx <= radius; dx++)
-                if (dx * dx + dy * dy <= radius * radius)
-                    Plot(x + dx, y + dy, color, 1 - Math.Sqrt(dx * dx + dy * dy) / (radius + 1));
+        for (var dx = -radius; dx <= radius; dx++)
+            if (dx * dx + dy * dy <= radius * radius)
+                Plot(x + dx, y + dy, color, 1 - Math.Sqrt(dx * dx + dy * dy) / (radius + 1));
     }
 
     private void Line(double x0, double y0, double x1, double y1, (byte R, byte G, byte B) color, double radius = 0.8)
     {
         var steps = (int)Math.Max(1, Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0)));
+
         for (var s = 0; s <= steps; s++)
         {
             var t = (double)s / steps;
@@ -594,6 +658,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         double cx = _w / 2.0, cy = _h / 2.0, px = 0, py = 0;
         const int points = 128;
+
         for (var i = 0; i <= points; i++)
         {
             var a = spin + i * 2 * Math.PI / points;
@@ -608,6 +673,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void WaveLine(double y0, double amplitude, Func<int, (byte, byte, byte)> color)
     {
         double px = 0, py = 0;
+
         for (var i = 0; i < WaveLength; i += 4)
         {
             double x = i * (_w - 1.0) / (WaveLength - 1), y = y0 + _wave[i] * amplitude;
@@ -620,14 +686,12 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Mirror4()
     {
         for (var y = 0; y < _h / 2; y++)
+        for (var x = 0; x < _w / 2; x++)
         {
-            for (var x = 0; x < _w / 2; x++)
-            {
-                var source = (y * _w + x) * 4;
-                Buffer.BlockCopy(_frame, source, _frame, (y * _w + _w - 1 - x) * 4, 4);
-                Buffer.BlockCopy(_frame, source, _frame, ((_h - 1 - y) * _w + x) * 4, 4);
-                Buffer.BlockCopy(_frame, source, _frame, ((_h - 1 - y) * _w + _w - 1 - x) * 4, 4);
-            }
+            var source = (y * _w + x) * 4;
+            Buffer.BlockCopy(_frame, source, _frame, (y * _w + _w - 1 - x) * 4, 4);
+            Buffer.BlockCopy(_frame, source, _frame, ((_h - 1 - y) * _w + x) * 4, 4);
+            Buffer.BlockCopy(_frame, source, _frame, ((_h - 1 - y) * _w + _w - 1 - x) * 4, 4);
         }
     }
 
@@ -637,7 +701,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // Blue ripples drifting outwards.
         Feedback(1.02 + Bass * 0.03, 0.004, 0.94, new Ripples(_time));
-        WaveRing(_h * 0.18 + Bass * _h * 0.1, _h * 0.25, i => Hue(195 + i * 0.3, 0.7, 1));
+        WaveRing(_h * 0.18 + Bass * _h * 0.1, _h * 0.25, i => Hue(195 + i * 0.3, 0.7));
     }
 
     private void Swirl()
@@ -649,6 +713,7 @@ internal sealed class VisualizationRenderer : IDisposable
     private void Warp()
     {
         Feedback(0.97, -0.01, 0.93, new Push(_w / 2.0, _h / 2.0, Bass * 3));
+
         for (var i = 0; i < Bands; i++)
         {
             var a = i * 2 * Math.PI / Bands + _time;
@@ -661,6 +726,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // The spectrum rising as soft blue mist.
         Feedback(1.0, 0, 0.97, new Shift(0, 1.2));
+
         for (var i = 0; i < Bands; i++)
         {
             var x = (i + 0.5) * _w / Bands;
@@ -674,12 +740,14 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // The waveform as a flame: heat rises and cools from white through yellow and red.
         Feedback(1.0, 0, (0.97, 0.9, 0.7), new Flames(_time, 1.6 + Bass * 1.5));
+
         // The spectrum feeds the flames along the bottom, the waveform licks above them.
         for (var i = 0; i < Bands; i++)
         {
             var x = (i + 0.5) * _w / Bands;
             for (var k = 0; k < 1 + _levels[i] * 6; k++)
-                Dot(x + _random.NextDouble() * 6 - 3, _h - 2 - _random.NextDouble() * _levels[i] * _h * 0.25, (255, 220, 160), 2.2);
+                Dot(x + _random.NextDouble() * 6 - 3, _h - 2 - _random.NextDouble() * _levels[i] * _h * 0.25,
+                    (255, 220, 160), 2.2);
         }
 
         WaveLine(_h * 0.75, _h * 0.2, _ => (255, 200, 120));
@@ -707,11 +775,12 @@ internal sealed class VisualizationRenderer : IDisposable
         // A star of the spectrum, puffed outwards.
         Feedback(1.03, -0.015, 0.91, default(NoWarp));
         double cx = _w / 2.0, cy = _h / 2.0;
+
         for (var i = 0; i < 12; i++)
         {
             var a = _time * 0.7 + i * Math.PI / 6;
             var r = _h * (0.05 + _levels[i * 3] * 0.35);
-            Line(cx, cy, cx + Math.Cos(a) * r, cy + Math.Sin(a) * r, Hue(i * 30 + _time * 30, 0.4, 1));
+            Line(cx, cy, cx + Math.Cos(a) * r, cy + Math.Sin(a) * r, Hue(i * 30 + _time * 30, 0.4));
         }
     }
 
@@ -719,6 +788,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // Soft coloured clouds that swell with each part of the spectrum.
         Feedback(1.0, 0, 0.86, default(NoWarp));
+
         for (var k = 0; k < 6; k++)
         {
             var level = _levels[k * 7];
@@ -726,13 +796,14 @@ internal sealed class VisualizationRenderer : IDisposable
             var y = _h * (0.5 + 0.35 * Math.Cos(_time * (0.25 + k * 0.05) + k * 2));
             var radius = 6 + level * _h * 0.35;
             var color = Hue(k * 60 + _time * 10, 0.8, 0.35);
+
             for (var dy = -radius; dy <= radius; dy += 1)
-                for (var dx = -radius; dx <= radius; dx += 1)
-                {
-                    var d = Math.Sqrt(dx * dx + dy * dy) / radius;
-                    if (d <= 1)
-                        Plot(x + dx, y + dy, color, (1 - d) * 0.5);
-                }
+            for (var dx = -radius; dx <= radius; dx += 1)
+            {
+                var d = Math.Sqrt(dx * dx + dy * dy) / radius;
+                if (d <= 1)
+                    Plot(x + dx, y + dy, color, (1 - d) * 0.5);
+            }
         }
     }
 
@@ -741,16 +812,14 @@ internal sealed class VisualizationRenderer : IDisposable
         Feedback(1.0, 0, 0.8, default(NoWarp));
         var spawn = (int)(2 + Bass * 14);
         for (var i = 0; i < spawn; i++)
-        {
             _particles.Add(new Particle
             {
                 X = _w / 2.0, Y = _h - 4,
                 Vx = (_random.NextDouble() - 0.5) * (2 + Treble * 6),
                 Vy = -(2 + Bass * 6 + _random.NextDouble() * 2),
                 Life = 1,
-                Color = Hue(_time * 40 + _random.NextDouble() * 60),
+                Color = Hue(_time * 40 + _random.NextDouble() * 60)
             });
-        }
 
         foreach (var p in _particles)
         {
@@ -770,6 +839,7 @@ internal sealed class VisualizationRenderer : IDisposable
     {
         // Plenoptic: rings of the spectrum flowing outwards.
         Feedback(1.04, 0, 0.93, default(NoWarp));
+
         for (var i = 0; i < Bands; i += 6)
         {
             var radius = 4 + i * 0.6 + _levels[i] * 10;
@@ -778,4 +848,79 @@ internal sealed class VisualizationRenderer : IDisposable
                 Plot(_w / 2.0 + Math.Cos(a) * radius, _h / 2.0 + Math.Sin(a) * radius, color);
         }
     }
+
+    private sealed class Particle
+    {
+
+        public (byte R, byte G, byte B) Color;
+
+        public double X, Y, Vx, Vy, Life;
+
+    }
+
+    // Where each pixel of the new frame is taken from is moved by a "warp". Each is a struct, so that the loop is compiled for it:
+    // a delegate called for each of some eighty thousand pixels cost more than the work itself.
+    private interface IWarp
+    {
+
+        void Move(ref double x, ref double y);
+
+    }
+
+    private readonly struct NoWarp : IWarp
+    {
+
+        public void Move(ref double x, ref double y)
+        {
+        }
+
+    }
+
+    private readonly struct Shift(double dx, double dy) : IWarp
+    {
+
+        public void Move(ref double x, ref double y)
+        {
+            x += dx;
+            y += dy;
+        }
+
+    }
+
+    private readonly struct Ripples(double time) : IWarp
+    {
+
+        public void Move(ref double x, ref double y)
+        {
+            var dx = Sine(y * 0.08 + time * 2) * 0.8;
+            var dy = Sine(x * 0.06 + time * 1.7 + Math.PI / 2) * 0.8; // the cosine
+            x += dx;
+            y += dy;
+        }
+
+    }
+
+    private readonly struct Push(double centreX, double centreY, double strength) : IWarp
+    {
+
+        public void Move(ref double x, ref double y)
+        {
+            double dx = x - centreX, dy = y - centreY, d = Math.Sqrt(dx * dx + dy * dy) + 1;
+            x += dx / d * strength;
+            y += dy / d * strength;
+        }
+
+    }
+
+    private readonly struct Flames(double time, double rise) : IWarp
+    {
+
+        public void Move(ref double x, ref double y)
+        {
+            x += Sine(y * 0.15 + time * 7) * 0.7;
+            y += rise;
+        }
+
+    }
+
 }

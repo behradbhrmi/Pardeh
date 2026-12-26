@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: CleanupScanner.cs
+// 
+// ====================================================
+
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Pardeh.Core.Changes;
@@ -8,52 +18,66 @@ namespace Pardeh.Core.Cleanup;
 /// <summary>Reads what the local checks need from a song, from any kind of source.</summary>
 public interface ITrackFactsReader
 {
+
     /// <summary>Null when the file can't be read.</summary>
     TrackFacts? Read(string source);
+
 }
 
 public sealed record ScanProgress(int Done, int Total, bool Running);
 
 /// <summary>
-/// Runs the local checks over the library in the background. What was read from each file is kept (with its size and time
-/// of change), so only new and changed files are read again, and a stopped scan goes on where it was. Nothing is changed
-/// and nothing leaves the device.
+///     Runs the local checks over the library in the background. What was read from each file is kept (with its size and
+///     time
+///     of change), so only new and changed files are read again, and a stopped scan goes on where it was. Nothing is
+///     changed
+///     and nothing leaves the device.
 /// </summary>
 public sealed class CleanupScanner : IDisposable
 {
+
     private const int CacheVersion = 1;
+
     private const int SaveEvery = 200;
 
-    private sealed record Cached(long Size, DateTime Modified, TrackFacts? Facts);
+    private static readonly JsonSerializerOptions Json = new()
+        { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
 
-    private sealed record CacheFile(int Version, Dictionary<string, Cached> Tracks);
+    private readonly Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
 
-    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
+    private readonly string? _cachePath;
+
+    private readonly Lock _gate = new();
 
     private readonly MediaLibrary _library;
+
     private readonly ITrackFactsReader _reader;
-    private readonly CleanupStore _store;
-    private readonly string? _cachePath;
-    private readonly Lock _gate = new();
-    private readonly Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
-    private Dictionary<string, CleanupProposal> _proposals = new(StringComparer.OrdinalIgnoreCase);
-    private LibrarySignals _signals = LibrarySignals.None;
-    private CancellationTokenSource _stop = new();
-    private Task _running = Task.CompletedTask;
+
     private bool _again, _busy;
+
     private int _paused;
+
+    private Dictionary<string, CleanupProposal> _proposals = new(StringComparer.OrdinalIgnoreCase);
+
+    private Task _running = Task.CompletedTask;
+
+    private LibrarySignals _signals = LibrarySignals.None;
+
+    private CancellationTokenSource _stop = new();
 
     public CleanupScanner(MediaLibrary library, ITrackFactsReader reader, CleanupStore store, string? cachePath)
     {
         _library = library;
         _reader = reader;
-        _store = store;
+        Store = store;
         _cachePath = cachePath;
-        _store.RulesChanged += (_, _) => _ = ScanAsync();
+        Store.RulesChanged += (_, _) => _ = ScanAsync();
+
         try
         {
             if (cachePath is not null && File.Exists(cachePath)
-                && JsonSerializer.Deserialize<CacheFile>(File.ReadAllText(cachePath), Json) is { Version: CacheVersion } loaded)
+                                      && JsonSerializer.Deserialize<CacheFile>(File.ReadAllText(cachePath), Json) is
+                                          { Version: CacheVersion } loaded)
                 foreach (var (source, entry) in loaded.Tracks)
                     _cache[source] = entry;
         }
@@ -63,34 +87,45 @@ public sealed class CleanupScanner : IDisposable
         }
     }
 
-    public CleanupStore Store => _store;
-
-    /// <summary>Raised (on any thread) as results arrive and when a scan ends.</summary>
-    public event EventHandler? Changed;
+    public CleanupStore Store { get; }
 
     public ScanProgress Progress { get; private set; } = new(0, 0, false);
 
     /// <summary>True once a scan has gone through the whole library.</summary>
     public bool Complete { get; private set; }
 
+    public void Dispose()
+    {
+        Cancel();
+    }
+
+    /// <summary>Raised (on any thread) as results arrive and when a scan ends.</summary>
+    public event EventHandler? Changed;
+
     /// <summary>The result for a song, or null when it has not been looked at.</summary>
     public CleanupProposal? ProposalFor(string source)
     {
         lock (_gate)
+        {
             return _proposals.GetValueOrDefault(source);
+        }
     }
 
     /// <summary>Whether the badge shows: something to clean up, not ignored, and badges are on.</summary>
-    public bool NeedsCleanup(string source) =>
-        _store.ShowBadges && ProposalFor(source) is { Level: not CleanupLevel.Clean } && !_store.IsIgnored(source);
+    public bool NeedsCleanup(string source)
+    {
+        return Store.ShowBadges && ProposalFor(source) is { Level: not CleanupLevel.Clean } &&
+               !Store.IsIgnored(source);
+    }
 
     /// <summary>The songs with something to do, ignored ones left out, in library order.</summary>
     public IReadOnlyList<CleanupProposal> Pending()
     {
         var found = new List<CleanupProposal>();
         foreach (var item in _library.Items)
-            if (ProposalFor(item.Path) is { Level: not CleanupLevel.Clean } proposal && !_store.IsIgnored(item.Path))
+            if (ProposalFor(item.Path) is { Level: not CleanupLevel.Clean } proposal && !Store.IsIgnored(item.Path))
                 found.Add(proposal);
+
         return found;
     }
 
@@ -99,9 +134,13 @@ public sealed class CleanupScanner : IDisposable
     {
         if (_reader.Read(source) is not { } facts)
             return null;
-        var proposal = CleanupAnalyzer.Analyze(facts, _signals, _store.Rules);
+        var proposal = CleanupAnalyzer.Analyze(facts, _signals, Store.Rules);
+
         lock (_gate)
+        {
             _proposals[source] = proposal;
+        }
+
         return proposal;
     }
 
@@ -113,6 +152,7 @@ public sealed class CleanupScanner : IDisposable
             if (_busy)
             {
                 _again = true;
+
                 return _running;
             }
 
@@ -120,6 +160,7 @@ public sealed class CleanupScanner : IDisposable
             _stop = new CancellationTokenSource();
             var cancel = _stop.Token;
             _running = Task.Run(() => Run(cancel));
+
             return _running;
         }
     }
@@ -137,18 +178,8 @@ public sealed class CleanupScanner : IDisposable
     public IDisposable Pause()
     {
         Interlocked.Increment(ref _paused);
+
         return new Resume(this);
-    }
-
-    private sealed class Resume(CleanupScanner scanner) : IDisposable
-    {
-        private int _done;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _done, 1) == 0)
-                Interlocked.Decrement(ref scanner._paused);
-        }
     }
 
     private void Run(CancellationToken cancel)
@@ -172,6 +203,7 @@ public sealed class CleanupScanner : IDisposable
                 if (!_again || cancel.IsCancellationRequested)
                 {
                     _busy = false;
+
                     break;
                 }
 
@@ -189,6 +221,7 @@ public sealed class CleanupScanner : IDisposable
         var facts = new List<(string Source, TrackFacts Facts)>(items.Count);
         var read = 0;
         var lastNotice = DateTime.UtcNow;
+
         for (var i = 0; i < items.Count; i++)
         {
             while (Volatile.Read(ref _paused) > 0)
@@ -200,11 +233,16 @@ public sealed class CleanupScanner : IDisposable
             cancel.ThrowIfCancellationRequested();
             var item = items[i];
             Cached? entry;
+
             lock (_gate)
+            {
                 _cache.TryGetValue(item.Path, out entry);
+            }
+
             if (entry is null || entry.Size != item.FileSize || entry.Modified != item.Modified)
             {
                 TrackFacts? fresh = null;
+
                 try
                 {
                     fresh = _reader.Read(item.Path);
@@ -215,14 +253,19 @@ public sealed class CleanupScanner : IDisposable
                 }
 
                 entry = new Cached(item.FileSize, item.Modified, fresh);
+
                 lock (_gate)
+                {
                     _cache[item.Path] = entry;
+                }
+
                 if (++read % SaveEvery == 0)
                     SaveCache();
             }
 
             if (entry.Facts is { } known)
                 facts.Add((item.Path, known));
+
             if (DateTime.UtcNow - lastNotice > TimeSpan.FromSeconds(1))
             {
                 lastNotice = DateTime.UtcNow;
@@ -232,9 +275,10 @@ public sealed class CleanupScanner : IDisposable
         }
 
         // What repeats can only be told once everything has been read.
-        var rules = _store.Rules;
+        var rules = Store.Rules;
         var signals = LibrarySignals.Build(facts.Select(f => f.Facts), rules);
         var proposals = new Dictionary<string, CleanupProposal>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var (source, known) in facts)
         {
             cancel.ThrowIfCancellationRequested();
@@ -275,11 +319,16 @@ public sealed class CleanupScanner : IDisposable
     {
         if (_cachePath is null)
             return;
+
         try
         {
             byte[] data;
+
             lock (_gate)
+            {
                 data = JsonSerializer.SerializeToUtf8Bytes(new CacheFile(CacheVersion, _cache), Json);
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_cachePath))!);
             SafeFiles.WriteDurably(_cachePath, data);
         }
@@ -288,5 +337,21 @@ public sealed class CleanupScanner : IDisposable
         }
     }
 
-    public void Dispose() => Cancel();
+    private sealed record Cached(long Size, DateTime Modified, TrackFacts? Facts);
+
+    private sealed record CacheFile(int Version, Dictionary<string, Cached> Tracks);
+
+    private sealed class Resume(CleanupScanner scanner) : IDisposable
+    {
+
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0)
+                Interlocked.Decrement(ref scanner._paused);
+        }
+
+    }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: SortAndFavoritesTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Pardeh.Core.Library;
 using Pardeh.Core.Playback;

@@ -1,14 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: LenientXmlParser.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Text;
 
 namespace Pardeh.Skinning.Model;
 
 /// <summary>
-/// Forgiving XML-ish parser for skin definitions. Old skin engines accepted things strict XML rejects
-/// (bare '&amp;&amp;' in script attributes, unclosed tags at end of file, duplicate attributes), so we do too.
+///     Forgiving XML-ish parser for skin definitions. Old skin engines accepted things strict XML rejects
+///     (bare '&amp;&amp;' in script attributes, unclosed tags at end of file, duplicate attributes), so we do too.
 /// </summary>
 public static class LenientXmlParser
 {
+
     public static SkinNode Parse(string text)
     {
         var root = new SkinNode("#document");
@@ -17,6 +28,7 @@ public static class LenientXmlParser
 
         var i = 0;
         var line = 1;
+
         while (i < text.Length)
         {
             var c = text[i];
@@ -26,6 +38,7 @@ public static class LenientXmlParser
             if (c != '<')
             {
                 i++;
+
                 continue;
             }
 
@@ -34,6 +47,7 @@ public static class LenientXmlParser
                 var end = text.IndexOf("-->", i + 4, StringComparison.Ordinal);
                 line += CountLines(text, i, end < 0 ? text.Length : end);
                 i = end < 0 ? text.Length : end + 3;
+
                 continue;
             }
 
@@ -41,6 +55,7 @@ public static class LenientXmlParser
             {
                 var end = text.IndexOf('>', i);
                 i = end < 0 ? text.Length : end + 1;
+
                 continue;
             }
 
@@ -48,6 +63,7 @@ public static class LenientXmlParser
             {
                 var end = text.IndexOf('>', i);
                 var name = text[(i + 2)..(end < 0 ? text.Length : end)].Trim().ToUpperInvariant();
+
                 // Pop up to the matching tag; ignore stray closing tags.
                 if (stack.Any(n => n.Tag == name))
                 {
@@ -58,6 +74,7 @@ public static class LenientXmlParser
                 }
 
                 i = end < 0 ? text.Length : end + 1;
+
                 continue;
             }
 
@@ -67,6 +84,7 @@ public static class LenientXmlParser
             while (i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] != '>' && text[i] != '/')
                 i++;
             var tag = text[nameStart..i];
+
             if (tag.Length == 0)
                 continue;
 
@@ -85,9 +103,11 @@ public static class LenientXmlParser
 
                 if (i >= text.Length)
                     break;
+
                 if (text[i] == '>')
                 {
                     i++;
+
                     break;
                 }
 
@@ -95,13 +115,16 @@ public static class LenientXmlParser
                 {
                     selfClosing = true;
                     i++;
+
                     continue;
                 }
 
                 var attrStart = i;
-                while (i < text.Length && text[i] != '=' && !char.IsWhiteSpace(text[i]) && text[i] != '>' && text[i] != '/')
+                while (i < text.Length && text[i] != '=' && !char.IsWhiteSpace(text[i]) && text[i] != '>' &&
+                       text[i] != '/')
                     i++;
                 var attrName = text[attrStart..i];
+
                 while (i < text.Length && char.IsWhiteSpace(text[i]))
                 {
                     if (text[i] == '\n')
@@ -110,11 +133,13 @@ public static class LenientXmlParser
                 }
 
                 string value;
+
                 if (i < text.Length && text[i] == '=')
                 {
                     i++;
                     while (i < text.Length && char.IsWhiteSpace(text[i]))
                         i++;
+
                     if (i < text.Length && (text[i] == '"' || text[i] == '\''))
                     {
                         var quote = text[i];
@@ -151,17 +176,17 @@ public static class LenientXmlParser
         return root;
     }
 
-    private static bool Matches(string text, int index, string token) =>
-        string.CompareOrdinal(text, index, token, 0, token.Length) == 0;
+    private static bool Matches(string text, int index, string token)
+    {
+        return string.CompareOrdinal(text, index, token, 0, token.Length) == 0;
+    }
 
     private static int CountLines(string text, int start, int end)
     {
         var count = 0;
         for (var k = start; k < end && k < text.Length; k++)
-        {
             if (text[k] == '\n')
                 count++;
-        }
 
         return count;
     }
@@ -173,19 +198,22 @@ public static class LenientXmlParser
             return raw;
 
         var sb = new StringBuilder(raw.Length);
+
         for (var i = 0; i < raw.Length; i++)
         {
             if (raw[i] != '&')
             {
                 sb.Append(raw[i]);
+
                 continue;
             }
 
             var semi = raw.IndexOf(';', i + 1);
+
             if (semi > i + 1 && semi - i <= 10)
             {
                 var entity = raw[(i + 1)..semi];
-                string? decoded = entity switch
+                var decoded = entity switch
                 {
                     "amp" => "&",
                     "lt" => "<",
@@ -193,16 +221,19 @@ public static class LenientXmlParser
                     "quot" => "\"",
                     "apos" => "'",
                     _ when entity.StartsWith("#x", StringComparison.OrdinalIgnoreCase)
-                           && int.TryParse(entity[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex) => char.ConvertFromUtf32(hex),
+                           && int.TryParse(entity[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture,
+                               out var hex) => char.ConvertFromUtf32(hex),
                     _ when entity.StartsWith('#')
-                           && int.TryParse(entity[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dec) => char.ConvertFromUtf32(dec),
-                    _ => null,
+                           && int.TryParse(entity[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dec)
+                        => char.ConvertFromUtf32(dec),
+                    _ => null
                 };
 
                 if (decoded is not null)
                 {
                     sb.Append(decoded);
                     i = semi;
+
                     continue;
                 }
             }
@@ -212,4 +243,5 @@ public static class LenientXmlParser
 
         return sb.ToString();
     }
+
 }

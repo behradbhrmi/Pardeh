@@ -1,14 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: PlayerObjects.cs
+// 
+// ====================================================
+
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using Pardeh.Core.Playback;
+using Pardeh.Skinning.Imaging;
 
 namespace Pardeh.Skinning.Runtime.Scripting;
 
 /// <summary>The <c>player</c> object skins script against (WMP 9 object model subset).</summary>
 public sealed class PlayerObject : ScriptableObject
 {
-    private readonly Action _detach;
 
-    /// <summary>Lets go of the player, which outlives this look.</summary>
-    internal void Detach() => _detach();
+    private readonly Action _detach;
 
     public PlayerObject(SkinSession session)
     {
@@ -35,6 +46,7 @@ public sealed class PlayerObject : ScriptableObject
         {
             if (player.CurrentMedia is null)
                 return null;
+
             if (!ReferenceEquals(mediaSource, player.CurrentMedia))
             {
                 mediaSource = player.CurrentMedia;
@@ -52,20 +64,35 @@ public sealed class PlayerObject : ScriptableObject
         Property("stretchToFit", () => false);
         Method("launchURL", args =>
         {
-            session.RunModal(() => { session.Host.LaunchUrl(SkinValue.ToText(Arg(args, 0))); return true; });
+            session.RunModal(() =>
+            {
+                session.Host.LaunchUrl(SkinValue.ToText(Arg(args, 0)));
+
+                return true;
+            });
+
             return null;
         });
         Method("close", () => session.RequestClose());
         Method("openPlayer", args =>
         {
             player.Url = SkinValue.ToText(Arg(args, 0));
+
             return null;
         });
     }
+
+    /// <summary>Lets go of the player, which outlives this look.</summary>
+    internal void Detach()
+    {
+        _detach();
+    }
+
 }
 
 public sealed class ControlsObject : ScriptableObject
 {
+
     public ControlsObject(MediaPlayer player)
     {
         Method("play", player.Play);
@@ -80,28 +107,31 @@ public sealed class ControlsObject : ScriptableObject
         {
             if (Arg(args, 0) is MediaObject media)
                 player.PlayItem(player.CurrentPlaylist.Items.ToList().IndexOf(media.Item));
+
             return null;
         });
         Method("step", () => { });
         Method("seekBy", args =>
         {
             player.SeekBy(SkinValue.ToDouble(Arg(args, 0)));
+
             return null;
         });
         Property("currentPosition", () => player.CurrentPosition, v => player.CurrentPosition = SkinValue.ToDouble(v));
         Property("currentPositionString", () => player.CurrentPositionString);
         Property("currentPositionTimecode", () => player.CurrentPositionString);
-        Property("currentItem", () => player.CurrentMedia is null ? null : MediaObject.For(player, player.CurrentMedia));
+        Property("currentItem",
+            () => player.CurrentMedia is null ? null : MediaObject.For(player, player.CurrentMedia));
         Property("currentMarker", () => 0.0);
         Property("audioLanguageCount", () => 1.0);
     }
+
 }
 
 public sealed class SettingsObject : ScriptableObject
 {
-    private readonly Action _detach;
 
-    internal void Detach() => _detach();
+    private readonly Action _detach;
 
     public SettingsObject(MediaPlayer player)
     {
@@ -123,11 +153,12 @@ public sealed class SettingsObject : ScriptableObject
             "shuffle" => player.Shuffle,
             "loop" => player.Loop,
             "autorewind" => true,
-            _ => false,
+            _ => false
         });
         Method("setMode", args =>
         {
             var value = SkinValue.ToBool(Arg(args, 1));
+
             switch (SkinValue.ToText(Arg(args, 0)).ToLowerInvariant())
             {
                 case "shuffle": player.Shuffle = value; break;
@@ -138,17 +169,29 @@ public sealed class SettingsObject : ScriptableObject
         });
         Method("isAvailable", _ => true);
     }
+
+    internal void Detach()
+    {
+        _detach();
+    }
+
 }
 
 public sealed class MediaObject : ScriptableObject
 {
+
+    private static readonly ConditionalWeakTable<MediaItem, MediaObject> Cache = new();
+
     public MediaObject(MediaPlayer player, MediaItem item)
     {
         Item = item;
         Property("name", () => item.Name, v => item.Name = SkinValue.ToText(v));
         Property("sourceURL", () => item.Source);
         Property("duration", () => item.Duration.TotalSeconds > 0 ? item.Duration.TotalSeconds : player.Duration);
-        Property("durationString", () => MediaPlayer.FormatTime(item.Duration.TotalSeconds > 0 ? item.Duration.TotalSeconds : player.Duration));
+        Property("durationString",
+            () => MediaPlayer.FormatTime(item.Duration.TotalSeconds > 0
+                ? item.Duration.TotalSeconds
+                : player.Duration));
         Property("imageSourceWidth", () => (double)item.VideoWidth);
         Property("imageSourceHeight", () => (double)item.VideoHeight);
         Property("attributeCount", () => (double)item.Attributes.Count);
@@ -158,12 +201,14 @@ public sealed class MediaObject : ScriptableObject
         Method("getAttributeName", args =>
         {
             var index = (int)SkinValue.ToDouble(Arg(args, 0));
+
             return index >= 0 && index < item.Attributes.Count ? item.Attributes.Keys.ElementAt(index) : string.Empty;
         });
         Method("isReadOnlyItem", _ => true);
         Method("setItemInfo", args =>
         {
             item.Attributes[SkinValue.ToText(Arg(args, 0))] = SkinValue.ToText(Arg(args, 1));
+
             return null;
         });
         Method("isIdentical", args => Arg(args, 0) is MediaObject other && ReferenceEquals(other.Item, item));
@@ -171,14 +216,17 @@ public sealed class MediaObject : ScriptableObject
 
     public MediaItem Item { get; }
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MediaItem, MediaObject> Cache = new();
-
     /// <summary>One script object per media item, so scripts can compare them and proxies aren't recreated.</summary>
-    public static MediaObject For(MediaPlayer player, MediaItem item) => Cache.GetValue(item, i => new MediaObject(player, i));
+    public static MediaObject For(MediaPlayer player, MediaItem item)
+    {
+        return Cache.GetValue(item, i => new MediaObject(player, i));
+    }
+
 }
 
 public sealed class PlaylistObject : ScriptableObject
 {
+
     public PlaylistObject(MediaPlayer player)
     {
         var list = player.CurrentPlaylist;
@@ -188,12 +236,13 @@ public sealed class PlaylistObject : ScriptableObject
         Method("item", args =>
         {
             var index = (int)SkinValue.ToDouble(Arg(args, 0), -1);
+
             return index >= 0 && index < list.Count ? MediaObject.For(player, list.Items[index]) : null;
         });
         Method("getItemInfo", args => SkinValue.ToText(Arg(args, 0)).ToLowerInvariant() switch
         {
             "name" or "title" => list.Name,
-            _ => string.Empty,
+            _ => string.Empty
         });
         Method("setItemInfo", () => { });
         Method("clear", list.Clear);
@@ -201,13 +250,16 @@ public sealed class PlaylistObject : ScriptableObject
         {
             if (Arg(args, 0) is MediaObject media)
                 list.Add(media.Item);
+
             return null;
         });
     }
+
 }
 
 public sealed class NetworkObject : ScriptableObject
 {
+
     public NetworkObject()
     {
         Property("bufferingProgress", () => 100.0);
@@ -220,10 +272,12 @@ public sealed class NetworkObject : ScriptableObject
         Property("lostPackets", () => 0.0);
         Property("receivedPackets", () => 0.0);
     }
+
 }
 
 public sealed class DvdObject : ScriptableObject
 {
+
     public DvdObject()
     {
         Method("isAvailable", _ => false);
@@ -233,11 +287,13 @@ public sealed class DvdObject : ScriptableObject
         Method("back", () => { });
         Method("resume", () => { });
     }
+
 }
 
 /// <summary>The <c>mediacenter</c> object: global player UI state.</summary>
 public sealed class MediaCenterObject : ScriptableObject
 {
+
     /// <summary>The classic player's default UI state (colours measured from the 2003 "9 Series" look).</summary>
     private static readonly Dictionary<string, object?> Defaults = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -286,11 +342,15 @@ public sealed class MediaCenterObject : ScriptableObject
         ["fullScreenRequest"] = false,
         ["dynamicRangeControl"] = 0.0,
         ["slowRate"] = 0.5,
-        ["fastRate"] = 2.0,
+        ["fastRate"] = 2.0
     };
 
     /// <summary>The app colours the colour chooser recolours along with the chrome.</summary>
     private static readonly string[] ShiftedColors = ["appColorDark", "appColorMedium", "appColorLight"];
+
+    private static readonly string[] QuickHidePanels = ["showSettings", "showPlaylist", "showMetadata", "showTitles"];
+
+    private Dictionary<string, object?>? _beforeQuickHide;
 
     public MediaCenterObject()
     {
@@ -299,9 +359,6 @@ public sealed class MediaCenterObject : ScriptableObject
             base.SetMember(name, value);
         Method("getNamedString", _ => string.Empty);
     }
-
-    private static readonly string[] QuickHidePanels = ["showSettings", "showPlaylist", "showMetadata", "showTitles"];
-    private Dictionary<string, object?>? _beforeQuickHide;
 
     /// <summary>True while "Maximize the Video and Visualization pane" has hidden the other panels.</summary>
     public bool QuickHidden => _beforeQuickHide is not null;
@@ -312,6 +369,7 @@ public sealed class MediaCenterObject : ScriptableObject
         {
             // Like the player: hide every panel but the video / visualization, and bring them back afterwards.
             var hide = SkinValue.ToBool(value);
+
             if (hide && _beforeQuickHide is null)
             {
                 _beforeQuickHide = QuickHidePanels.ToDictionary(p => p, GetMember, StringComparer.OrdinalIgnoreCase);
@@ -331,25 +389,30 @@ public sealed class MediaCenterObject : ScriptableObject
         }
 
         // Showing a panel by hand ends the quick hide.
-        if (_beforeQuickHide is not null && QuickHidePanels.Contains(name, StringComparer.OrdinalIgnoreCase) && SkinValue.ToBool(value))
+        if (_beforeQuickHide is not null && QuickHidePanels.Contains(name, StringComparer.OrdinalIgnoreCase) &&
+            SkinValue.ToBool(value))
         {
             _beforeQuickHide = null;
             base.SetMember("quickHide", false);
         }
 
         base.SetMember(name, value);
-        if (name.Equals("backHueShift", StringComparison.OrdinalIgnoreCase) || name.Equals("backSaturation", StringComparison.OrdinalIgnoreCase))
+
+        if (name.Equals("backHueShift", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("backSaturation", StringComparison.OrdinalIgnoreCase))
         {
             // Like the classic player: the panel colours follow the chrome's hue and saturation.
             var hue = SkinValue.ToDouble(GetMember("backHueShift"));
             var saturation = SkinValue.ToDouble(GetMember("backSaturation"), 1);
             foreach (var color in ShiftedColors)
-            {
                 if (SkinValue.ParseColor(Defaults[color]) is { } rgb)
-                    base.SetMember(color, ToHex(Imaging.SkinBitmap.ShiftColor(rgb, hue, saturation)));
-            }
+                    base.SetMember(color, ToHex(SkinBitmap.ShiftColor(rgb, hue, saturation)));
         }
     }
 
-    private static string ToHex(int rgb) => "#" + rgb.ToString("X6", System.Globalization.CultureInfo.InvariantCulture);
+    private static string ToHex(int rgb)
+    {
+        return "#" + rgb.ToString("X6", CultureInfo.InvariantCulture);
+    }
+
 }

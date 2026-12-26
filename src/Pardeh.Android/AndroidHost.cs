@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Android
+// 
+// > FileName: AndroidHost.cs
+// 
+// ====================================================
+
 using Avalonia.Controls;
 using Pardeh.UI;
 
@@ -5,9 +15,10 @@ namespace Pardeh.Android;
 
 internal static class AndroidHost
 {
+
     /// <summary>
-    /// The shared player view as the app's only view. It starts once attached to the top level (the desktop head
-    /// starts it after its window opened) and gets the top level's key presses (hardware keyboards, media keys).
+    ///     The shared player view as the app's only view. It starts once attached to the top level (the desktop head
+    ///     starts it after its window opened) and gets the top level's key presses (hardware keyboards, media keys).
     /// </summary>
     public static Control CreateMainView()
     {
@@ -27,8 +38,11 @@ internal static class AndroidHost
                     back.Handled = true;
                 };
             }
+
             view.Start();
         };
+
         return view;
     }
+
 }

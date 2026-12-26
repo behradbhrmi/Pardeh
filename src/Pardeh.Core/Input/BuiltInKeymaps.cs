@@ -1,23 +1,37 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: BuiltInKeymaps.cs
+// 
+// ====================================================
+
+using System.Collections;
+
 namespace Pardeh.Core.Input;
 
 /// <summary>
-/// The keymaps that ship with Pardeh. They are read-only: editing one makes a copy.
-/// A key belongs to one command only (a test checks it).
+///     The keymaps that ship with Pardeh. They are read-only: editing one makes a copy.
+///     A key belongs to one command only (a test checks it).
 /// </summary>
 public static class BuiltInKeymaps
 {
+
     public const string VlcId = "vlc";
+
     public const string ClassicId = "classic";
 
     public static IReadOnlyList<KeymapProfile> All { get; } =
     [
-        new KeymapProfile(VlcId, "VLC", null, builtIn: true, Vlc()),
-        new KeymapProfile(ClassicId, "Pardeh Classic", null, builtIn: true, Classic()),
+        new(VlcId, "VLC", null, true, Vlc()),
+        new(ClassicId, "Pardeh Classic", null, true, Classic())
     ];
 
     /// <summary>
-    /// VLC's default hotkeys on Windows and Linux: the ones from its Hotkeys preferences and the ones its menus use.
-    /// The section at the end holds what only Pardeh has, on keys VLC leaves free or uses for the nearest thing.
+    ///     VLC's default hotkeys on Windows and Linux: the ones from its Hotkeys preferences and the ones its menus use.
+    ///     The section at the end holds what only Pardeh has, on keys VLC leaves free or uses for the nearest thing.
     /// </summary>
     private static Dictionary<string, List<string>> Vlc()
     {
@@ -129,11 +143,11 @@ public static class BuiltInKeymaps
             { "file.stream", "Ctrl+S" },
 
             // ---- View and application ----
-            { KeyCmd.Library, "Ctrl+L" },        // VLC: playlist
+            { KeyCmd.Library, "Ctrl+L" }, // VLC: playlist
             { KeyCmd.Effects, "Ctrl+E" },
             { KeyCmd.ShowControls, "I" },
-            { KeyCmd.TitleBar, "Ctrl+H" },       // VLC: minimal interface
-            { KeyCmd.Maximize, "F11" },          // VLC: full screen interface
+            { KeyCmd.TitleBar, "Ctrl+H" }, // VLC: minimal interface
+            { KeyCmd.Maximize, "F11" }, // VLC: full screen interface
             { KeyCmd.Preferences, "Ctrl+P" },
             { KeyCmd.About, "Shift+F1" },
             { KeyCmd.Quit, "Ctrl+Q" },
@@ -142,7 +156,7 @@ public static class BuiltInKeymaps
             // ---- Only in Pardeh ----
             { KeyCmd.Lyrics, "Ctrl+Shift+L" },
             { KeyCmd.AbRepeat, "Shift+L" },
-            { KeyCmd.MarkerList, "Ctrl+B" },     // VLC: custom bookmarks
+            { KeyCmd.MarkerList, "Ctrl+B" }, // VLC: custom bookmarks
             { KeyCmd.MarkerAdd, "Ctrl+Shift+B" },
             { KeyCmd.MarkerPrevious, "Ctrl+Shift+Left" },
             { KeyCmd.MarkerNext, "Ctrl+Shift+Right" },
@@ -153,7 +167,7 @@ public static class BuiltInKeymaps
             { KeyCmd.MiniWidget, "Ctrl+Shift+W" },
             { KeyCmd.ZoomIn, "Ctrl+Plus", "Ctrl+Equals" },
             { KeyCmd.ZoomOut, "Ctrl+Minus" },
-            { KeyCmd.ZoomReset, "Ctrl+0", "Ctrl+NumPad0" },
+            { KeyCmd.ZoomReset, "Ctrl+0", "Ctrl+NumPad0" }
         };
 
         for (var i = 1; i <= KeyCmd.BookmarkCount; i++)
@@ -166,67 +180,79 @@ public static class BuiltInKeymaps
     }
 
     /// <summary>The keys Pardeh had before keymaps: the classic Windows Media Player ones and a few additions.</summary>
-    private static Dictionary<string, List<string>> Classic() => new Map
+    private static Dictionary<string, List<string>> Classic()
     {
-        { KeyCmd.PlayPause, "Ctrl+P", "Space", "MediaPlayPause" },
-        { KeyCmd.Stop, "Ctrl+S", "MediaStop" },
-        { KeyCmd.Previous, "Ctrl+B", "PageUp", "MediaPreviousTrack" },
-        { KeyCmd.Next, "Ctrl+F", "PageDown", "MediaNextTrack" },
-        { KeyCmd.Rewind, "Ctrl+Shift+B" },
-        { KeyCmd.FastForward, "Ctrl+Shift+F" },
-        { KeyCmd.Shuffle, "Ctrl+H" },
-        { KeyCmd.Repeat, "Ctrl+T" },
-        { KeyCmd.AbRepeat, "Ctrl+R" },
+        return new Map
+        {
+            { KeyCmd.PlayPause, "Ctrl+P", "Space", "MediaPlayPause" },
+            { KeyCmd.Stop, "Ctrl+S", "MediaStop" },
+            { KeyCmd.Previous, "Ctrl+B", "PageUp", "MediaPreviousTrack" },
+            { KeyCmd.Next, "Ctrl+F", "PageDown", "MediaNextTrack" },
+            { KeyCmd.Rewind, "Ctrl+Shift+B" },
+            { KeyCmd.FastForward, "Ctrl+Shift+F" },
+            { KeyCmd.Shuffle, "Ctrl+H" },
+            { KeyCmd.Repeat, "Ctrl+T" },
+            { KeyCmd.AbRepeat, "Ctrl+R" },
 
-        { KeyCmd.Faster, "Ctrl+Shift+G", "]" },
-        { KeyCmd.Slower, "Ctrl+Shift+S", "[" },
-        { KeyCmd.NormalSpeed, "Ctrl+Shift+N" },
+            { KeyCmd.Faster, "Ctrl+Shift+G", "]" },
+            { KeyCmd.Slower, "Ctrl+Shift+S", "[" },
+            { KeyCmd.NormalSpeed, "Ctrl+Shift+N" },
 
-        { KeyCmd.Back5, "Left" },
-        { KeyCmd.Forward5, "Right" },
-        { KeyCmd.Back30, "Shift+Left" },
-        { KeyCmd.Forward30, "Shift+Right" },
+            { KeyCmd.Back5, "Left" },
+            { KeyCmd.Forward5, "Right" },
+            { KeyCmd.Back30, "Shift+Left" },
+            { KeyCmd.Forward30, "Shift+Right" },
 
-        { KeyCmd.VolumeUp, "F9", "Up", "VolumeUp" },
-        { KeyCmd.VolumeDown, "F8", "Down", "VolumeDown" },
-        { KeyCmd.Mute, "F7", "VolumeMute" },
-        { KeyCmd.NextAudioTrack, "Ctrl+Shift+L" },
+            { KeyCmd.VolumeUp, "F9", "Up", "VolumeUp" },
+            { KeyCmd.VolumeDown, "F8", "Down", "VolumeDown" },
+            { KeyCmd.Mute, "F7", "VolumeMute" },
+            { KeyCmd.NextAudioTrack, "Ctrl+Shift+L" },
 
-        { KeyCmd.SubtitleToggle, "Ctrl+Shift+C" },
-        { KeyCmd.SubtitleEarlier, "G" },
-        { KeyCmd.SubtitleLater, "H" },
+            { KeyCmd.SubtitleToggle, "Ctrl+Shift+C" },
+            { KeyCmd.SubtitleEarlier, "G" },
+            { KeyCmd.SubtitleLater, "H" },
 
-        { KeyCmd.FullScreen, "Alt+Enter" },
-        { KeyCmd.LeaveFullScreen, "Escape" },
-        { KeyCmd.AspectRatio, "A" },
+            { KeyCmd.FullScreen, "Alt+Enter" },
+            { KeyCmd.LeaveFullScreen, "Escape" },
+            { KeyCmd.AspectRatio, "A" },
 
-        { KeyCmd.MarkerAdd, "M" },
-        { KeyCmd.MarkerList, "Shift+M" },
-        { KeyCmd.MarkerPrevious, "Ctrl+Left" },
-        { KeyCmd.MarkerNext, "Ctrl+Right" },
+            { KeyCmd.MarkerAdd, "M" },
+            { KeyCmd.MarkerList, "Shift+M" },
+            { KeyCmd.MarkerPrevious, "Ctrl+Left" },
+            { KeyCmd.MarkerNext, "Ctrl+Right" },
 
-        { KeyCmd.OpenFile, "Ctrl+O" },
-        { KeyCmd.OpenUrl, "Ctrl+U" },
-        { KeyCmd.Quit, "Alt+F4" },
+            { KeyCmd.OpenFile, "Ctrl+O" },
+            { KeyCmd.OpenUrl, "Ctrl+U" },
+            { KeyCmd.Quit, "Alt+F4" },
 
-        { KeyCmd.Lyrics, "Ctrl+L" },
-        { KeyCmd.FullMode, "Ctrl+1" },
-        { KeyCmd.SkinMode, "Ctrl+2" },
-        { KeyCmd.TitleBar, "Ctrl+M" },
-        { KeyCmd.BarsStyle, "Ctrl+Shift+M" },
-        { KeyCmd.AlwaysOnTop, "Ctrl+Shift+A" },
-        { KeyCmd.MiniWidget, "Ctrl+Shift+W" },
-        { KeyCmd.ZoomIn, "Ctrl+Plus", "Ctrl+Equals" },
-        { KeyCmd.ZoomOut, "Ctrl+Minus" },
-        { KeyCmd.ZoomReset, "Ctrl+0", "Ctrl+NumPad0" },
-    }.Bindings;
+            { KeyCmd.Lyrics, "Ctrl+L" },
+            { KeyCmd.FullMode, "Ctrl+1" },
+            { KeyCmd.SkinMode, "Ctrl+2" },
+            { KeyCmd.TitleBar, "Ctrl+M" },
+            { KeyCmd.BarsStyle, "Ctrl+Shift+M" },
+            { KeyCmd.AlwaysOnTop, "Ctrl+Shift+A" },
+            { KeyCmd.MiniWidget, "Ctrl+Shift+W" },
+            { KeyCmd.ZoomIn, "Ctrl+Plus", "Ctrl+Equals" },
+            { KeyCmd.ZoomOut, "Ctrl+Minus" },
+            { KeyCmd.ZoomReset, "Ctrl+0", "Ctrl+NumPad0" }
+        }.Bindings;
+    }
 
-    private sealed class Map : System.Collections.IEnumerable
+    private sealed class Map : IEnumerable
     {
+
         public Dictionary<string, List<string>> Bindings { get; } = [];
 
-        public void Add(string command, params string[] keys) => Bindings.Add(command, [.. keys]);
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            return Bindings.GetEnumerator();
+        }
 
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => Bindings.GetEnumerator();
+        public void Add(string command, params string[] keys)
+        {
+            Bindings.Add(command, [.. keys]);
+        }
+
     }
+
 }

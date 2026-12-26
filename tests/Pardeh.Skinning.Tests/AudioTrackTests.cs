@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: AudioTrackTests.cs
+// 
+// ====================================================
+
 using Pardeh.Engine;
 using Pardeh.Nava;
 using Pardeh.Ffmpeg;

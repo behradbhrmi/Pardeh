@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: ChordTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.LyricsKit;
 using Pardeh.Core.Playback;
 using static Pardeh.Skinning.Tests.LyricsTestData;

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MetadataLookup.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;
 
@@ -11,27 +21,34 @@ public sealed record LookupStep(MetadataSearch Search, LocalSong Song);
 public sealed record LookupResult(IReadOnlyList<MetadataMatch> Matches, MetadataSearch? Searched);
 
 /// <summary>
-/// Looks one song up: the cleaned tags first; if nothing matches, the file name, then artist and title swapped, then the title
-/// alone (the artist is then compared here, with the database's other spellings, which finds names in another script).
+///     Looks one song up: the cleaned tags first; if nothing matches, the file name, then artist and title swapped, then
+///     the title
+///     alone (the artist is then compared here, with the database's other spellings, which finds names in another script).
 /// </summary>
 public sealed class MetadataLookup(IMetadataProvider provider)
 {
+
     private readonly Dictionary<MetadataSearch, IReadOnlyList<MetadataCandidate>> _found = [];
 
     public IMetadataProvider Provider => provider;
 
     /// <summary>
-    /// What is known of a song once cleaned, and the searches to try for it. Only suggestions that are safe by themselves
-    /// stand in for the tags.
+    ///     What is known of a song once cleaned, and the searches to try for it. Only suggestions that are safe by themselves
+    ///     stand in for the tags.
     /// </summary>
     /// <param name="tags">The file's tags now.</param>
     /// <param name="local">The local checks of it.</param>
-    public static IReadOnlyList<LookupStep> Steps(TagFields tags, CleanupProposal local, double seconds, JunkRules? rules = null)
+    public static IReadOnlyList<LookupStep> Steps(TagFields tags, CleanupProposal local, double seconds,
+        JunkRules? rules = null)
     {
         string Cleaned(CleanupField field, string current)
         {
             var suggestion = local.Suggestions.FirstOrDefault(s => s.Field == field);
-            var value = suggestion is { Selected: true } || suggestion is not null && FileNameReader.IsPlaceholder(current) ? suggestion.Suggested : current;
+            var value = suggestion is { Selected: true } ||
+                        (suggestion is not null && FileNameReader.IsPlaceholder(current))
+                ? suggestion.Suggested
+                : current;
+
             return FileNameReader.IsPlaceholder(value) ? string.Empty : value.Trim();
         }
 
@@ -46,15 +63,18 @@ public sealed class MetadataLookup(IMetadataProvider provider)
 
         var steps = new List<LookupStep>();
         var seen = new HashSet<(string, string)>();
+
         void Add(string songTitle, IReadOnlyList<string> songArtists, bool withArtist = true)
         {
             if (songTitle.Length == 0)
                 return;
             var song = new LocalSong(songTitle, songArtists, album, seconds, hints);
             var artist = withArtist ? MainArtist(songArtists) : null;
+
             if (withArtist && artist is null)
                 return;
-            var search = new MetadataSearch(Words(MetadataMatcher.SplitTitle(songTitle).Base), artist, MetadataMatcher.WantsLive(song));
+            var search = new MetadataSearch(Words(MetadataMatcher.SplitTitle(songTitle).Base), artist,
+                MetadataMatcher.WantsLive(song));
             if (seen.Add((TextFold.Key(search.Title), TextFold.Key(search.Artist))))
                 steps.Add(new LookupStep(search, song));
         }
@@ -65,18 +85,23 @@ public sealed class MetadataLookup(IMetadataProvider provider)
             Add(artists[0], [title]);
 
         var every = artists.Append(fileArtist).Where(a => a.Length > 0).Distinct().ToList();
-        Add(title.Length > 0 ? title : fileTitle, every, withArtist: false);
+        Add(title.Length > 0 ? title : fileTitle, every, false);
+
         return steps;
     }
 
     // Persian typed on an Arabic keyboard is searched as Persian.
-    private static string Words(string text) => text.Replace('ي', 'ی').Replace('ك', 'ک');
+    private static string Words(string text)
+    {
+        return text.Replace('ي', 'ی').Replace('ك', 'ک');
+    }
 
     private static string? MainArtist(IReadOnlyList<string> artists)
     {
         if (artists.FirstOrDefault(a => a.Length > 0) is not { } first)
             return null;
         var main = MetadataMatcher.SplitTitle(first).Base;
+
         return main.Length > 0 ? Words(main) : null;
     }
 
@@ -84,7 +109,9 @@ public sealed class MetadataLookup(IMetadataProvider provider)
     public void Forget()
     {
         lock (_found)
+        {
             _found.Clear();
+        }
     }
 
     private async Task<IReadOnlyList<MetadataCandidate>> Search(MetadataSearch search, CancellationToken cancel)
@@ -97,6 +124,7 @@ public sealed class MetadataLookup(IMetadataProvider provider)
         }
 
         var found = await provider.SearchAsync(search, cancel).ConfigureAwait(false);
+
         lock (_found)
         {
             if (_found.Count >= 40)
@@ -111,12 +139,14 @@ public sealed class MetadataLookup(IMetadataProvider provider)
     public async Task<LookupResult> FindAsync(IReadOnlyList<LookupStep> steps, CancellationToken cancel = default)
     {
         MetadataSearch? last = null;
+
         foreach (var step in steps)
         {
             cancel.ThrowIfCancellationRequested();
             last = step.Search;
             var matches = MetadataMatcher.Rank(step.Song, await Search(step.Search, cancel).ConfigureAwait(false))
                 .Where(m => m.Level != MatchLevel.None).ToList();
+
             if (matches.Count > 0)
                 return new LookupResult(matches, last);
         }
@@ -126,13 +156,22 @@ public sealed class MetadataLookup(IMetadataProvider provider)
 
     /// <summary>A search the user typed. Everything found is listed, poor matches too: the user knows what was meant.</summary>
     /// <param name="song">The song on this device, for its length and album.</param>
-    public async Task<LookupResult> SearchAsync(string title, string artist, LocalSong song, CancellationToken cancel = default)
+    public async Task<LookupResult> SearchAsync(string title, string artist, LocalSong song,
+        CancellationToken cancel = default)
     {
-        var typed = song with { Title = title.Trim(), Artists = artist.Trim().Length > 0 ? [artist.Trim()] : [], VersionHints = string.Empty };
+        var typed = song with
+        {
+            Title = title.Trim(), Artists = artist.Trim().Length > 0 ? [artist.Trim()] : [],
+            VersionHints = string.Empty
+        };
+
         if (typed.Title.Length == 0)
             return new LookupResult([], null);
-        var search = new MetadataSearch(Words(MetadataMatcher.SplitTitle(typed.Title).Base), MainArtist(typed.Artists), MetadataMatcher.WantsLive(typed));
+        var search = new MetadataSearch(Words(MetadataMatcher.SplitTitle(typed.Title).Base), MainArtist(typed.Artists),
+            MetadataMatcher.WantsLive(typed));
         var matches = MetadataMatcher.Rank(typed, await Search(search, cancel).ConfigureAwait(false));
+
         return new LookupResult(matches, search);
     }
+
 }

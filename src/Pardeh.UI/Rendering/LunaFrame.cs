@@ -1,18 +1,31 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: LunaFrame.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Pardeh.UI.FullMode;
 
 namespace Pardeh.UI.Rendering;
 
 /// <summary>
-/// The window frame full mode had with its menu bar shown: an XP Luna caption with minimize / maximize / close,
-/// a menu row (File View Play Tools Help) and a 4-pixel border, drawn by Pardeh around the skin.
-/// Appearance options swap the caption and the menu row for flat Windows 11 ones, independently.
+///     The window frame full mode had with its menu bar shown: an XP Luna caption with minimize / maximize / close,
+///     a menu row (File View Play Tools Help) and a 4-pixel border, drawn by Pardeh around the skin.
+///     Appearance options swap the caption and the menu row for flat Windows 11 ones, independently.
 /// </summary>
 internal sealed class LunaFrame : Decorator
 {
+
     public static readonly string[] Menus = ["File", "View", "Play", "Tools", "Help"];
 
     private static readonly IBrush CaptionBrush = new LinearGradientBrush
@@ -23,33 +36,50 @@ internal sealed class LunaFrame : Decorator
         {
             new GradientStop(Color.Parse("#0997FF"), 0), new GradientStop(Color.Parse("#0053EE"), 0.12),
             new GradientStop(Color.Parse("#0050EE"), 0.5), new GradientStop(Color.Parse("#0066FF"), 0.88),
-            new GradientStop(Color.Parse("#0047D8"), 1),
-        },
+            new GradientStop(Color.Parse("#0047D8"), 1)
+        }
     }.ToImmutable();
 
-    private static readonly IBrush FrameBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#0855DD"));
-    private static readonly IBrush MenuBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#ECE9D8"));
-    private static readonly IBrush HighlightBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#316AC5"));
+    private static readonly IBrush FrameBrush = new ImmutableSolidColorBrush(Color.Parse("#0855DD"));
+
+    private static readonly IBrush MenuBrush = new ImmutableSolidColorBrush(Color.Parse("#ECE9D8"));
+
+    private static readonly IBrush HighlightBrush = new ImmutableSolidColorBrush(Color.Parse("#316AC5"));
 
     // Windows 11 (light): a Mica-like flat surface, a thin grey outline, Segoe Fluent Icons caption glyphs.
-    private static readonly IBrush ModernSurface = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#F3F3F3"));
-    private static readonly IBrush ModernOutline = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#B4B4B4"));
-    private static readonly IBrush ModernOutlineInactive = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#D2D2D2"));
-    private static readonly IBrush ModernHairline = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x14, 0, 0, 0));
-    private static readonly IBrush ModernText = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#1A1A1A"));
-    private static readonly IBrush ModernTextInactive = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#8A8A8A"));
-    private static readonly IBrush ModernTextPressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#5F5F5F"));
-    private static readonly IBrush ModernButtonHover = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x0F, 0, 0, 0));
-    private static readonly IBrush ModernButtonPressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(0x0A, 0, 0, 0));
-    private static readonly IBrush ModernCloseHover = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#C42B1C"));
-    private static readonly IBrush ModernClosePressed = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#C83C31"));
+    private static readonly IBrush ModernSurface = new ImmutableSolidColorBrush(Color.Parse("#F3F3F3"));
+
+    private static readonly IBrush ModernOutline = new ImmutableSolidColorBrush(Color.Parse("#B4B4B4"));
+
+    private static readonly IBrush ModernOutlineInactive = new ImmutableSolidColorBrush(Color.Parse("#D2D2D2"));
+
+    private static readonly IBrush ModernHairline = new ImmutableSolidColorBrush(Color.FromArgb(0x14, 0, 0, 0));
+
+    private static readonly IBrush ModernText = new ImmutableSolidColorBrush(Color.Parse("#1A1A1A"));
+
+    private static readonly IBrush ModernTextInactive = new ImmutableSolidColorBrush(Color.Parse("#8A8A8A"));
+
+    private static readonly IBrush ModernTextPressed = new ImmutableSolidColorBrush(Color.Parse("#5F5F5F"));
+
+    private static readonly IBrush ModernButtonHover = new ImmutableSolidColorBrush(Color.FromArgb(0x0F, 0, 0, 0));
+
+    private static readonly IBrush ModernButtonPressed = new ImmutableSolidColorBrush(Color.FromArgb(0x0A, 0, 0, 0));
+
+    private static readonly IBrush ModernCloseHover = new ImmutableSolidColorBrush(Color.Parse("#C42B1C"));
+
+    private static readonly IBrush ModernClosePressed = new ImmutableSolidColorBrush(Color.Parse("#C83C31"));
+
     private static readonly Typeface GlyphFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     private readonly List<(string Menu, Rect Bounds)> _menuBounds = [];
+
     private int _hoverButton = -1;
+
     private int _hoverMenu = -1;
-    private int _pressedButton = -1;
+
     private int _openMenu = -1;
+
+    private int _pressedButton = -1;
 
     public string Title { get; set; } = "Pardeh";
 
@@ -57,19 +87,24 @@ internal sealed class LunaFrame : Decorator
     public bool Maximized { get; set; }
 
     private static bool ModernCaption => AppSettings.Current.ModernTitleBar;
+
     private static bool ModernMenu => AppSettings.Current.ModernMenuBar;
 
     public double Border => ModernCaption ? 1 : 4;
+
     public double CaptionHeight => ModernCaption ? 32 : 30;
+
     public double MenuHeight => ModernMenu ? 32 : 20;
+
+    public Thickness Chrome => new(Border, CaptionHeight + MenuHeight, Border, Border);
+
+    private bool IsActive => (TopLevel.GetTopLevel(this) as Window)?.IsActive ?? true;
 
     /// <summary>"minimize", "maximize", "close", "drag", "toggleMaximize" (double-click on the caption).</summary>
     public event Action<string, PointerPressedEventArgs?>? Command;
 
     /// <summary>A menu title was clicked: open that menu at the given point (in this control's coordinates).</summary>
     public event Action<string, Rect>? MenuRequested;
-
-    public Thickness Chrome => new(Border, CaptionHeight + MenuHeight, Border, Border);
 
     /// <summary>The appearance options changed: new metrics and look.</summary>
     public void Refresh()
@@ -83,12 +118,14 @@ internal sealed class LunaFrame : Decorator
         var chrome = Chrome;
         Child?.Measure(availableSize.Deflate(chrome));
         var child = Child?.DesiredSize ?? default;
+
         return new Size(child.Width + chrome.Left + chrome.Right, child.Height + chrome.Top + chrome.Bottom);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         Child?.Arrange(new Rect(finalSize).Deflate(Chrome));
+
         return finalSize;
     }
 
@@ -97,10 +134,12 @@ internal sealed class LunaFrame : Decorator
         if (ModernCaption)
         {
             const double width = 46;
+
             return new Rect(Bounds.Width - Border - (3 - index) * width, Border, width, CaptionHeight - Border);
         }
 
         const double size = 21;
+
         return new Rect(Bounds.Width - Border - 2 - (3 - index) * (size + 2), 5, size, size);
     }
 
@@ -120,7 +159,9 @@ internal sealed class LunaFrame : Decorator
 
     private static FormattedText Text(string text, Typeface face, double size, IBrush brush, double maxWidth = 0)
     {
-        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, brush);
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size,
+            brush);
+
         if (maxWidth > 0)
         {
             formatted.MaxTextWidth = Math.Max(1, maxWidth);
@@ -138,7 +179,7 @@ internal sealed class LunaFrame : Decorator
         context.FillRectangle(CaptionBrush, new Rect(0, 0, w, CaptionHeight));
 
         // Title with the Luna drop shadow: Trebuchet MS bold, or Segoe UI with the modern font.
-        Typeface face = UiTheme.ModernFont
+        var face = UiTheme.ModernFont
             ? new Typeface(UiTheme.ModernDisplayFamily, FontStyle.Normal, FontWeight.SemiBold)
             : new Typeface(UiTheme.ClassicTitleFamily, FontStyle.Normal, FontWeight.Bold);
         var title = Text(Title, face, 13, Brushes.White, w - 120);
@@ -151,8 +192,6 @@ internal sealed class LunaFrame : Decorator
             DrawClassicButton(context, i, ButtonRect(i), i == _hoverButton);
     }
 
-    private bool IsActive => (TopLevel.GetTopLevel(this) as Window)?.IsActive ?? true;
-
     private void RenderModernCaption(DrawingContext context)
     {
         var w = Bounds.Width;
@@ -163,10 +202,15 @@ internal sealed class LunaFrame : Decorator
         // Windows 11 caption: 16-px icon at 12, 12-px Segoe UI title after a 12-px gap, greyed when inactive.
         var ink = active ? ModernText : ModernTextInactive;
         var captionMid = Border + (CaptionHeight - Border) / 2;
+
         using (context.PushOpacity(active ? 1 : 0.6))
+        {
             DrawIcon(context, new Rect(Border + 12, captionMid - 8, 16, 16));
+        }
+
         var face = UiTheme.ModernFont ? new Typeface(UiTheme.ModernFamily) : new Typeface(UiTheme.ClassicFamily);
         var title = Text(Title, face, 12, ink, w - 3 * 46 - 60);
+
         using (context.PushTextOptions(new TextOptions { TextRenderingMode = TextRenderingMode.Antialias }))
         {
             context.DrawText(title, new Point(Border + 40, captionMid - title.Height / 2));
@@ -176,16 +220,20 @@ internal sealed class LunaFrame : Decorator
                 var r = ButtonRect(i);
                 var hover = i == _hoverButton;
                 var pressed = hover && i == _pressedButton;
+
                 if (hover)
                 {
-                    var back = i == 2 ? (pressed ? ModernClosePressed : ModernCloseHover) : (pressed ? ModernButtonPressed : ModernButtonHover);
+                    var back = i == 2 ? pressed ? ModernClosePressed : ModernCloseHover :
+                        pressed ? ModernButtonPressed : ModernButtonHover;
                     context.FillRectangle(back, r);
                 }
 
                 var glyph = i switch { 0 => "\uE921", 1 => Maximized ? "\uE923" : "\uE922", _ => "\uE8BB" };
                 var brush = hover && i == 2 ? Brushes.White : pressed ? ModernTextPressed : ink;
                 var text = Text(glyph, GlyphFont, 10, brush);
-                context.DrawText(text, new Point(Math.Round(r.X + (r.Width - text.Width) / 2), Math.Round(r.Y + (r.Height - text.Height) / 2)));
+                context.DrawText(text,
+                    new Point(Math.Round(r.X + (r.Width - text.Width) / 2),
+                        Math.Round(r.Y + (r.Height - text.Height) / 2)));
             }
         }
     }
@@ -195,6 +243,7 @@ internal sealed class LunaFrame : Decorator
         context.FillRectangle(MenuBrush, menuRow);
         _menuBounds.Clear();
         var x = menuRow.X + 2;
+
         for (var i = 0; i < Menus.Length; i++)
         {
             var text = Text(Menus[i], UiTheme.Typeface(), 11, i == _hoverMenu ? Brushes.White : Brushes.Black);
@@ -216,7 +265,9 @@ internal sealed class LunaFrame : Decorator
         _menuBounds.Clear();
         var x = menuRow.X + 4;
         var ink = IsActive ? ModernText : ModernTextInactive;
-        using var antialias = context.PushTextOptions(new TextOptions { TextRenderingMode = TextRenderingMode.Antialias });
+        using var antialias =
+            context.PushTextOptions(new TextOptions { TextRenderingMode = TextRenderingMode.Antialias });
+
         for (var i = 0; i < Menus.Length; i++)
         {
             var text = Text(Menus[i], UiTheme.Typeface(), UiTheme.ModernFont ? 13 : 12, ink);
@@ -225,7 +276,8 @@ internal sealed class LunaFrame : Decorator
                 context.DrawRectangle(ModernButtonPressed, null, item, 4, 4);
             else if (i == _hoverMenu)
                 context.DrawRectangle(ModernButtonHover, null, item, 4, 4);
-            context.DrawText(text, new Point(item.X + (item.Width - text.Width) / 2, item.Y + (item.Height - text.Height) / 2));
+            context.DrawText(text,
+                new Point(item.X + (item.Width - text.Width) / 2, item.Y + (item.Height - text.Height) / 2));
             _menuBounds.Add((Menus[i], item));
             x = item.Right + 2;
         }
@@ -234,7 +286,7 @@ internal sealed class LunaFrame : Decorator
     private static void DrawIcon(DrawingContext context, Rect r)
     {
         // Pardeh's logo (or the personal picture in the data folder).
-        FullMode.PardehLogo.Draw(context, r);
+        PardehLogo.Draw(context, r);
     }
 
     private static void DrawClassicButton(DrawingContext context, int index, Rect r, bool hover)
@@ -247,23 +299,27 @@ internal sealed class LunaFrame : Decorator
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Color.Parse(light), 0), new GradientStop(Color.Parse(dark), 1) },
+            GradientStops = { new GradientStop(Color.Parse(light), 0), new GradientStop(Color.Parse(dark), 1) }
         };
-        context.DrawRectangle(face, new Pen(Brushes.White, 1), r.Deflate(0.5), 3, 3);
+        context.DrawRectangle(face, new Pen(Brushes.White), r.Deflate(0.5), 3, 3);
         var glyph = new Pen(Brushes.White, 2);
         var c = r.Center;
+
         switch (index)
         {
             case 0:
                 context.FillRectangle(Brushes.White, new Rect(r.X + 5, r.Bottom - 8, 7, 3));
+
                 break;
             case 1:
-                context.DrawRectangle(null, new Pen(Brushes.White, 1), new Rect(r.X + 5.5, r.Y + 5.5, 10, 10));
+                context.DrawRectangle(null, new Pen(Brushes.White), new Rect(r.X + 5.5, r.Y + 5.5, 10, 10));
                 context.FillRectangle(Brushes.White, new Rect(r.X + 5, r.Y + 5, 11, 3));
+
                 break;
             default:
                 context.DrawLine(glyph, new Point(c.X - 4, c.Y - 4), new Point(c.X + 4, c.Y + 4));
                 context.DrawLine(glyph, new Point(c.X + 4, c.Y - 4), new Point(c.X - 4, c.Y + 4));
+
                 break;
         }
     }
@@ -297,21 +353,23 @@ internal sealed class LunaFrame : Decorator
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && e.GetPosition(this).Y < CaptionHeight)
         {
             Command?.Invoke("titleMenu", e);
             e.Handled = true;
+
             return;
         }
 
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         var p = e.GetPosition(this);
+
         if (Child is { } child && child.Bounds.Contains(p))
             return;
 
         for (var i = 0; i < 3; i++)
-        {
             if (ButtonRect(i).Contains(p))
             {
                 // Like Windows: the button acts when released over it; dragging off cancels.
@@ -319,9 +377,9 @@ internal sealed class LunaFrame : Decorator
                 e.Pointer.Capture(this);
                 InvalidateVisual();
                 e.Handled = true;
+
                 return;
             }
-        }
 
         if (_menuBounds.FindIndex(m => m.Bounds.Contains(p)) is >= 0 and var menu)
         {
@@ -331,6 +389,7 @@ internal sealed class LunaFrame : Decorator
             else
                 OpenMenu(menu);
             e.Handled = true;
+
             return;
         }
 
@@ -344,6 +403,7 @@ internal sealed class LunaFrame : Decorator
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+
         if (_pressedButton < 0)
             return;
         var button = _pressedButton;
@@ -371,4 +431,5 @@ internal sealed class LunaFrame : Decorator
         _openMenu = -1;
         InvalidateVisual();
     }
+
 }

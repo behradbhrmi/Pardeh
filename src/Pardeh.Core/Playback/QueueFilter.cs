@@ -1,21 +1,40 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: QueueFilter.cs
+// 
+// ====================================================
+
+using Pardeh.Core.Library;
+
 namespace Pardeh.Core.Playback;
 
 /// <summary>
-/// What a list showing the queue hides: rows that do not contain the text (title, artist, album) and, optionally, rows that are not
-/// favourites. Display only: the queue itself, its order and the playing item never change. Matching ignores case and kana /
-/// width differences, and Arabic yeh / kaf variants and Persian digits are folded (see <see cref="Library.TrackSort.SortText"/>).
+///     What a list showing the queue hides: rows that do not contain the text (title, artist, album) and, optionally, rows
+///     that are not
+///     favourites. Display only: the queue itself, its order and the playing item never change. Matching ignores case and
+///     kana /
+///     width differences, and Arabic yeh / kaf variants and Persian digits are folded (see
+///     <see cref="Library.TrackSort.SortText" />).
 /// </summary>
 public sealed class QueueFilter
 {
-    private string _text = string.Empty;
+
     private bool _favoritesOnly;
+
+    private string _text = string.Empty;
 
     public string Text
     {
         get => _text;
+
         set
         {
             value = (value ?? string.Empty).Trim();
+
             if (value == _text)
                 return;
             _text = value;
@@ -26,6 +45,7 @@ public sealed class QueueFilter
     public bool FavoritesOnly
     {
         get => _favoritesOnly;
+
         set
         {
             if (value == _favoritesOnly)
@@ -53,8 +73,9 @@ public sealed class QueueFilter
     {
         if (_favoritesOnly && !isFavorite)
             return false;
+
         return _text.Length == 0 || Contains(item.Name, _text) || Contains(item.GetAttribute("Author"), _text)
-            || Contains(item.GetAttribute("Album"), _text);
+               || Contains(item.GetAttribute("Album"), _text);
     }
 
     /// <summary>Case-insensitive "contains" on folded text (culture-independent).</summary>
@@ -62,8 +83,13 @@ public sealed class QueueFilter
     {
         if (string.IsNullOrEmpty(haystack))
             return false;
+
         return Fold(haystack).Contains(Fold(needle), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Fold(string text) => Library.TrackSort.Fold(text);
+    private static string Fold(string text)
+    {
+        return TrackSort.Fold(text);
+    }
+
 }

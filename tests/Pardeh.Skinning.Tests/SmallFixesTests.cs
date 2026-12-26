@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: SmallFixesTests.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;

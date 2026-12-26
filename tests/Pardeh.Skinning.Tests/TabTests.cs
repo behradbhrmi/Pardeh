@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: TabTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.LyricsKit;
 using Pardeh.Core.Playback;
 

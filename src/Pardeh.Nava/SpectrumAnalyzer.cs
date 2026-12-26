@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nava
+// 
+// > FileName: SpectrumAnalyzer.cs
+// 
+// ====================================================
+
 using NAudio.Dsp;
 
 namespace Pardeh.Nava;
@@ -5,20 +15,31 @@ namespace Pardeh.Nava;
 /// <summary>Keeps the most recent mono samples and turns them into log-spaced spectrum bands on demand.</summary>
 public sealed class SpectrumAnalyzer
 {
-    private const int FftExponent = 11;               // 2048-point FFT
+
+    private const int FftExponent = 11; // 2048-point FFT
+
     private const int FftSize = 1 << FftExponent;
 
-    private readonly float[] _ring = new float[FftSize];
-    private readonly Complex[] _fft = new Complex[FftSize];
-    private readonly Lock _lock = new();
-    private readonly int _sampleRate;
-    private int _writePosition;
-
     // The window never changes: working out its 2048 cosines again on every call was most of the cost before the transform.
-    private static readonly float[] Window = [.. Enumerable.Range(0, FftSize).Select(i => (float)FastFourierTransform.HannWindow(i, FftSize))];
+    private static readonly float[] Window =
+        [.. Enumerable.Range(0, FftSize).Select(i => (float)FastFourierTransform.HannWindow(i, FftSize))];
+
+    private readonly Complex[] _fft = new Complex[FftSize];
+
+    private readonly Lock _lock = new();
+
+    private readonly float[] _ring = new float[FftSize];
+
+    private readonly int _sampleRate;
+
     private (int First, int End)[] _bins = []; // the FFT bins of each band, for the last number of bands asked for
 
-    public SpectrumAnalyzer(int sampleRate) => _sampleRate = sampleRate;
+    private int _writePosition;
+
+    public SpectrumAnalyzer(int sampleRate)
+    {
+        _sampleRate = sampleRate;
+    }
 
     /// <summary>Called from the audio thread with interleaved samples.</summary>
     public void Write(ReadOnlySpan<float> interleaved, int channels)
@@ -40,6 +61,7 @@ public sealed class SpectrumAnalyzer
     public void CopyWaveform(Span<float> samples)
     {
         var count = Math.Min(samples.Length, FftSize);
+
         lock (_lock)
         {
             for (var i = 0; i < count; i++)
@@ -47,7 +69,7 @@ public sealed class SpectrumAnalyzer
         }
     }
 
-    /// <summary>Fills <paramref name="bands"/> with values in 0 – 1, log-spaced from 40 Hz to 16 kHz.</summary>
+    /// <summary>Fills <paramref name="bands" /> with values in 0 – 1, log-spaced from 40 Hz to 16 kHz.</summary>
     public void Compute(Span<float> bands)
     {
         lock (_lock)
@@ -63,11 +85,13 @@ public sealed class SpectrumAnalyzer
         FastFourierTransform.FFT(true, FftExponent, _fft);
 
         var count = bands.Length;
+
         if (count == 0)
             return;
 
         if (_bins.Length != count)
             _bins = BandBins(count);
+
         for (var b = 0; b < count; b++)
         {
             var (i0, i1) = _bins[b];
@@ -87,6 +111,7 @@ public sealed class SpectrumAnalyzer
         const double minFreq = 40, maxFreq = 16000;
         var binWidth = (double)_sampleRate / FftSize;
         var bins = new (int, int)[count];
+
         for (var b = 0; b < count; b++)
         {
             var f0 = minFreq * Math.Pow(maxFreq / minFreq, (double)b / count);
@@ -97,4 +122,5 @@ public sealed class SpectrumAnalyzer
 
         return bins;
     }
+
 }

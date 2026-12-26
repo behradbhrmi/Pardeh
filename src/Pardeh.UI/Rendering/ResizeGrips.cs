@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: ResizeGrips.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -6,15 +16,21 @@ using Avalonia.Rendering;
 namespace Pardeh.UI.Rendering;
 
 /// <summary>
-/// The borders of a window that has none of its own: lies over the whole window and takes only a thin strip along its
-/// edges, where a drag resizes the window. Everywhere else the pointer goes to what is underneath.
+///     The borders of a window that has none of its own: lies over the whole window and takes only a thin strip along its
+///     edges, where a drag resizes the window. Everywhere else the pointer goes to what is underneath.
 /// </summary>
 internal sealed class ResizeGrips : Control, ICustomHitTest
 {
+
     /// <summary>How far in from an edge the strip reaches, and how far along it from a corner a drag takes both edges.</summary>
     internal const double Thickness = 5, Corner = 16;
 
     private WindowEdge? _edge;
+
+    public bool HitTest(Point point)
+    {
+        return EdgeAt(point, Bounds.Size) is not null;
+    }
 
     /// <summary>A left press on a border.</summary>
     public event Action<WindowEdge, PointerPressedEventArgs>? Grabbed;
@@ -26,6 +42,7 @@ internal sealed class ResizeGrips : Control, ICustomHitTest
             return null;
         bool left = p.X < Thickness, right = p.X >= size.Width - Thickness;
         bool top = p.Y < Thickness, bottom = p.Y >= size.Height - Thickness;
+
         if (!(left || right || top || bottom))
             return null;
 
@@ -44,11 +61,9 @@ internal sealed class ResizeGrips : Control, ICustomHitTest
             (true, _, _, _) => WindowEdge.North,
             (_, true, _, _) => WindowEdge.South,
             (_, _, true, _) => WindowEdge.West,
-            _ => WindowEdge.East,
+            _ => WindowEdge.East
         };
     }
-
-    public bool HitTest(Point point) => EdgeAt(point, Bounds.Size) is not null;
 
     protected override void OnPointerEntered(PointerEventArgs e)
     {
@@ -65,6 +80,7 @@ internal sealed class ResizeGrips : Control, ICustomHitTest
     private void Point(PointerEventArgs e)
     {
         var edge = EdgeAt(e.GetPosition(this), Bounds.Size);
+
         if (edge is null || edge == _edge)
             return;
         _edge = edge;
@@ -77,17 +93,20 @@ internal sealed class ResizeGrips : Control, ICustomHitTest
             WindowEdge.NorthWest => StandardCursorType.TopLeftCorner,
             WindowEdge.NorthEast => StandardCursorType.TopRightCorner,
             WindowEdge.SouthWest => StandardCursorType.BottomLeftCorner,
-            _ => StandardCursorType.BottomRightCorner,
+            _ => StandardCursorType.BottomRightCorner
         });
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && EdgeAt(e.GetPosition(this), Bounds.Size) is { } edge)
+
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            EdgeAt(e.GetPosition(this), Bounds.Size) is { } edge)
         {
             e.Handled = true;
             Grabbed?.Invoke(edge, e);
         }
     }
+
 }

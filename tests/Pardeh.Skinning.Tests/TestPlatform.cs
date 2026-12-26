@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: TestPlatform.cs
+// 
+// ====================================================
+
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using Avalonia;

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: PlaylistStore.cs
+// 
+// ====================================================
+
 using System.Text;
 
 namespace Pardeh.Core.Library;
@@ -8,6 +18,7 @@ public sealed record PlaylistLine(string Playlist, int Line, string Text);
 /// <summary>"My Playlists": playlists saved as .m3u8 files in one folder.</summary>
 public sealed class PlaylistStore(string folder)
 {
+
     public string Folder { get; } = folder;
 
     /// <summary>Names of the saved playlists, alphabetically.</summary>
@@ -18,7 +29,8 @@ public sealed class PlaylistStore(string folder)
             try
             {
                 return Directory.Exists(Folder)
-                    ? Directory.EnumerateFiles(Folder, "*.m3u8").Select(Path.GetFileNameWithoutExtension).OfType<string>()
+                    ? Directory.EnumerateFiles(Folder, "*.m3u8").Select(Path.GetFileNameWithoutExtension)
+                        .OfType<string>()
                         .Order(StringComparer.CurrentCultureIgnoreCase).ToList()
                     : [];
             }
@@ -35,8 +47,10 @@ public sealed class PlaylistStore(string folder)
         try
         {
             var path = PathFor(name);
+
             return File.Exists(path)
-                ? File.ReadAllLines(path, Encoding.UTF8).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList()
+                ? File.ReadAllLines(path, Encoding.UTF8).Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith('#')).ToList()
                 : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -52,10 +66,14 @@ public sealed class PlaylistStore(string folder)
     }
 
     /// <summary>
-    /// Adds a source at the end of a playlist, creating it if needed. Unlike <see cref="Save"/> it keeps the comment lines
-    /// already in the file.
+    ///     Adds a source at the end of a playlist, creating it if needed. Unlike <see cref="Save" /> it keeps the comment
+    ///     lines
+    ///     already in the file.
     /// </summary>
-    public void Append(string name, string source) => Append(name, [source]);
+    public void Append(string name, string source)
+    {
+        Append(name, [source]);
+    }
 
     public void Append(string name, IEnumerable<string> sources)
     {
@@ -68,7 +86,10 @@ public sealed class PlaylistStore(string folder)
     }
 
     /// <summary>The playlist's file.</summary>
-    public string FilePath(string name) => PathFor(name);
+    public string FilePath(string name)
+    {
+        return PathFor(name);
+    }
 
     /// <summary>Renames a playlist. False, with nothing changed, when it is gone or another one has the new name.</summary>
     public bool Rename(string name, string newName)
@@ -76,9 +97,11 @@ public sealed class PlaylistStore(string folder)
         var from = PathFor(name);
         var to = PathFor(newName);
         var onlyCase = string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
+
         if (!File.Exists(from) || (!onlyCase && File.Exists(to)))
             return false;
         File.Move(from, to);
+
         return true;
     }
 
@@ -86,6 +109,7 @@ public sealed class PlaylistStore(string folder)
     public string? Duplicate(string name)
     {
         var from = PathFor(name);
+
         if (!File.Exists(from))
             return null;
         var number = 2;
@@ -93,6 +117,7 @@ public sealed class PlaylistStore(string folder)
             number++;
         var copy = $"{name} ({number})";
         File.Copy(from, PathFor(copy));
+
         return copy;
     }
 
@@ -100,6 +125,7 @@ public sealed class PlaylistStore(string folder)
     public IReadOnlyList<PlaylistLine> FindEntries(string source)
     {
         var found = new List<PlaylistLine>();
+
         foreach (var name in Names)
         {
             var lines = ReadLines(name);
@@ -111,17 +137,21 @@ public sealed class PlaylistStore(string folder)
         return found;
     }
 
-    /// <summary>Points the given entries at <paramref name="to"/>. Comments and other lines stay. Safe to run twice.</summary>
+    /// <summary>Points the given entries at <paramref name="to" />. Comments and other lines stay. Safe to run twice.</summary>
     public void Repoint(IEnumerable<PlaylistLine> entries, string from, string to)
     {
         foreach (var playlist in entries.GroupBy(e => e.Playlist))
         {
             var lines = ReadLines(playlist.Key);
             var changed = false;
+
             foreach (var entry in playlist)
             {
                 // The recorded line, or wherever the entry has moved to since.
-                var at = entry.Line < lines.Count && IsEntry(lines[entry.Line], from) ? entry.Line : lines.FindIndex(l => IsEntry(l, from));
+                var at = entry.Line < lines.Count && IsEntry(lines[entry.Line], from)
+                    ? entry.Line
+                    : lines.FindIndex(l => IsEntry(l, from));
+
                 if (at < 0 || lines[at] == to)
                     continue;
                 lines[at] = to;
@@ -134,9 +164,10 @@ public sealed class PlaylistStore(string folder)
     }
 
     /// <summary>
-    /// Gives lines that were repointed at <paramref name="from"/> their own entry back, only at their recorded places: a
-    /// playlist may list <paramref name="from"/> elsewhere in its own right. A line that has moved since is found by counting,
-    /// and nothing changes when it has been put back already. Safe to run twice.
+    ///     Gives lines that were repointed at <paramref name="from" /> their own entry back, only at their recorded places: a
+    ///     playlist may list <paramref name="from" /> elsewhere in its own right. A line that has moved since is found by
+    ///     counting,
+    ///     and nothing changes when it has been put back already. Safe to run twice.
     /// </summary>
     public void PointBack(IEnumerable<PlaylistLine> entries, string from, string to)
     {
@@ -145,11 +176,15 @@ public sealed class PlaylistStore(string folder)
             var lines = ReadLines(playlist.Key);
             var wanted = playlist.Count() - lines.Count(l => IsEntry(l, to));
             var changed = false;
+
             foreach (var entry in playlist.OrderBy(e => e.Line))
             {
                 if (wanted <= 0)
                     break;
-                var at = entry.Line < lines.Count && IsEntry(lines[entry.Line], from) ? entry.Line : lines.FindIndex(l => IsEntry(l, from));
+                var at = entry.Line < lines.Count && IsEntry(lines[entry.Line], from)
+                    ? entry.Line
+                    : lines.FindIndex(l => IsEntry(l, from));
+
                 if (at < 0)
                     continue;
                 lines[at] = to;
@@ -173,7 +208,7 @@ public sealed class PlaylistStore(string folder)
         }
     }
 
-    /// <summary>Puts removed entries back at their old lines (as <paramref name="source"/>). Safe to run twice.</summary>
+    /// <summary>Puts removed entries back at their old lines (as <paramref name="source" />). Safe to run twice.</summary>
     public void InsertEntries(IEnumerable<PlaylistLine> entries, string source)
     {
         foreach (var playlist in entries.GroupBy(e => e.Playlist))
@@ -182,6 +217,7 @@ public sealed class PlaylistStore(string folder)
                 continue; // the playlist was deleted since
             var lines = ReadLines(playlist.Key);
             var missing = playlist.Count() - lines.Count(l => IsEntry(l, source));
+
             if (missing <= 0)
                 continue;
             foreach (var entry in playlist.OrderBy(e => e.Line).Take(missing))
@@ -193,12 +229,15 @@ public sealed class PlaylistStore(string folder)
     private static bool IsEntry(string line, string source)
     {
         var text = line.Trim();
-        return text.Length > 0 && !text.StartsWith('#') && string.Equals(text, source, StringComparison.OrdinalIgnoreCase);
+
+        return text.Length > 0 && !text.StartsWith('#') &&
+               string.Equals(text, source, StringComparison.OrdinalIgnoreCase);
     }
 
     private List<string> ReadLines(string name)
     {
         var path = PathFor(name);
+
         return File.Exists(path) ? [.. File.ReadAllLines(path, Encoding.UTF8)] : [];
     }
 
@@ -207,7 +246,7 @@ public sealed class PlaylistStore(string folder)
         var path = PathFor(name);
         var temp = path + ".tmp";
         File.WriteAllLines(temp, lines, new UTF8Encoding(false));
-        File.Move(temp, path, overwrite: true);
+        File.Move(temp, path, true);
     }
 
     public void Delete(string name)
@@ -220,6 +259,8 @@ public sealed class PlaylistStore(string folder)
     private string PathFor(string name)
     {
         var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+
         return Path.Combine(Folder, (safe.Length == 0 ? "Playlist" : safe) + ".m3u8");
     }
+
 }

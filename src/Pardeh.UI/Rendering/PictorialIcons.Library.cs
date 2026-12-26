@@ -1,9 +1,21 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PictorialIcons.Library.cs
+// 
+// ====================================================
+
 namespace Pardeh.UI.Rendering;
 
 /// <summary>The glossy pictorial icons of the Library sort / filter bar and the favourite heart (XP-era looks only).</summary>
 internal static partial class PictorialIcons
 {
-    private const string HeartShape = "M 50,91 C 22,70 5,52 5,33 C 5,19 16,9 30,9 C 39,9 46,14 50,21 C 54,14 61,9 70,9 C 84,9 95,19 95,33 C 95,52 78,70 50,91 Z";
+
+    private const string HeartShape =
+        "M 50,91 C 22,70 5,52 5,33 C 5,19 16,9 30,9 C 39,9 46,14 50,21 C 54,14 61,9 70,9 C 84,9 95,19 95,33 C 95,52 78,70 50,91 Z";
 
     /// <summary>A red glossy heart: a favourite.</summary>
     private static void Heart(Sheet s)
@@ -29,6 +41,10 @@ internal static partial class PictorialIcons
     /// <summary>A funnel: filter.</summary>
     private static void Funnel(Sheet s)
     {
-        s.Obj(Geo("M 6,12 Q 6,6 13,6 L 87,6 Q 94,6 94,12 Q 94,17 89,22 L 62,50 L 62,90 L 38,97 L 38,50 L 11,22 Q 6,17 6,12 Z"), Blue, 4.2);
+        s.Obj(
+            Geo(
+                "M 6,12 Q 6,6 13,6 L 87,6 Q 94,6 94,12 Q 94,17 89,22 L 62,50 L 62,90 L 38,97 L 38,50 L 11,22 Q 6,17 6,12 Z"),
+            Blue, 4.2);
     }
+
 }

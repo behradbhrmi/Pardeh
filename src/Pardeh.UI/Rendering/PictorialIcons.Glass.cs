@@ -1,18 +1,35 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PictorialIcons.Glass.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace Pardeh.UI.Rendering;
 
 /// <summary>
-/// The Pardeh Glass icon families, redrawn from the Collage / Showcase references (vector, 100 x 100 sheet):
-/// "t_*" glass tiles (a glossy blue rounded square with a pale glossy glyph: the Library rows), "b_*" the large Browse icons,
-/// "s_*" the pale-blue glossy Settings icons, "g_*" the loose icons (iridescent CD, yellow folder, gold star, pale gear, blue i / ? balls).
+///     The Pardeh Glass icon families, redrawn from the Collage / Showcase references (vector, 100 x 100 sheet):
+///     "t_*" glass tiles (a glossy blue rounded square with a pale glossy glyph: the Library rows), "b_*" the large Browse
+///     icons,
+///     "s_*" the pale-blue glossy Settings icons, "g_*" the loose icons (iridescent CD, yellow folder, gold star, pale
+///     gear, blue i / ? balls).
 /// </summary>
 internal static partial class PictorialIcons
 {
+
     private static readonly Pal PaleBlue = new("#F6FBFF", "#C6E0FB", "#8DB9F0", "#FFFFFF");
+
     private static readonly Pal BrowseBlue = new("#D2EAFF", "#79B9F8", "#3D86E4", "#2A62C4");
+
     private static readonly Pal BallBlue = new("#8CCBFF", "#2F82F2", "#0B47C0", "#082F8C");
+
     private static readonly Pal GearPale = new("#F1F7FF", "#BBD0F0", "#86A6DC", "#5F82C4");
 
     private static readonly Dictionary<string, Action<Sheet>> GlassIcons = new()
@@ -26,21 +43,54 @@ internal static partial class PictorialIcons
         ["t_cd"] = s => Tile(s, GlyphCd),
         ["t_tag"] = s => Tile(s, GlyphTag),
         ["t_list"] = s => Tile(s, GlyphBars),
-        ["t_star"] = s => Tile(s, g => { using (g.Placed(0.6, 20, 18)) Star(g); }),
-        ["t_heart"] = s => Tile(s, g => { using (g.Placed(0.6, 20, 20)) Heart(g); }),
+        ["t_star"] = s => Tile(s, g =>
+        {
+            using (g.Placed(0.6, 20, 18))
+            {
+                Star(g);
+            }
+        }),
+        ["t_heart"] = s => Tile(s, g =>
+        {
+            using (g.Placed(0.6, 20, 20))
+            {
+                Heart(g);
+            }
+        }),
         ["t_clock"] = s => Tile(s, GlyphClock),
         ["t_play"] = s => Tile(s, g => g.Pale(Geo("M 36,27 L 74,50 L 36,73 Z"), 7)),
         ["t_radio"] = s => Tile(s, GlyphRadio),
-        ["t_folder"] = s => Tile(s, g => { using (g.Placed(0.62, 19, 21)) FolderYellow(g); }),
+        ["t_folder"] = s => Tile(s, g =>
+        {
+            using (g.Placed(0.62, 19, 21))
+            {
+                FolderYellow(g);
+            }
+        }),
         ["t_addfolder"] = s => Tile(s, g =>
         {
             using (g.Placed(0.56, 15, 17))
+            {
                 FolderYellow(g);
+            }
+
             g.Obj(Ell(70, 70, 17, 17), Green, 3, halo: false);
             g.Line("M 70,61 L 70,79 M 61,70 L 79,70", "#FFFFFF", 6);
         }),
-        ["t_phone"] = s => Tile(s, g => { using (g.Placed(0.62, 19, 19)) PhoneMusic(g); }),
-        ["t_trophy"] = s => Tile(s, g => { using (g.Placed(0.6, 20, 19)) Trophy(g); }),
+        ["t_phone"] = s => Tile(s, g =>
+        {
+            using (g.Placed(0.62, 19, 19))
+            {
+                PhoneMusic(g);
+            }
+        }),
+        ["t_trophy"] = s => Tile(s, g =>
+        {
+            using (g.Placed(0.6, 20, 19))
+            {
+                Trophy(g);
+            }
+        }),
         ["t_newnote"] = s => Tile(s, g =>
         {
             PaleAt(g, NoteShape(), 0.17, 17, 18);
@@ -48,7 +98,13 @@ internal static partial class PictorialIcons
             g.Line("M 70,22 L 70,38 M 62,30 L 78,30", "#FFFFFF", 5);
         }),
 
-        ["b_music"] = s => { using (s.Placed(0.26, 12, 4)) s.Obj(NoteShape(), BrowseBlue, 9, halo: false); },
+        ["b_music"] = s =>
+        {
+            using (s.Placed(0.26, 12, 4))
+            {
+                s.Obj(NoteShape(), BrowseBlue, 9, halo: false);
+            }
+        },
         ["b_video"] = BrowseVideo,
         ["b_pictures"] = BrowsePictures,
         ["b_radio"] = BrowseRadio,
@@ -61,10 +117,14 @@ internal static partial class PictorialIcons
         ["s_film"] = SettingsVideo,
         ["s_speaker"] = SettingsSpeaker,
         ["s_palette"] = SettingsWheel,
-        ["s_info"] = s => InfoBall(s, pale: true),
+        ["s_info"] = s => InfoBall(s, true),
         ["s_brush"] = SettingsBrush,
         ["s_pages"] = SettingsPages,
-        ["s_library"] = s => s.Pale(Geo("M 8,24 Q 8,19 13,19 L 37,19 Q 41,19 44,23 L 48,29 L 87,29 Q 92,29 92,34 L 92,80 Q 92,85 87,85 L 13,85 Q 8,85 8,80 Z"), 3),
+        ["s_library"] = s =>
+            s.Pale(
+                Geo(
+                    "M 8,24 Q 8,19 13,19 L 37,19 Q 41,19 44,23 L 48,29 L 87,29 Q 92,29 92,34 L 92,80 Q 92,85 87,85 L 13,85 Q 8,85 8,80 Z"),
+                3),
         ["s_equalizer"] = SettingsEqualizer,
 
         ["g_cd"] = CdIridescent,
@@ -72,21 +132,27 @@ internal static partial class PictorialIcons
         ["g_addfolder"] = s =>
         {
             using (s.Placed(0.88, 0, 4))
+            {
                 FolderYellow(s);
+            }
+
             s.Obj(Ell(73, 73, 23, 23), Green, 4);
             s.Line("M 73,62 L 73,84 M 62,73 L 84,73", "#FFFFFF", 8);
         },
         ["g_star"] = StarGold,
         ["g_gear"] = s => s.Obj(WithHoles(GearShape(), Ell(50, 50, 15, 15)), GearPale, 3.4),
-        ["g_info"] = s => InfoBall(s, pale: false),
-        ["g_help"] = HelpBall,
+        ["g_info"] = s => InfoBall(s, false),
+        ["g_help"] = HelpBall
     };
+
+    private static readonly IBrush TileShadow = new ImmutableSolidColorBrush(Color.FromArgb(90, 2, 14, 70));
 
     /// <summary>The icon key to use on Pardeh Glass (a glossy family), or the key itself.</summary>
     public static string ForGlass(string key, bool settings = false)
     {
         if (settings && GlassIcons.ContainsKey("s_" + key))
             return "s_" + key;
+
         return GlassIcons.ContainsKey("g_" + key) ? "g_" + key : key;
     }
 
@@ -94,49 +160,75 @@ internal static partial class PictorialIcons
     public static string TileOf(string glyphOrKey)
     {
         var key = Resolve(glyphOrKey);
+
         if (key == "clock")
             return "t_play"; // the "Recently played" glyph
-        return GlassIcons.ContainsKey("t_" + key) ? "t_" + key : key switch { "film" => "t_play", "library" => "t_folder", "picture" => "t_folder", _ => "t_note" };
+
+        return GlassIcons.ContainsKey("t_" + key)
+            ? "t_" + key
+            : key switch { "film" => "t_play", "library" => "t_folder", "picture" => "t_folder", _ => "t_note" };
     }
 
     // ---- shared pieces ------------------------------------------------------------------------
 
     /// <summary>The note of the references (beam, two stems, two tilted heads) in a 300 x 350 box.</summary>
-    private static Geometry NoteShape() => Group(
-        Geo("M 103,92 L 297,2 L 297,240 L 270,240 L 270,76 L 130,140 L 130,300 L 103,300 Z"),
-        Ell(70, 305, 68, 44, -18),
-        Ell(240, 262, 60, 42, -18));
+    private static Geometry NoteShape()
+    {
+        return Group(
+            Geo("M 103,92 L 297,2 L 297,240 L 270,240 L 270,76 L 130,140 L 130,300 L 103,300 Z"),
+            Ell(70, 305, 68, 44, -18),
+            Ell(240, 262, 60, 42, -18));
+    }
 
     /// <summary>The note shape for a large control (Library backdrop): returns the geometry, 300 x 350.</summary>
-    public static Geometry BigNote() => NoteShape();
+    public static Geometry BigNote()
+    {
+        return NoteShape();
+    }
 
     private static void PaleAt(Sheet s, Geometry geo, double scale, double x, double y)
     {
         using (s.Placed(scale, x, y))
-            s.Pale(geo, 0);
+        {
+            s.Pale(geo);
+        }
     }
-
-    private static readonly IBrush TileShadow = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(90, 2, 14, 70));
 
     private static void Tile(Sheet s, Action<Sheet> glyph)
     {
         var tile = RR(7, 7, 86, 86, 19);
+
         using (s.G.PushTransform(Matrix.CreateTranslation(0, 3)))
+        {
             s.G.DrawGeometry(_tint ? new SolidColorBrush(K(90, 2, 14, 70)) : TileShadow, null, tile);
+        }
+
         s.G.DrawGeometry(null, PenOf("#0B2F8E", 2.6), tile);
         var b = tile.Bounds;
         s.G.DrawGeometry(new LinearGradientBrush
         {
-            StartPoint = new RelativePoint(b.Center.X, b.Top, RelativeUnit.Absolute), EndPoint = new RelativePoint(b.Center.X, b.Bottom, RelativeUnit.Absolute),
-            GradientStops = { new GradientStop(K("#62AEFF"), 0), new GradientStop(K("#3380EE"), 0.5), new GradientStop(K("#2058CE"), 1) },
+            StartPoint = new RelativePoint(b.Center.X, b.Top, RelativeUnit.Absolute),
+            EndPoint = new RelativePoint(b.Center.X, b.Bottom, RelativeUnit.Absolute),
+            GradientStops =
+            {
+                new GradientStop(K("#62AEFF"), 0), new GradientStop(K("#3380EE"), 0.5),
+                new GradientStop(K("#2058CE"), 1)
+            }
         }, null, tile);
+
         using (s.G.PushGeometryClip(tile))
         {
             // a soft lit corner at the top left and a gentle bevel
             s.G.DrawEllipse(new RadialGradientBrush
             {
-                Center = new RelativePoint(0.2, 0.15, RelativeUnit.Relative), GradientOrigin = new RelativePoint(0.2, 0.15, RelativeUnit.Relative), RadiusX = RelativeScalar.Parse("80%"), RadiusY = RelativeScalar.Parse("80%"),
-                GradientStops = { new GradientStop(Color.FromArgb(120, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0, 255, 255, 255), 1) },
+                Center = new RelativePoint(0.2, 0.15, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.2, 0.15, RelativeUnit.Relative),
+                RadiusX = RelativeScalar.Parse("80%"), RadiusY = RelativeScalar.Parse("80%"),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(120, 255, 255, 255), 0),
+                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 1)
+                }
             }, null, new Point(20, 20), 70, 70);
             s.G.DrawRectangle(Solid("#FFFFFF", 28), null, new Rect(7, 7, 86, 30));
         }
@@ -147,7 +239,7 @@ internal static partial class PictorialIcons
 
     private static void GlyphCd(Sheet s)
     {
-        s.Pale(Ell(50, 50, 31, 31), 0);
+        s.Pale(Ell(50, 50, 31, 31));
         s.G.DrawEllipse(null, PenOf("#FFFFFF", 1.8, 150), new Point(50, 50), 23, 23);
         s.G.DrawEllipse(Solid("#4C86DA"), null, new Point(50, 50), 12, 12);
         s.G.DrawEllipse(Solid("#A9CBF6"), null, new Point(50, 50), 8, 8);
@@ -158,23 +250,26 @@ internal static partial class PictorialIcons
     {
         using (s.Rotated(-40))
         {
-            s.Pale(WithHoles(Geo("M 38,22 L 62,22 Q 67,22 67,27 L 67,70 Q 67,76 62,76 L 38,76 Q 33,76 33,70 L 33,27 Q 33,22 38,22 Z"), Ell(50,33,4.5,4.5)), 0);
+            s.Pale(WithHoles(
+                Geo(
+                    "M 38,22 L 62,22 Q 67,22 67,27 L 67,70 Q 67,76 62,76 L 38,76 Q 33,76 33,70 L 33,27 Q 33,22 38,22 Z"),
+                Ell(50, 33, 4.5, 4.5)));
             s.Line("M 40,50 L 60,50 M 40,60 L 60,60", "#4C86DA", 3.4);
         }
     }
 
     private static void GlyphBars(Sheet s)
     {
-        s.Pale(RR(24, 27, 54, 11, 5.5), 0);
-        s.Pale(RR(24, 45, 54, 11, 5.5), 0);
-        s.Pale(RR(24, 63, 44, 11, 5.5), 0);
-        s.Pale(Ell(26, 32.5, 8, 7), 0);
-        s.Pale(Ell(26, 68.5, 8, 7), 0);
+        s.Pale(RR(24, 27, 54, 11, 5.5));
+        s.Pale(RR(24, 45, 54, 11, 5.5));
+        s.Pale(RR(24, 63, 44, 11, 5.5));
+        s.Pale(Ell(26, 32.5, 8, 7));
+        s.Pale(Ell(26, 68.5, 8, 7));
     }
 
     private static void GlyphClock(Sheet s)
     {
-        s.Pale(Ell(50, 50, 31, 31), 0);
+        s.Pale(Ell(50, 50, 31, 31));
         s.G.DrawEllipse(Solid("#3F7BDB"), null, new Point(50, 50), 23.5, 23.5);
         s.G.DrawEllipse(Solid("#E9F4FF"), null, new Point(50, 50), 21, 21);
         s.Line("M 50,50 L 50,34 M 50,50 L 62,57", "#2E64C8", 4.4);
@@ -182,7 +277,7 @@ internal static partial class PictorialIcons
 
     private static void GlyphRadio(Sheet s)
     {
-        s.Pale(Ell(50, 50, 7, 7), 0);
+        s.Pale(Ell(50, 50, 7, 7));
         s.G.DrawGeometry(null, PenOf("#EAF5FF", 6), Geo("M 33,34 Q 22,50 33,66 M 67,34 Q 78,50 67,66"));
         s.G.DrawGeometry(null, PenOf("#CFE6FC", 5), Geo("M 20,24 Q 4,50 20,76 M 80,24 Q 96,50 80,76"));
     }
@@ -193,18 +288,24 @@ internal static partial class PictorialIcons
 
     private static void FolderYellow(Sheet s)
     {
-        s.Obj(Geo("M 8,24 Q 8,19 13,19 L 37,19 Q 41,19 44,23 L 48,29 L 87,29 Q 92,29 92,34 L 92,80 Q 92,85 87,85 L 13,85 Q 8,85 8,80 Z"), new Pal("#F7D272", "#E8B243", "#C98A1E", "#9A6612"), 3.2, gloss: false, halo: false);
-        s.Obj(Geo("M 7,47 Q 7,42 13,42 L 91,42 Q 97,42 96,48 L 91,80 Q 90,86 84,86 L 13,86 Q 7,86 8,80 Z"), new Pal("#FFEFB4", "#FBD477", "#EDB442", "#B27C1C"), 3.2, halo: false);
+        s.Obj(
+            Geo(
+                "M 8,24 Q 8,19 13,19 L 37,19 Q 41,19 44,23 L 48,29 L 87,29 Q 92,29 92,34 L 92,80 Q 92,85 87,85 L 13,85 Q 8,85 8,80 Z"),
+            new Pal("#F7D272", "#E8B243", "#C98A1E", "#9A6612"), 3.2, false, false);
+        s.Obj(Geo("M 7,47 Q 7,42 13,42 L 91,42 Q 97,42 96,48 L 91,80 Q 90,86 84,86 L 13,86 Q 7,86 8,80 Z"),
+            new Pal("#FFEFB4", "#FBD477", "#EDB442", "#B27C1C"), 3.2, halo: false);
     }
 
     private static void StarGold(Sheet s)
     {
         var points = new List<string>();
+
         for (var i = 0; i < 10; i++)
         {
             var a = -Math.PI / 2 + i * Math.PI / 5;
             var r = i % 2 == 0 ? 46 : 21;
-            points.Add(FormattableString.Invariant($"{(i == 0 ? "M" : "L")} {50 + r * Math.Cos(a)},{54 + r * Math.Sin(a)}"));
+            points.Add(FormattableString.Invariant(
+                $"{(i == 0 ? "M" : "L")} {50 + r * Math.Cos(a)},{54 + r * Math.Sin(a)}"));
         }
 
         var star = Geo(string.Join(' ', points) + " Z");
@@ -215,7 +316,8 @@ internal static partial class PictorialIcons
     private static void CdIridescent(Sheet s)
     {
         var disc = Ell(50, 50, 44, 44);
-        s.Obj(disc, new Pal("#FFFFFF", "#EAF0FC", "#B8C9EC", "#6C86C4"), 3.2, gloss: false, halo: false);
+        s.Obj(disc, new Pal("#FFFFFF", "#EAF0FC", "#B8C9EC", "#6C86C4"), 3.2, false, false);
+
         using (s.G.PushGeometryClip(disc))
         {
             s.Fill(Geo("M 50,50 L 94,28 L 78,6 Z"), "#B9A2F0", 140);
@@ -226,21 +328,21 @@ internal static partial class PictorialIcons
         }
 
         s.G.DrawEllipse(null, PenOf("#FFFFFF", 2, 190), new Point(50, 50), 31, 31);
-        s.Obj(Ell(50, 50, 19, 19), new Pal("#B8D4F8", "#6C9AE0", "#3E6FC4", "#2C58A8"), 2.6, gloss: false, halo: false);
+        s.Obj(Ell(50, 50, 19, 19), new Pal("#B8D4F8", "#6C9AE0", "#3E6FC4", "#2C58A8"), 2.6, false, false);
         s.Fill(Ell(50, 50, 7, 7), "#2D58B4");
     }
 
     private static Geometry GearShape()
     {
         var points = new List<string>();
+
         for (var k = 0; k < 8; k++)
-        {
             foreach (var (deg, r) in new[] { (-14.0, 33.0), (-9.0, 45.0), (9.0, 45.0), (14.0, 33.0) })
             {
                 var a = (k * 45 + deg - 90) * Math.PI / 180;
-                points.Add(FormattableString.Invariant($"{(points.Count == 0 ? "M" : "L")} {50 + r * Math.Cos(a)},{50 + r * Math.Sin(a)}"));
+                points.Add(FormattableString.Invariant(
+                    $"{(points.Count == 0 ? "M" : "L")} {50 + r * Math.Cos(a)},{50 + r * Math.Sin(a)}"));
             }
-        }
 
         return Geo(string.Join(' ', points) + " Z");
     }
@@ -249,9 +351,10 @@ internal static partial class PictorialIcons
     {
         if (pale)
         {
-            s.Pale(Ell(50, 50, 42, 42), 0);
+            s.Pale(Ell(50, 50, 42, 42));
             s.Fill(Ell(50, 28, 7, 7), "#1D3F94");
             s.Fill(Geo("M 40,42 L 57,42 L 57,70 L 63,70 L 63,78 L 37,78 L 37,70 L 43,70 L 43,50 L 40,50 Z"), "#1D3F94");
+
             return;
         }
 
@@ -271,7 +374,8 @@ internal static partial class PictorialIcons
 
     private static void BrowseVideo(Sheet s)
     {
-        s.Obj(RR(8, 10, 84, 80, 8), new Pal("#1E55C4", "#1646AE", "#0D3190", "#58C0FF"), 3.2, gloss: false, halo: false);
+        s.Obj(RR(8, 10, 84, 80, 8), new Pal("#1E55C4", "#1646AE", "#0D3190", "#58C0FF"), 3.2, false, false);
+
         for (var i = 0; i < 6; i++)
         {
             s.Fill(RR(13, 17 + i * 12.5, 7, 7, 2), "#CFE8FF");
@@ -285,9 +389,10 @@ internal static partial class PictorialIcons
 
     private static void BrowsePictures(Sheet s)
     {
-        s.Obj(RR(6, 12, 88, 76, 5), new Pal("#F4F8FF", "#D6E2F6", "#A9BEE4", "#7C97CC"), 2.6, gloss: false, halo: false);
+        s.Obj(RR(6, 12, 88, 76, 5), new Pal("#F4F8FF", "#D6E2F6", "#A9BEE4", "#7C97CC"), 2.6, false, false);
         var inner = RR(14, 20, 72, 60, 2);
         s.FillV(inner, "#6FD0FF", "#2E8BEA");
+
         using (s.G.PushGeometryClip(inner))
         {
             s.Fill(Geo("M 20,34 Q 26,26 34,30 Q 40,24 48,32 L 20,36 Z"), "#FFFFFF", 235);
@@ -303,9 +408,10 @@ internal static partial class PictorialIcons
         s.Obj(RR(7, 28, 86, 60, 8), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 3, halo: false);
         var grille = RR(15, 38, 30, 40, 3);
         s.FillV(grille, "#7FA7DE", "#5D88CE");
-        s.G.DrawGeometry(null, PenOf("#4C78BC", 1.2), Geo("M 15,46 L 45,46 M 15,54 L 45,54 M 15,62 L 45,62 M 15,70 L 45,70 M 24,38 L 24,78 M 33,38 L 33,78"));
+        s.G.DrawGeometry(null, PenOf("#4C78BC", 1.2),
+            Geo("M 15,46 L 45,46 M 15,54 L 45,54 M 15,62 L 45,62 M 15,70 L 45,70 M 24,38 L 24,78 M 33,38 L 33,78"));
         s.G.DrawGeometry(null, PenOf("#4C78BC", 2), grille);
-        s.Obj(RR(54, 38, 28, 8, 4), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 2, gloss: false, halo: false);
+        s.Obj(RR(54, 38, 28, 8, 4), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 2, false, false);
         s.Obj(Ell(68, 63, 11, 11), new Pal("#F2F8FF", "#BFD8F7", "#7FA9E4", "#4A74B8"), 2.4, halo: false);
         s.Fill(Geo("M 65,58 L 74,63 L 65,68 Z"), "#4A74B8");
     }
@@ -323,16 +429,20 @@ internal static partial class PictorialIcons
     private static void BrowseTv(Sheet s)
     {
         s.G.DrawGeometry(null, PenOf("#BFDDFB", 3.4), Geo("M 36,22 L 26,8 M 64,22 L 74,8"));
-        s.Obj(RR(20, 80, 14, 9, 3), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 2, gloss: false, halo: false);
-        s.Obj(RR(66, 80, 14, 9, 3), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 2, gloss: false, halo: false);
+        s.Obj(RR(20, 80, 14, 9, 3), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 2, false, false);
+        s.Obj(RR(66, 80, 14, 9, 3), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 2, false, false);
         s.Obj(RR(6, 20, 88, 64, 10), new Pal("#E4F1FF", "#A9CEF6", "#6EA2E6", "#4A7EC8"), 3, halo: false);
         var screen = RR(14, 28, 56, 48, 6);
         s.FillV(screen, "#3F8BEA", "#0E3A9E");
+
         using (s.G.PushGeometryClip(screen))
+        {
             s.Fill(Geo("M 14,28 L 52,28 L 14,62 Z"), "#FFFFFF", 70);
+        }
+
         s.G.DrawGeometry(null, PenOf("#2F5EB8", 2.2), screen);
-        s.Obj(Ell(78, 40, 6, 6), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 1.8, gloss: false, halo: false);
-        s.Obj(Ell(78, 56, 6, 6), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 1.8, gloss: false, halo: false);
+        s.Obj(Ell(78, 40, 6, 6), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 1.8, false, false);
+        s.Obj(Ell(78, 56, 6, 6), new Pal("#F2F8FF", "#CFE3FA", "#9EC0EE", "#5A86C6"), 1.8, false, false);
         s.G.DrawGeometry(null, PenOf("#4C78BC", 1.8), Geo("M 74,67 L 82,67 M 74,72 L 82,72"));
         s.Obj(Ell(42, 52, 13, 13), Red, 2.6, halo: false);
     }
@@ -340,9 +450,9 @@ internal static partial class PictorialIcons
     private static void GlyphTv(Sheet s)
     {
         s.G.DrawGeometry(null, PenOf("#EAF5FF", 4), Geo("M 38,26 L 30,16 M 62,26 L 70,16"));
-        s.Pale(WithHoles(RR(14, 28, 72, 52, 9), RR(22, 36, 42, 36, 3)), 0);
-        s.Pale(Ell(75, 45, 4.5, 4.5), 0);
-        s.Pale(Ell(75, 61, 4.5, 4.5), 0);
+        s.Pale(WithHoles(RR(14, 28, 72, 52, 9), RR(22, 36, 42, 36, 3)));
+        s.Pale(Ell(75, 45, 4.5, 4.5));
+        s.Pale(Ell(75, 61, 4.5, 4.5));
         s.Obj(Ell(43, 54, 10, 10), Red, 2.2, halo: false);
     }
 
@@ -350,11 +460,11 @@ internal static partial class PictorialIcons
 
     private static void SettingsVideo(Sheet s)
     {
-        s.Pale(WithHoles(RR(6, 20, 88, 62, 10), RR(14, 28, 58, 46, 3)), 0);
-        s.Pale(RR(78, 29, 9, 8, 2), 0);
-        s.Pale(RR(78, 46, 9, 8, 2), 0);
-        s.Pale(RR(78, 63, 9, 8, 2), 0);
-        s.Pale(RR(21, 60, 18, 7, 2), 0);
+        s.Pale(WithHoles(RR(6, 20, 88, 62, 10), RR(14, 28, 58, 46, 3)));
+        s.Pale(RR(78, 29, 9, 8, 2));
+        s.Pale(RR(78, 46, 9, 8, 2));
+        s.Pale(RR(78, 63, 9, 8, 2));
+        s.Pale(RR(21, 60, 18, 7, 2));
     }
 
     private static void SettingsSpeaker(Sheet s)
@@ -367,7 +477,7 @@ internal static partial class PictorialIcons
 
     private static void SettingsWheel(Sheet s)
     {
-        s.Pale(Ell(50, 50, 42, 42), 0);
+        s.Pale(Ell(50, 50, 42, 42));
         s.G.DrawEllipse(null, PenOf("#5D8FDC", 3), new Point(50, 50), 31, 31);
         s.Line("M 27,27 L 73,73 M 73,27 L 27,73 M 50,18 L 50,82", "#1E3F91", 4.4);
         s.G.DrawEllipse(Solid("#1E3F91"), null, new Point(50, 50), 7, 7);
@@ -378,26 +488,28 @@ internal static partial class PictorialIcons
     {
         using (s.Rotated(40))
         {
-            s.Pale(RR(44, 2, 12, 50, 6), 0);
-            s.Pale(RR(40, 47, 20, 17, 3), 0);
-            s.Pale(Geo("M 41,64 L 59,64 Q 67,84 50,99 Q 33,84 41,64 Z"), 0);
+            s.Pale(RR(44, 2, 12, 50, 6));
+            s.Pale(RR(40, 47, 20, 17, 3));
+            s.Pale(Geo("M 41,64 L 59,64 Q 67,84 50,99 Q 33,84 41,64 Z"));
         }
     }
 
     private static void SettingsPages(Sheet s)
     {
-        s.Pale(WithHoles(RR(6, 10, 62, 52, 6), RR(12, 21, 50, 35, 2)), 0);
-        s.Pale(WithHoles(RR(32, 38, 62, 52, 6), RR(38, 49, 50, 35, 2)), 0);
+        s.Pale(WithHoles(RR(6, 10, 62, 52, 6), RR(12, 21, 50, 35, 2)));
+        s.Pale(WithHoles(RR(32, 38, 62, 52, 6), RR(38, 49, 50, 35, 2)));
     }
 
     private static void SettingsEqualizer(Sheet s)
     {
         double[] knobs = [26, 50, 36];
+
         for (var i = 0; i < 3; i++)
         {
             var x = 22 + i * 28;
-            s.Pale(RR(x - 4, 8, 8, 84, 4), 0);
-            s.Pale(RR(x - 13, knobs[i], 26, 15, 6), 0);
+            s.Pale(RR(x - 4, 8, 8, 84, 4));
+            s.Pale(RR(x - 13, knobs[i], 26, 15, 6));
         }
     }
+
 }

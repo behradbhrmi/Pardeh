@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: SpectrumTests.cs
+// 
+// ====================================================
+
 using Pardeh.Nava;
 
 namespace Pardeh.Skinning.Tests;

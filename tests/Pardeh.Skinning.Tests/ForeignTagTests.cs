@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: ForeignTagTests.cs
+// 
+// ====================================================
+
 using System.Text;
 using Pardeh.Core.Changes;
 using Pardeh.Nava;

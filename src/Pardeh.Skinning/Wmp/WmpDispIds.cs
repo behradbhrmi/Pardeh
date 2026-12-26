@@ -1,11 +1,22 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: WmpDispIds.cs
+// 
+// ====================================================
+
 namespace Pardeh.Skinning.Wmp;
 
 /// <summary>
-/// Property ids (COM DISPIDs) of the classic player's documented skin object model, used to name the attributes
-/// of compiled skins. Generated from the type library of the player's own wmp.dll.
+///     Property ids (COM DISPIDs) of the classic player's documented skin object model, used to name the attributes
+///     of compiled skins. Generated from the type library of the player's own wmp.dll.
 /// </summary>
 internal static class WmpDispIds
 {
+
     public static readonly IReadOnlyDictionary<int, string> Names = new Dictionary<int, string>
     {
         [0] = "value",
@@ -273,6 +284,7 @@ internal static class WmpDispIds
         [6408] = "expandState",
         [6409] = "Playlist",
         [6410] = "selectedPlaylist",
-        [6411] = "selectedMedia",
+        [6411] = "selectedMedia"
     };
+
 }

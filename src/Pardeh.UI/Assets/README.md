@@ -1,11 +1,14 @@
 # Logo master
 
-`pardeh-logo-curtain.png` (1024 px) is the master of the Pardeh logo: two blue ribbon curtains around a white play triangle.
+`pardeh-logo-curtain.png` (1024 px) is the master of the Pardeh logo: two blue ribbon curtains around a white play
+triangle.
 It is embedded by `Pardeh.UI.csproj` and drawn by `FullMode/LogoImage.cs`. The art is AI-generated.
 
 Everything else (Android icon layers, status icons, `src/Pardeh.App/pardeh.ico`, the Windows 11 widget pictures,
-`docs/img/pardeh-logo-512.png`) is generated from this master by `scripts/export-logo-image.ps1`. Do not edit the generated
-files by hand (the two Android 7 fallback icons in `mipmap-anydpi` are hand-written and only point at the generated picture).
+`docs/img/pardeh-logo-512.png`) is generated from this master by `scripts/export-logo-image.ps1`. Do not edit the
+generated
+files by hand (the two Android 7 fallback icons in `mipmap-anydpi` are hand-written and only point at the generated
+picture).
 
 The export (`tests/Pardeh.Skinning.Tests/LogoExportImage.cs`) also does two things of its own:
 

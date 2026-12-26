@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: SkinNodeWriter.cs
+// 
+// ====================================================
+
 using System.Text;
 
 namespace Pardeh.Skinning.Model;
@@ -5,10 +15,12 @@ namespace Pardeh.Skinning.Model;
 /// <summary>Writes a skin tree as WMS-style XML (for inspection and for saving decoded skins).</summary>
 public static class SkinNodeWriter
 {
+
     public static string ToXml(SkinNode node)
     {
         var sb = new StringBuilder();
         Write(sb, node, 0);
+
         return sb.ToString();
     }
 
@@ -22,6 +34,7 @@ public static class SkinNodeWriter
         if (node.Children.Count == 0)
         {
             sb.Append("/>\n");
+
             return;
         }
 
@@ -31,6 +44,11 @@ public static class SkinNodeWriter
         sb.Append(indent).Append("</").Append(node.Tag).Append(">\n");
     }
 
-    private static string Escape(string value) => value
-        .Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\n", "&#10;").Replace("\r", "&#13;");
+    private static string Escape(string value)
+    {
+        return value
+            .Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;")
+            .Replace("\n", "&#10;").Replace("\r", "&#13;");
+    }
+
 }

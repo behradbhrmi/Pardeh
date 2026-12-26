@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: AudioEffectsTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Nava;
 

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: WindowDragTests.cs
+// 
+// ====================================================
+
 using System.Text;
 using Pardeh.Skinning.Runtime;
 using Pardeh.Skinning.Runtime.Elements;

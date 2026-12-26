@@ -1,5 +1,15 @@
-using Pardeh.Ffmpeg;
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nama
+// 
+// > FileName: FfmpegVideoDecoder.cs
+// 
+// ====================================================
+
 using FFmpeg.AutoGen;
+using Pardeh.Ffmpeg;
 
 namespace Pardeh.Nama;
 
@@ -7,37 +17,63 @@ namespace Pardeh.Nama;
 /// <remarks>All FFmpeg objects live on the decoder thread.</remarks>
 internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
 {
-    private readonly string _path;
-    private AVFormatContext* _format;
-    private AVCodecContext* _codec;
-    private SwsContext* _sws;
-    private AVPacket* _packet;
-    private AVFrame* _frame;
-    private int _stream = -1;
-    private AVRational _timeBase;
-    private bool _flushing;
-    private bool _hasPending;
+
+    // swscale flag values (libswscale/swscale.h).
+    private const long SwsFastBilinear = 0x1,
+        SwsBilinear = 0x2,
+        SwsBicubic = 0x4,
+        SwsFullChromaInterpolation = 0x2000,
+        SwsFullChromaInput = 0x4000,
+        SwsAccurateRounding = 0x40000;
 
     private readonly NetworkInput? _network;
 
-    private FfmpegVideoDecoder(string path, Func<TimeSpan> clock, NetworkInput? network) : base(clock, "Pardeh video decoder (FFmpeg)")
+    private readonly string _path;
+
+    private AVFrame* _bgra;
+
+    private AVCodecContext* _codec;
+
+    private bool _flushing;
+
+    private AVFormatContext* _format;
+
+    private AVFrame* _frame;
+
+    private bool _hasPending;
+
+    private AVPacket* _packet;
+
+    private int _stream = -1;
+
+    private SwsContext* _sws;
+
+    private AVRational _timeBase;
+
+    private FfmpegVideoDecoder(string path, Func<TimeSpan> clock, NetworkInput? network) : base(clock,
+        "Pardeh video decoder (FFmpeg)")
     {
         _path = path;
         _network = network;
     }
 
-    protected override void Interrupt() => _network?.Abort.Cancel();
-
     public override string DecoderName => "FFmpeg";
 
-    /// <summary>Opens the video stream of <paramref name="path"/>, or returns null if it has none (cover art doesn't count).</summary>
+    protected override void Interrupt()
+    {
+        _network?.Abort.Cancel();
+    }
+
+    /// <summary>Opens the video stream of <paramref name="path" />, or returns null if it has none (cover art doesn't count).</summary>
     public static FfmpegVideoDecoder? TryOpen(string path, Func<TimeSpan> clock, NetworkInput? network = null)
     {
         var decoder = new FfmpegVideoDecoder(path, clock, network);
+
         // A server may take much longer than a disk to say what the picture is.
         if (decoder.Start(network?.Options.ConnectTimeout))
             return decoder;
         decoder.Dispose();
+
         return null;
     }
 
@@ -52,6 +88,7 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
         _stream = ffmpeg.av_find_best_stream(format, AVMediaType.AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
         FfmpegLibrary.Check(_stream, "Finding a video stream");
         var stream = format->streams[_stream];
+
         if ((stream->disposition & ffmpeg.AV_DISPOSITION_ATTACHED_PIC) != 0)
             throw new InvalidDataException("Only album art, no video.");
         _timeBase = stream->time_base;
@@ -75,14 +112,19 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
     protected override bool DecodeNext(out TimeSpan time)
     {
         time = TimeSpan.Zero;
+
         while (true)
         {
             var received = ffmpeg.avcodec_receive_frame(_codec, _frame);
+
             if (received == 0)
             {
                 var pts = _frame->best_effort_timestamp;
-                time = pts == ffmpeg.AV_NOPTS_VALUE ? TimeSpan.Zero : TimeSpan.FromSeconds(pts * ffmpeg.av_q2d(_timeBase));
+                time = pts == ffmpeg.AV_NOPTS_VALUE
+                    ? TimeSpan.Zero
+                    : TimeSpan.FromSeconds(pts * ffmpeg.av_q2d(_timeBase));
                 _hasPending = true;
+
                 return true;
             }
 
@@ -90,10 +132,12 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
                 return false; // end of stream (or an unrecoverable decode error)
 
             var read = ffmpeg.av_read_frame(_format, _packet);
+
             if (read < 0)
             {
                 _flushing = true;
                 ffmpeg.avcodec_send_packet(_codec, null);
+
                 continue;
             }
 
@@ -118,6 +162,7 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
         // FFmpeg allocates the destination (aligned, padded) and configures the scaler from the frames.
         if (_bgra is null)
             _bgra = ffmpeg.av_frame_alloc();
+
         if (_bgra->width != width || _bgra->height != height || _bgra->data[0] is null)
         {
             ffmpeg.av_frame_unref(_bgra);
@@ -133,32 +178,31 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
             // Full-resolution chroma and accurate rounding: the default fast path smears colour edges (cartoons show it).
             // Pictures above DVD size take the cheap fast-bilinear path: the accurate one costs 20 ms or more per 720p frame, too slow for a faster play speed.
             var heavy = (long)width * height > 640L * 480;
-            ffmpeg.av_opt_set_int(_sws, "sws_flags", heavy ? SwsFastBilinear :
-                SwsBicubic | SwsFullChromaInterpolation | SwsFullChromaInput | SwsAccurateRounding, 0);
+            ffmpeg.av_opt_set_int(_sws, "sws_flags",
+                heavy
+                    ? SwsFastBilinear
+                    : SwsBicubic | SwsFullChromaInterpolation | SwsFullChromaInput | SwsAccurateRounding, 0);
             ffmpeg.av_opt_set_int(_sws, "threads", 0, 0);
         }
+
         FfmpegLibrary.Check(ffmpeg.sws_scale_frame(_sws, _bgra, _frame), "Converting the video frame");
 
         var rowBytes = width * 4;
         var source = _bgra->data[0];
         var stride = _bgra->linesize[0];
         var pixels = RentFrameBuffer(rowBytes * height);
+
         fixed (byte* destination = pixels)
         {
             if (stride == rowBytes)
                 Buffer.MemoryCopy(source, destination, (long)rowBytes * height, (long)rowBytes * height);
             else
-            for (var y = 0; y < height; y++)
-                Buffer.MemoryCopy(source + (long)y * stride, destination + (long)y * rowBytes, rowBytes, rowBytes);
+                for (var y = 0; y < height; y++)
+                    Buffer.MemoryCopy(source + (long)y * stride, destination + (long)y * rowBytes, rowBytes, rowBytes);
         }
 
         return pixels; // alpha is ignored: video is drawn as an opaque bitmap
     }
-
-    private AVFrame* _bgra;
-
-    // swscale flag values (libswscale/swscale.h).
-    private const long SwsFastBilinear = 0x1, SwsBilinear = 0x2, SwsBicubic = 0x4, SwsFullChromaInterpolation = 0x2000, SwsFullChromaInput = 0x4000, SwsAccurateRounding = 0x40000;
 
     protected override void DropPending()
     {
@@ -205,4 +249,5 @@ internal sealed unsafe class FfmpegVideoDecoder : TimedVideoDecoder
         _format = null;
         _network?.Abort.Dispose(); // only after the context that reads it is gone
     }
+
 }

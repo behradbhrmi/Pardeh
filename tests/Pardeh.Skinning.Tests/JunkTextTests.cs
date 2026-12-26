@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: JunkTextTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;
 

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PhoneSkin.Retro.Desktop.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -7,14 +17,17 @@ using static Pardeh.UI.FullMode.LunaArt;
 namespace Pardeh.UI.FullMode;
 
 /// <summary>
-/// The PC versions of the retro device looks: real landscape full modes on <see cref="FullModeDesigner"/>'s layout (task
-/// rail, stage, playlist, library, transport; resizable, mouse and keyboard). Each one takes its colours from the phone
-/// look's palette and its art from the phone look's own pictures, which are drawn again and fitted into the desktop
-/// pieces: the wallpaper behind the playlist, the bars, the transport keys, toggles and sliders. What the rail looks
-/// like (a list of large words, or tabs of the device) is each look's own.
+///     The PC versions of the retro device looks: real landscape full modes on <see cref="FullModeDesigner" />'s layout
+///     (task
+///     rail, stage, playlist, library, transport; resizable, mouse and keyboard). Each one takes its colours from the
+///     phone
+///     look's palette and its art from the phone look's own pictures, which are drawn again and fitted into the desktop
+///     pieces: the wallpaper behind the playlist, the bars, the transport keys, toggles and sliders. What the rail looks
+///     like (a list of large words, or tabs of the device) is each look's own.
 /// </summary>
 internal static partial class PhoneSkin
 {
+
     /// <summary>The PC looks: setting key, name, and the phone look each comes from.</summary>
     internal static readonly (string Key, string Name, string Phone)[] DesktopRetro =
     [
@@ -26,21 +39,31 @@ internal static partial class PhoneSkin
         ("xbox", "Xbox Classic (PC)", "xbox-phone"),
         ("walkman", "Walkman Orange (PC)", "walkman-phone"),
         ("winamp", "Winamp (PC)", "winamp-phone"),
-        ("groove", "Groove (PC)", "groove-phone"),
+        ("groove", "Groove (PC)", "groove-phone")
     ];
 
-    private static bool LightLook(Palette p) => p.Key == "blades-phone";
+    private static bool LightLook(Palette p)
+    {
+        return p.Key == "blades-phone";
+    }
 
-    private static Color Mix(Color a, Color b, double t) =>
-        Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
+    private static Color Mix(Color a, Color b, double t)
+    {
+        return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t),
+            (byte)(a.B + (b.B - a.B) * t));
+    }
 
-    internal static IReadOnlyList<FullModeDesign> DesktopRetroDesigns() => DesktopRetro.Select(DesktopDesign).ToList();
+    internal static IReadOnlyList<FullModeDesign> DesktopRetroDesigns()
+    {
+        return DesktopRetro.Select(DesktopDesign).ToList();
+    }
 
     private static FullModeDesign DesktopDesign((string Key, string Name, string Phone) entry)
     {
         // The retro looks bring their own palette and layout choices; Winamp and Groove are palettes of the shared generator.
         var look = Retro(entry.Phone);
-        var p = look?.Palette ?? Pal(entry.Phone) ?? throw new InvalidOperationException("No phone look " + entry.Phone);
+        var p = look?.Palette ??
+                Pal(entry.Phone) ?? throw new InvalidOperationException("No phone look " + entry.Phone);
         var art = ArtLook(entry.Key);
         var winamp = entry.Key == "winamp";
         var light = LightLook(p);
@@ -60,14 +83,14 @@ internal static partial class PhoneSkin
             "xbox" => Color.Parse("#17300A"),
             "winamp" => Color.Parse("#161D2A"),
             "groove" => Color.Parse("#0F3E98"),
-            _ => Color.Parse("#24242A"),
+            _ => Color.Parse("#24242A")
         };
         var barInk = Colors.White;
         var paneInk = light ? Color.Parse("#1F2A20") : ink;
         var dim = light ? Color.Parse("#56635A") : Color.Parse(p.ArtistInk);
         var selection = light ? Color.Parse("#CBE29B") : Color.Parse(p.ListSelect);
         var playing = Color.Parse(p.ListPlaying);
-        var railInk = words ? (light ? Color.Parse("#5A5A5A") : Color.Parse("#8A8A8A")) : paneInk;
+        var railInk = words ? light ? Color.Parse("#5A5A5A") : Color.Parse("#8A8A8A") : paneInk;
         var railOn = entry.Key == "metro" ? p.Accent : light ? Color.Parse("#10200C") : Colors.White;
 
         return new FullModeDesign
@@ -84,10 +107,12 @@ internal static partial class PhoneSkin
             RailLight = ground, RailMid = ground, RailDark = ground, RailEdge = line,
             CapLight = ground, CapDark = ground, CapInk = Hex(dim), RailInk = railInk,
             PillLight = raised, PillDark = raised, PillBorder = p.Accent, HoverBorder = raised,
-            Silver = p.NavTop, SilverMid = Mix(p.NavTop, p.NavBottom, 0.5), SilverDark = p.NavBottom, SilverLine = p.NavLine,
+            Silver = p.NavTop, SilverMid = Mix(p.NavTop, p.NavBottom, 0.5), SilverDark = p.NavBottom,
+            SilverLine = p.NavLine,
             Panel = Hex(ground), PanelDark = raised, PanelDarker = raised, PanelLight = line,
             HeaderTop = bar, HeaderBottom = bar,
-            PanelText = Hex(paneInk), PanelSub = Hex(dim), PanelAccent = Hex(dim), Rule = Hex(line), InfoBack = Hex(ground),
+            PanelText = Hex(paneInk), PanelSub = Hex(dim), PanelAccent = Hex(dim), Rule = Hex(line),
+            InfoBack = Hex(ground),
             StageGlow = p.StageGlow,
             StatusBack = Hex(bar), StatusInk = light ? "#E8FF9A" : p.ListPlaying, StatusSub = "#D0D0D0",
             TitleInk = "#FFFFFF", ArtistInk = light ? "#D8E8C0" : p.ArtistInk,
@@ -106,7 +131,7 @@ internal static partial class PhoneSkin
                 Words = words,
                 Lowercase = look?.Lowercase == true,
                 RailFont = words ? look?.TitleFont ?? p.Font : p.Font,
-                RailSize = words ? (entry.Key == "kin" ? 11 : 12) : 8,
+                RailSize = words ? entry.Key == "kin" ? 11 : 12 : 8,
                 // The other rails put the open page on a bright tab: white reads on all the dark ones. Winamp lights it in amber.
                 RailInkOn = Hex(winamp ? p.Accent : words ? railOn : light ? Color.Parse("#10200C") : Colors.White),
                 RailInkOff = Hex(art ? p.NavInk : words ? railInk : light ? Color.Parse("#33422C") : paneInk),
@@ -121,25 +146,31 @@ internal static partial class PhoneSkin
                 LyricsBack = light ? "#1E2A18" : Hex(ground),
                 LyricsBar = Hex(bar),
                 LyricsAccent = Hex(light ? Color.Parse("#9BE03C") : p.Accent),
-                Art = files => DesktopArt(entry.Key, p, files),
-            },
+                Art = files => DesktopArt(entry.Key, p, files)
+            }
         };
     }
 
     /// <summary>The colours of the lyrics panel over a PC retro look, or null for other looks.</summary>
-    internal static LyricsPanelTheme? DesktopLyricsTheme(string key) =>
-        FullModeDesign.All.FirstOrDefault(d => d.Key == key)?.Retro is { } style
+    internal static LyricsPanelTheme? DesktopLyricsTheme(string key)
+    {
+        return FullModeDesign.All.FirstOrDefault(d => d.Key == key)?.Retro is { } style
             ? new LyricsPanelTheme(style.LyricsBack, style.LyricsBar, "#FFFFFF", style.LyricsAccent, true, "Segoe UI")
             : null;
+    }
 
     // ---- Art: the phone look's pictures, fitted into the desktop pieces --------------------------------
 
-    /// <summary>The phone look's pictures at twice the skin's resolution, so that fitting them to other sizes keeps them sharp.</summary>
+    /// <summary>
+    ///     The phone look's pictures at twice the skin's resolution, so that fitting them to other sizes keeps them
+    ///     sharp.
+    /// </summary>
     private static Dictionary<string, byte[]> PhonePictures(Palette p, int density)
     {
         var pictures = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var before = ArtScale;
         ArtScale = density;
+
         try
         {
             AddChrome(pictures, p);
@@ -160,28 +191,41 @@ internal static partial class PhoneSkin
     private static void DesktopArt(string key, Palette p, Dictionary<string, byte[]> files)
     {
         var art = ArtLook(key);
-        var density = Math.Clamp(LunaArt.DefaultScale, 2, 4);
+        var density = Math.Clamp(DefaultScale, 2, 4);
         var phone = PhonePictures(p, density);
         var loaded = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
+
         Bitmap Phone(string name)
         {
             if (!loaded.TryGetValue(name, out var bitmap))
                 loaded[name] = bitmap = new Bitmap(new MemoryStream(phone[name]));
+
             return bitmap;
         }
 
         // The soft backdrops of Winamp and Groove are drawn at one pixel per unit, whatever the density.
-        int PixelsPerUnit(string name) => name == "back.png" ? 1 : density;
+        int PixelsPerUnit(string name)
+        {
+            return name == "back.png" ? 1 : density;
+        }
 
         // Part of a phone picture (in skin units) drawn into `to`.
         void Part(DrawingContext g, string name, Rect from, Rect to)
         {
             var per = PixelsPerUnit(name);
-            using (g.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+
+            using (g.PushRenderOptions(new RenderOptions
+                       { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            {
                 g.DrawImage(Phone(name), new Rect(from.X * per, from.Y * per, from.Width * per, from.Height * per), to);
+            }
         }
 
-        Rect Whole(string name) => new(0, 0, Phone(name).PixelSize.Width / (double)PixelsPerUnit(name), Phone(name).PixelSize.Height / (double)PixelsPerUnit(name));
+        Rect Whole(string name)
+        {
+            return new Rect(0, 0, Phone(name).PixelSize.Width / (double)PixelsPerUnit(name),
+                Phone(name).PixelSize.Height / (double)PixelsPerUnit(name));
+        }
 
         // A picture that fills `to` without being squeezed: scaled to cover it, the bottom right kept (that is where the art is).
         void Cover(DrawingContext g, string name, Rect to)
@@ -192,28 +236,44 @@ internal static partial class PhoneSkin
             Part(g, name, new Rect(whole.Width - w, whole.Height - h, w, h), to);
         }
 
-        byte[] Draw(int width, int height, Action<DrawingContext> draw) => LunaArt.Png(width, height, draw, density);
+        byte[] Draw(int width, int height, Action<DrawingContext> draw)
+        {
+            return LunaArt.Png(width, height, draw, density);
+        }
 
         // The top bar and the transport are the phone's header and navigation bar. The pieces between the ends are one unit
         // wide and repeated; Winamp's brushed metal needs its whole width there (its strokes wrap), or the middle looks flat.
         var brushed = key == "winamp";
         var midWidth = brushed ? 360 : 1;
+
         void Bar38(DrawingContext g, string name, double width, double height)
         {
             var whole = Whole(name);
+
             if (!brushed)
             {
                 Part(g, name, whole, new Rect(0, 0, width, height));
+
                 return;
             }
 
             using (g.PushClip(new Rect(0, 0, width, height)))
+            {
                 for (var x = 0.0; x < width; x += whole.Width)
                     Part(g, name, whole, new Rect(x, 0, whole.Width, height));
+            }
         }
 
-        void TopBar(DrawingContext g, double width) => Bar38(g, "bar.png", width, 38);
-        void BottomBar(DrawingContext g, double width) => Bar38(g, "nav.png", width, 78);
+        void TopBar(DrawingContext g, double width)
+        {
+            Bar38(g, "bar.png", width, 38);
+        }
+
+        void BottomBar(DrawingContext g, double width)
+        {
+            Bar38(g, "nav.png", width, 78);
+        }
+
         files["top_left.png"] = Draw(300, 38, g =>
         {
             TopBar(g, 300);
@@ -226,7 +286,8 @@ internal static partial class PhoneSkin
         {
             BottomBar(g, 230);
             g.DrawRectangle(new SolidColorBrush(WithAlpha(LightLook(p) ? Colors.White : Colors.Black, 150)),
-                Pen(WithAlpha(p.Accent, 110)), new RoundedRect(new Rect(14.5, 36.5, 120, 26), key is "zune" or "metro" or "kin" ? 0 : 5));
+                Pen(WithAlpha(p.Accent, 110)),
+                new RoundedRect(new Rect(14.5, 36.5, 120, 26), key is "zune" or "metro" or "kin" ? 0 : 5));
             var dots = new SolidColorBrush(WithAlpha(p.Dim, 150));
             foreach (var (dx, dy) in new[] { (0, 8), (4, 4), (4, 8), (8, 0), (8, 4), (8, 8) })
                 g.FillRectangle(dots, new Rect(230 - 17 + dx, 78 - 16 + dy, 2, 2));
@@ -243,19 +304,24 @@ internal static partial class PhoneSkin
         // The wallpaper stands behind the playlist (tall, as on the phone) and behind an idle stage. Winamp's brushed metal
         // is repeated at its own size: enlarged, the brush strokes turn into stripes.
         var wall = art ? "back.png" : "wall.png";
+
         void Backdrop(DrawingContext g, Rect to)
         {
             if (key != "winamp")
             {
                 Cover(g, wall, to);
+
                 return;
             }
 
             var tile = Whole(wall);
+
             using (g.PushClip(to))
+            {
                 for (var y = to.Y; y < to.Bottom; y += tile.Height)
-                    for (var x = to.X; x < to.Right; x += tile.Width)
-                        Part(g, wall, tile, new Rect(x, y, tile.Width, tile.Height));
+                for (var x = to.X; x < to.Right; x += tile.Width)
+                    Part(g, wall, tile, new Rect(x, y, tile.Width, tile.Height));
+            }
         }
 
         files["list_wall.png"] = Draw(260, 424, g => Backdrop(g, new Rect(0, 0, 260, 424)));
@@ -264,7 +330,8 @@ internal static partial class PhoneSkin
             Backdrop(g, new Rect(0, 0, 376, 402));
             g.FillRectangle(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), new Rect(0, 0, 376, 402));
         });
-        files["album_frame.png"] = Draw(84, 84, g => Part(g, "cover_frame.png", Whole("cover_frame.png"), new Rect(0, 0, 84, 84)));
+        files["album_frame.png"] = Draw(84, 84,
+            g => Part(g, "cover_frame.png", Whole("cover_frame.png"), new Rect(0, 0, 84, 84)));
 
         if (art)
         {
@@ -272,7 +339,8 @@ internal static partial class PhoneSkin
             files["pane_back.png"] = key == "winamp"
                 ? Draw(360, 240, g => Backdrop(g, new Rect(0, 0, 360, 240)))
                 : Draw(180, 360, g => Backdrop(g, new Rect(0, 0, 180, 360)));
-            files["stage_card.png"] = Draw(64, 64, g => Part(g, "np_frame.png", Whole("np_frame.png"), new Rect(0, 0, 64, 64)));
+            files["stage_card.png"] = Draw(64, 64,
+                g => Part(g, "np_frame.png", Whole("np_frame.png"), new Rect(0, 0, 64, 64)));
             var plate = key == "winamp" ? "np_deck.png" : "np_frame.png";
             files["deck_card.png"] = Draw(64, 64, g => Part(g, plate, Whole(plate), new Rect(0, 0, 64, 64)));
         }
@@ -281,7 +349,8 @@ internal static partial class PhoneSkin
         {
             // The task rail is brushed too.
             files["rail_tile.png"] = Draw(140, 240, g => Backdrop(g, new Rect(0, 0, 140, 240)));
-            files["rail_cap.png"] = Draw(140, 26, g => Backdrop(g, new Rect(0, 0, 140, 26))); // the cap is 26 units high
+            files["rail_cap.png"] =
+                Draw(140, 26, g => Backdrop(g, new Rect(0, 0, 140, 26))); // the cap is 26 units high
             EqualizerDrawerArt(files, density);
         }
 
@@ -289,10 +358,12 @@ internal static partial class PhoneSkin
         void Key(string desktop, string source, int size, double inset)
         {
             var whole = Whole(source + ".png");
-            files[desktop + ".png"] = Draw(size, size, g => Part(g, source + ".png", whole.Deflate(inset), new Rect(0, 0, size, size)));
+            files[desktop + ".png"] = Draw(size, size,
+                g => Part(g, source + ".png", whole.Deflate(inset), new Rect(0, 0, size, size)));
         }
 
-        foreach (var (suffix, from) in new[] { ("", ""), ("_hover", ""), ("_down", "_down"), ("_disabled", "_disabled") })
+        foreach (var (suffix, from) in new[]
+                     { ("", ""), ("_hover", ""), ("_down", "_down"), ("_disabled", "_disabled") })
         {
             Key("play" + suffix, "play" + from, 48, 0.5);
             Key("pause" + suffix, "pause" + from, 48, 0.5);
@@ -323,9 +394,15 @@ internal static partial class PhoneSkin
             var side = name is "play" or "pause" ? 48 : name is "stop" or "prev" or "next" ? 32 : 28;
             files[name + "_hover.png"] = Draw(side, side, g =>
             {
-                g.DrawEllipse(new SolidColorBrush(WithAlpha(p.Accent, 55)), null, new Point(side / 2.0, side / 2.0), side / 2.0 - 1, side / 2.0 - 1);
-                using (g.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
-                    g.DrawImage(normal, new Rect(0, 0, normal.PixelSize.Width, normal.PixelSize.Height), new Rect(0, 0, side, side));
+                g.DrawEllipse(new SolidColorBrush(WithAlpha(p.Accent, 55)), null, new Point(side / 2.0, side / 2.0),
+                    side / 2.0 - 1, side / 2.0 - 1);
+
+                using (g.PushRenderOptions(new RenderOptions
+                           { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+                {
+                    g.DrawImage(normal, new Rect(0, 0, normal.PixelSize.Width, normal.PixelSize.Height),
+                        new Rect(0, 0, side, side));
+                }
             });
         }
 
@@ -334,15 +411,18 @@ internal static partial class PhoneSkin
         var middle = new Rect(art ? 9 : 0, 8, 6, 14);
         files["seek_track.png"] = Draw(6, 14, g => Part(g, "seek_track.png", middle, new Rect(0, 0, 6, 14)));
         files["seek_fill.png"] = Draw(6, 14, g => Part(g, "seek_fill.png", middle, new Rect(0, 0, 6, 14)));
-        files["seek_thumb.png"] = Draw(16, 16, g => Part(g, "thumb.png", new Rect(3, 3, 24, 24), new Rect(0, 0, 16, 16)));
-        files["seek_thumb_hover.png"] = Draw(16, 16, g => Part(g, "thumb_hover.png", new Rect(2, 2, 26, 26), new Rect(0, 0, 16, 16)));
-        foreach (var (volume, source) in new[] { ("volume_track.png", "seek_track.png"), ("volume_fill.png", "seek_fill.png") })
-        {
+        files["seek_thumb.png"] =
+            Draw(16, 16, g => Part(g, "thumb.png", new Rect(3, 3, 24, 24), new Rect(0, 0, 16, 16)));
+        files["seek_thumb_hover.png"] = Draw(16, 16,
+            g => Part(g, "thumb_hover.png", new Rect(2, 2, 26, 26), new Rect(0, 0, 16, 16)));
+        foreach (var (volume, source) in new[]
+                     { ("volume_track.png", "seek_track.png"), ("volume_fill.png", "seek_fill.png") })
             files[volume] = Draw(80, 14, g =>
             {
                 if (!art)
                 {
                     Part(g, source, new Rect(0, 8, 6, 14), new Rect(4, 0, 72, 14));
+
                     return;
                 }
 
@@ -351,64 +431,89 @@ internal static partial class PhoneSkin
                 Part(g, source, new Rect(9, 8, 6, 14), new Rect(13, 0, 54, 14));
                 Part(g, source, new Rect(15, 8, 9, 14), new Rect(67, 0, 9, 14));
             });
-        }
-        files["volume_thumb.png"] = Draw(14, 14, g => Part(g, "thumb.png", new Rect(3, 3, 24, 24), new Rect(0, 0, 14, 14)));
-        files["volume_thumb_hover.png"] = Draw(14, 14, g => Part(g, "thumb_hover.png", new Rect(2, 2, 26, 26), new Rect(0, 0, 14, 14)));
+        files["volume_thumb.png"] =
+            Draw(14, 14, g => Part(g, "thumb.png", new Rect(3, 3, 24, 24), new Rect(0, 0, 14, 14)));
+        files["volume_thumb_hover.png"] = Draw(14, 14,
+            g => Part(g, "thumb_hover.png", new Rect(2, 2, 26, 26), new Rect(0, 0, 14, 14)));
 
         files["dropdown_frame.png"] = Draw(12, 12, g =>
             g.DrawRectangle(new SolidColorBrush(WithAlpha(LightLook(p) ? Colors.White : Colors.Black, 170)),
-                Pen(WithAlpha(p.Accent, 120)), new RoundedRect(new Rect(0.5, 0.5, 11, 11), key is "zune" or "metro" or "kin" ? 0 : 3)));
+                Pen(WithAlpha(p.Accent, 120)),
+                new RoundedRect(new Rect(0.5, 0.5, 11, 11), key is "zune" or "metro" or "kin" ? 0 : 3)));
 
         DesktopRail(key, p, files, density);
     }
 
-    /// <summary>The task rail's two states. Word rails mark the open page with a small stroke or square; the others with a tab.</summary>
+    /// <summary>
+    ///     The task rail's two states. Word rails mark the open page with a small stroke or square; the others with a
+    ///     tab.
+    /// </summary>
     private static void DesktopRail(string key, Palette p, Dictionary<string, byte[]> files, int density)
     {
-        byte[] Item(Action<DrawingContext> draw) => LunaArt.Png(128, 40, draw, density);
+        byte[] Item(Action<DrawingContext> draw)
+        {
+            return LunaArt.Png(128, 40, draw, density);
+        }
 
-        files["rail_item.png"] = Item(g => g.FillRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), new Rect(0, 0, 128, 40)));
-        files["rail_item_hover.png"] = Item(g => g.FillRectangle(new SolidColorBrush(Color.FromArgb(26, 128, 128, 128)), new Rect(0, 3, 128, 34)));
+        files["rail_item.png"] = Item(g =>
+            g.FillRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), new Rect(0, 0, 128, 40)));
+        files["rail_item_hover.png"] = Item(g =>
+            g.FillRectangle(new SolidColorBrush(Color.FromArgb(26, 128, 128, 128)), new Rect(0, 3, 128, 34)));
         files["rail_item_down.png"] = Item(g =>
         {
             g.FillRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), new Rect(0, 0, 128, 40));
+
             switch (key)
             {
                 case "zune": // a short stroke in the pink to orange accent
                     g.FillRectangle(Horizontal((ZunePink, 0), (ZuneOrange, 1)), new Rect(8, 33, 40, 3));
+
                     break;
                 case "metro": // the Windows Phone accent square
                     g.FillRectangle(new SolidColorBrush(p.Accent), new Rect(0, 16, 5, 9));
+
                     break;
                 case "kin": // a bright square of the mosaic
                     g.FillRectangle(new SolidColorBrush(WithAlpha(p.Accent, 210)), new Rect(0, 4, 128, 32));
+
                     break;
                 case "winamp" or "groove":
                     ArtRailItem(g, key, p);
+
                     break;
                 case "wm6": // the Start menu's highlighted row
-                    Gel(g, new Rect(0.5, 3.5, 127, 33), 4, Color.Parse("#7CC862"), Color.Parse("#1F6E1C"), Color.Parse("#E9FFE0"), 90);
+                    Gel(g, new Rect(0.5, 3.5, 127, 33), 4, Color.Parse("#7CC862"), Color.Parse("#1F6E1C"),
+                        Color.Parse("#E9FFE0"), 90);
+
                     break;
                 case "blades": // an open blade: white, with its coloured edge on the right
                     var blade = Geo("M 0,3 L 116,3 Q 126,20 116,37 L 0,37 Z");
-                    g.DrawGeometry(Vertical((Colors.White, 0), (Color.Parse("#E3EAD8"), 1)), Pen(Color.Parse("#9AA890")), blade);
+                    g.DrawGeometry(Vertical((Colors.White, 0), (Color.Parse("#E3EAD8"), 1)),
+                        Pen(Color.Parse("#9AA890")), blade);
                     g.DrawGeometry(null, Pen(p.Accent, 4), Geo("M 117,4 Q 126.5,20 117,36"));
+
                     break;
                 case "xbox": // a panel with cut corners
                     var panel = Geo("M 8,3.5 L 127,3.5 L 127,28 L 118,36.5 L 0.5,36.5 L 0.5,11 Z");
-                    g.DrawGeometry(Vertical((Color.Parse("#7BC70E"), 0), (Color.Parse("#2D5503"), 1)), Pen(p.Accent, 1.2), panel);
+                    g.DrawGeometry(Vertical((Color.Parse("#7BC70E"), 0), (Color.Parse("#2D5503"), 1)),
+                        Pen(p.Accent, 1.2), panel);
+
                     break;
                 default: // walkman: a glossy orange key
-                    Gel(g, new Rect(0.5, 3.5, 127, 33), 8, Color.Parse("#FF9A2E"), Color.Parse("#C4500A"), Color.Parse("#FFD0A0"), 110);
+                    Gel(g, new Rect(0.5, 3.5, 127, 33), 8, Color.Parse("#FF9A2E"), Color.Parse("#C4500A"),
+                        Color.Parse("#FFD0A0"), 110);
+
                     break;
             }
         });
     }
+
 }
 
-/// <summary>What a PC retro look changes in <see cref="FullModeDesigner"/>'s shared layout and drawing.</summary>
+/// <summary>What a PC retro look changes in <see cref="FullModeDesigner" />'s shared layout and drawing.</summary>
 internal sealed record DesktopRetroStyle
 {
+
     public required string PhoneKey { get; init; }
 
     /// <summary>The rail is a list of large words (Zune, Windows Phone, Kin), without a "Tasks" caption.</summary>
@@ -448,4 +553,5 @@ internal sealed record DesktopRetroStyle
 
     /// <summary>Replaces the designer's pictures with the look's own.</summary>
     public required Action<Dictionary<string, byte[]>> Art { get; init; }
+
 }

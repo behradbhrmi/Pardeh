@@ -1,14 +1,26 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: FullModeDesign.cs
+// 
+// ====================================================
+
 using Avalonia.Media;
 
 namespace Pardeh.UI.FullMode;
 
 /// <summary>
-/// The look of one of Pardeh's designed full modes (see <see cref="FullModeDesigner"/>): palette, fonts and a few
-/// shape choices. The layout (top bar, task rail, stage, playlist panel, transport) is shared.
+///     The look of one of Pardeh's designed full modes (see <see cref="FullModeDesigner" />): palette, fonts and a few
+///     shape choices. The layout (top bar, task rail, stage, playlist panel, transport) is shared.
 /// </summary>
 internal sealed record FullModeDesign
 {
+
     public required string Key { get; init; }
+
     public required string Name { get; init; }
 
     /// <summary>Flat Windows 11 drawing (no gloss or bevels, flat orbs, accent bars) instead of XP-era shading.</summary>
@@ -21,99 +33,163 @@ internal sealed record FullModeDesign
 
     // Frame and top bar.
     public Color Outline { get; init; }
+
     public Color BarLight { get; init; }
+
     public Color BarDark { get; init; }
+
     public Color BarHighlight { get; init; } = Colors.White;
+
     public Color BarLine { get; init; }
+
     public Color LogoLight { get; init; }
+
     public Color LogoMid { get; init; }
+
     public Color LogoDark { get; init; }
+
     public string MenuInk { get; init; } = "#FFFFFF";
+
     public string MenuHover { get; init; } = "#FFE38A";
+
     public Color TabLight { get; init; } = Colors.White;
+
     public Color TabDark { get; init; }
+
     public Color TabBorder { get; init; }
 
     // Task rail.
     public Color RailLight { get; init; }
+
     public Color RailMid { get; init; }
+
     public Color RailDark { get; init; }
+
     public Color RailEdge { get; init; }
+
     public Color CapLight { get; init; }
+
     public Color CapDark { get; init; }
+
     public string CapInk { get; init; } = "#FFFFFF";
+
     public Color RailInk { get; init; }
+
     public Color PillLight { get; init; }
+
     public Color PillDark { get; init; }
+
     public Color PillBorder { get; init; }
+
     public Color HoverBorder { get; init; }
 
     // Transport.
     public Color Silver { get; init; }
+
     public Color SilverMid { get; init; }
+
     public Color SilverDark { get; init; }
+
     public Color SilverLine { get; init; }
 
     // Playlist panel and panes.
     public string Panel { get; init; } = "#485A97";
+
     public Color PanelDark { get; init; }
+
     public Color PanelDarker { get; init; }
+
     public Color PanelLight { get; init; }
+
     public Color HeaderTop { get; init; }
+
     public Color HeaderBottom { get; init; }
+
     public string PanelText { get; init; } = "#FFFFFF";
+
     public string PanelSub { get; init; } = "#D7E0F4";
+
     public string PanelAccent { get; init; } = "#A4C1F4";
+
     public string Rule { get; init; } = "#6276AD";
+
     public string InfoBack { get; init; } = "#1F2A5C";
 
     // Stage.
     public Color StageGlow { get; init; }
+
     public string StatusBack { get; init; } = "#31363A";
+
     public string StatusInk { get; init; } = "#00EE00";
+
     public string StatusSub { get; init; } = "#9FB3D9";
+
     public string TitleInk { get; init; } = "#FFFFFF";
+
     public string ArtistInk { get; init; } = "#C8D2E8";
 
     // LCD time capsule.
     public Color LcdTop { get; init; }
+
     public Color Lcd { get; init; }
+
     public Color LcdBorder { get; init; }
+
     public string LcdInk { get; init; } = "#00EE00";
 
     // Buttons.
     public Color Glyph { get; init; }
+
     public Color GlyphDisabled { get; init; }
+
     public Color OrbMid { get; init; }
+
     public Color OrbDark { get; init; }
+
     public Color OrbHoverMid { get; init; }
+
     public Color OrbHoverDark { get; init; }
+
     public Color OrbRim { get; init; }
+
     public Color OrbHeroRim { get; init; }
+
     public Color OrbHoverRim { get; init; }
 
     // Seek and volume.
     public Color SeekTop { get; init; }
+
     public Color SeekBottom { get; init; }
+
     public Color SeekLine { get; init; }
+
     public Color FillLight { get; init; }
+
     public Color FillMid { get; init; }
+
     public Color FillDark { get; init; }
+
     public string ThumbLight { get; init; } = "#5EE256";
+
     public string ThumbMid { get; init; } = "#15A50B";
+
     public string ThumbDark { get; init; } = "#0B6E06";
+
     public string ThumbHoverLight { get; init; } = "#FFD27A";
+
     public string ThumbHoverMid { get; init; } = "#F08A1C";
+
     public string ThumbHoverDark { get; init; } = "#B85600";
+
     public Color VolumeLight { get; init; }
+
     public Color VolumeDark { get; init; }
 
     public Color EdgeLight { get; init; }
+
     public Color EdgeDark { get; init; }
 
     public string SourcePath => "pardeh://full-mode/" + Key;
-
-    private static Color C(string hex) => Color.Parse(hex);
 
     /// <summary>Horizon: inspired by the layout of the community WMP 9 web clone; light bar, blue logo block, sky rail.</summary>
     public static FullModeDesign Horizon { get; } = new()
@@ -128,7 +204,8 @@ internal sealed record FullModeDesign
         CapLight = C("#5274B6"), CapDark = C("#3B5996"), RailInk = C("#1A326C"),
         PillLight = C("#EAF2FC"), PillDark = C("#ADCCEE"), PillBorder = C("#6F8CC6"), HoverBorder = C("#8FA9D8"),
         Silver = C("#F2F6FB"), SilverMid = C("#E3EBF7"), SilverDark = C("#C9D7EE"), SilverLine = C("#AABFE0"),
-        PanelDark = C("#34477B"), PanelDarker = C("#2A3C6B"), PanelLight = C("#6276AD"), HeaderTop = C("#7186C0"), HeaderBottom = C("#4F639F"),
+        PanelDark = C("#34477B"), PanelDarker = C("#2A3C6B"), PanelLight = C("#6276AD"), HeaderTop = C("#7186C0"),
+        HeaderBottom = C("#4F639F"),
         StageGlow = C("#22356F"),
         LcdTop = C("#2A3646"), Lcd = C("#1D2733"), LcdBorder = C("#0E1520"),
         Glyph = C("#22356E"), GlyphDisabled = C("#A3ADC6"),
@@ -137,12 +214,12 @@ internal sealed record FullModeDesign
         SeekTop = C("#B8C9E0"), SeekBottom = C("#E4ECF6"), SeekLine = C("#8C9FC6"),
         FillLight = C("#DDF3CC"), FillMid = C("#A9D883"), FillDark = C("#7DB352"),
         VolumeLight = C("#B8FFB0"), VolumeDark = C("#2FCF2A"),
-        EdgeLight = C("#7B9CCF"), EdgeDark = C("#4667A4"),
+        EdgeLight = C("#7B9CCF"), EdgeDark = C("#4667A4")
     };
 
     /// <summary>
-    /// Luna: the polished version of Pardeh Classic. Its periwinkle-and-navy palette and dark menus on the band,
-    /// with Horizon's richer layout (cover and details, Info Center, every task working) and finer chrome.
+    ///     Luna: the polished version of Pardeh Classic. Its periwinkle-and-navy palette and dark menus on the band,
+    ///     with Horizon's richer layout (cover and details, Info Center, every task working) and finer chrome.
     /// </summary>
     public static FullModeDesign Luna { get; } = new()
     {
@@ -171,7 +248,7 @@ internal sealed record FullModeDesign
         FillLight = C("#C8E9C6"), FillMid = C("#94C692"), FillDark = C("#6FAE6C"),
         ThumbLight = "#7CE07A", ThumbMid = "#1AB919", ThumbDark = "#0E7C10",
         VolumeLight = C("#C8E9C6"), VolumeDark = C("#5FA85C"),
-        EdgeLight = C("#8DA3DE"), EdgeDark = C("#5666AB"),
+        EdgeLight = C("#8DA3DE"), EdgeDark = C("#5666AB")
     };
 
     /// <summary>Fluent: the modern-UI full mode, a dark Windows 11 design with flat surfaces and an accent colour.</summary>
@@ -184,7 +261,8 @@ internal sealed record FullModeDesign
         Font = "Segoe UI",
         MenuInk = "#FFFFFF",
         MenuHover = "#60CDFF",
-        Outline = C("#3A3A3A"), BarLight = C("#202020"), BarDark = C("#202020"), BarHighlight = C("#202020"), BarLine = C("#2E2E2E"),
+        Outline = C("#3A3A3A"), BarLight = C("#202020"), BarDark = C("#202020"), BarHighlight = C("#202020"),
+        BarLine = C("#2E2E2E"),
         LogoLight = C("#202020"), LogoMid = C("#202020"), LogoDark = C("#202020"),
         TabLight = C("#202020"), TabDark = C("#202020"), TabBorder = C("#202020"),
         RailLight = C("#1C1C1C"), RailMid = C("#1C1C1C"), RailDark = C("#1C1C1C"), RailEdge = C("#2E2E2E"),
@@ -203,11 +281,18 @@ internal sealed record FullModeDesign
         SeekTop = C("#4A4A4A"), SeekBottom = C("#4A4A4A"), SeekLine = C("#4A4A4A"),
         FillLight = C("#60CDFF"), FillMid = C("#60CDFF"), FillDark = C("#60CDFF"),
         VolumeLight = C("#60CDFF"), VolumeDark = C("#60CDFF"),
-        EdgeLight = C("#202020"), EdgeDark = C("#202020"),
+        EdgeLight = C("#202020"), EdgeDark = C("#202020")
     };
 
     /// <summary>Set for the PC versions of the retro device looks (PhoneSkin.Retro.Desktop.cs): their art and rail style.</summary>
     public DesktopRetroStyle? Retro { get; init; }
 
-    public static IReadOnlyList<FullModeDesign> All { get; } = [Horizon, Luna, Fluent, .. PhoneSkin.DesktopRetroDesigns()];
+    public static IReadOnlyList<FullModeDesign> All { get; } =
+        [Horizon, Luna, Fluent, .. PhoneSkin.DesktopRetroDesigns()];
+
+    private static Color C(string hex)
+    {
+        return Color.Parse(hex);
+    }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: FastExpressionTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime;

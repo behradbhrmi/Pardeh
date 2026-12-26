@@ -1,14 +1,29 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Ffmpeg
+// 
+// > FileName: FfmpegLibrary.cs
+// 
+// ====================================================
+
+using System.Runtime.InteropServices;
 using FFmpeg.AutoGen;
 
 namespace Pardeh.Ffmpeg;
 
 /// <summary>
-/// Finds and loads the FFmpeg shared libraries. Without them Pardeh falls back to Media Foundation (Windows);
-/// on Android they come from the APK's native library folder and there is no fallback yet.
+///     Finds and loads the FFmpeg shared libraries. Without them Pardeh falls back to Media Foundation (Windows);
+///     on Android they come from the APK's native library folder and there is no fallback yet.
 /// </summary>
 public static class FfmpegLibrary
 {
+
+    internal const int EAGAIN = -11;
+
     private static readonly Lock Gate = new();
+
     private static bool? _available;
 
     /// <summary>"ffmpeg 8.1…" when loaded, else null.</summary>
@@ -23,6 +38,7 @@ public static class FfmpegLibrary
             lock (Gate)
             {
                 _available ??= TryLoad();
+
                 return _available.Value;
             }
         }
@@ -33,6 +49,7 @@ public static class FfmpegLibrary
         if (Environment.GetEnvironmentVariable("PARDEH_NO_FFMPEG") == "1")
         {
             LoadError = "Disabled by PARDEH_NO_FFMPEG.";
+
             return false;
         }
 
@@ -40,6 +57,7 @@ public static class FfmpegLibrary
         {
             if (!Directory.Exists(directory) || !Directory.EnumerateFiles(directory, "*avcodec*").Any())
                 continue;
+
             try
             {
                 ffmpeg.RootPath = directory;
@@ -49,15 +67,18 @@ public static class FfmpegLibrary
 #endif
                 Version = ffmpeg.av_version_info();
                 ffmpeg.av_log_set_level(ffmpeg.AV_LOG_ERROR);
+
                 return true;
             }
-            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or NotSupportedException)
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException
+                                           or BadImageFormatException or NotSupportedException)
             {
                 LoadError = $"{directory}: {ex.Message}";
             }
         }
 
         LoadError ??= "FFmpeg libraries not found.";
+
         return false;
     }
 
@@ -70,6 +91,7 @@ public static class FfmpegLibrary
         // The APK's native library folder (src/Pardeh.Android/lib/<abi>/libav*.so ends up here).
         if (Android.App.Application.Context.ApplicationInfo?.NativeLibraryDir is { Length: > 0 } native)
             yield return native;
+
         yield break;
 #else
 
@@ -80,23 +102,24 @@ public static class FfmpegLibrary
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             var tools = Path.Combine(dir.FullName, "tools", "ffmpeg", "win-x64");
+
             if (Directory.Exists(tools))
             {
                 yield return tools;
+
                 yield break;
             }
         }
 #endif
     }
 
-    internal const int EAGAIN = -11;
-
     internal static unsafe string ErrorText(int error)
     {
         const int size = 256;
         var buffer = stackalloc byte[size];
         ffmpeg.av_strerror(error, buffer, size);
-        return System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)buffer) ?? $"error {error}";
+
+        return Marshal.PtrToStringUTF8((IntPtr)buffer) ?? $"error {error}";
     }
 
     internal static void Check(int result, string operation)
@@ -104,4 +127,5 @@ public static class FfmpegLibrary
         if (result < 0)
             throw new InvalidDataException($"{operation} failed: {ErrorText(result)}");
     }
+
 }

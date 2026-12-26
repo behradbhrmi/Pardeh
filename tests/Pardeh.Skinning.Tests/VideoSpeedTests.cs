@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: VideoSpeedTests.cs
+// 
+// ====================================================
+
 using Pardeh.Ffmpeg;
 using Pardeh.Engine;
 using System.Text;

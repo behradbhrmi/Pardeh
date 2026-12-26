@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: WszExploration.cs
+// 
+// ====================================================
+
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Wmp;
 

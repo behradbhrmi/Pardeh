@@ -1,65 +1,124 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: Notice.cs
+// 
+// ====================================================
+
 namespace Pardeh.Core.Notices;
 
-/// <summary>The group of an on-screen message. The user can turn groups off; <see cref="Problem"/> has no switch of its own.</summary>
+/// <summary>
+///     The group of an on-screen message. The user can turn groups off; <see cref="Problem" /> has no switch of its
+///     own.
+/// </summary>
 public enum NoticeCategory
 {
+
     Position,
+
     Playback,
+
     Sound,
+
     Tracks,
+
     Picture,
+
     Library,
+
     SongTitle,
-    Problem,
+
+    Problem
+
 }
 
 public enum NoticeIcon
 {
+
     Info,
+
     Done,
+
     Warning,
+
     Play,
+
     Pause,
+
     Stop,
+
     Previous,
+
     Next,
+
     FastForward,
+
     Rewind,
+
     Speed,
+
     Shuffle,
+
     Repeat,
+
     Sleep,
+
     Volume,
+
     Muted,
+
     Balance,
+
     Equalizer,
+
     AudioTrack,
+
     Subtitles,
+
     Lyrics,
+
     Picture,
+
     FullScreen,
+
     Window,
+
     Queue,
+
     Heart,
+
     Marker,
+
     Music,
-    Video,
+
+    Video
+
 }
 
-/// <summary>Where playback is, for messages that draw a progress bar. Times are in seconds; a duration of 0 is a live stream.</summary>
+/// <summary>
+///     Where playback is, for messages that draw a progress bar. Times are in seconds; a duration of 0 is a live
+///     stream.
+/// </summary>
 public sealed record NoticeTimeline(double Position, double Duration, double? LoopStart = null, double? LoopEnd = null)
 {
+
     public double Remaining => Duration > 0 ? Math.Max(0, Duration - Position) : 0;
 
     /// <summary>0 to 1; 0 for a live stream.</summary>
     public double Fraction => Duration > 0 ? Math.Clamp(Position / Duration, 0, 1) : 0;
+
 }
 
 /// <summary>
-/// One on-screen message. <see cref="Key"/> says what it is about: a message with the key of the one showing updates it in place.
+///     One on-screen message. <see cref="Key" /> says what it is about: a message with the key of the one showing updates
+///     it in place.
 /// </summary>
 public sealed record Notice(string Key, NoticeCategory Category, NoticeIcon Icon, string Title)
 {
+
     /// <summary>The time a message stays, unless it says otherwise.</summary>
     public const double NormalSeconds = 2;
 
@@ -88,4 +147,5 @@ public sealed record Notice(string Key, NoticeCategory Category, NoticeIcon Icon
 
     /// <summary>Nobody asked for it just now (a new track, the end of the queue): it does not cover a fresh problem.</summary>
     public bool Automatic { get; init; }
+
 }

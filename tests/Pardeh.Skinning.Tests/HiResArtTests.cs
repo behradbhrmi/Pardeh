@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: HiResArtTests.cs
+// 
+// ====================================================
+
 using System.Text;
 using Avalonia;
 using Avalonia.Media;

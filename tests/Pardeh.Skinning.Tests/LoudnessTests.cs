@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LoudnessTests.cs
+// 
+// ====================================================
+
 using NAudio.Wave;
 using Pardeh.Core.Playback;
 using Pardeh.Nava;

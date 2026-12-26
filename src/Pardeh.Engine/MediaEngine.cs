@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Engine
+// 
+// > FileName: MediaEngine.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Ffmpeg;
 using Pardeh.Nama;
@@ -6,15 +16,25 @@ using Pardeh.Nava;
 namespace Pardeh.Engine;
 
 /// <summary>
-/// The app's playback engine: Nava plays the sound, Nama shows the picture, and this puts them together. It decides which
-/// of the two an item needs, times the picture to the sound being heard (or to Nama's own timer for a video without
-/// sound), and passes the player's controls to whichever of them they concern.
+///     The app's playback engine: Nava plays the sound, Nama shows the picture, and this puts them together. It decides
+///     which
+///     of the two an item needs, times the picture to the sound being heard (or to Nama's own timer for a video without
+///     sound), and passes the player's controls to whichever of them they concern.
 /// </summary>
 public sealed partial class MediaEngine : IPlaybackEngine
 {
-    private readonly NavaPlayer _sound = new();
+
     private readonly NamaPlayer _picture;
+
+    private readonly NavaPlayer _sound = new();
+
     private double _rate = 1;
+
+    private TimeSpan _steppedFrom;
+
+    // ---- Frame stepping, audio delay, previews and file details ---------------------------------------------------
+
+    private bool _stepping;
 
     public MediaEngine()
     {
@@ -26,10 +46,11 @@ public sealed partial class MediaEngine : IPlaybackEngine
         _sound.AdvancedToNext += (_, source) => AdvancedToNext?.Invoke(this, source);
     }
 
-    public event EventHandler? PlaybackEnded;
+    /// <summary>"FFmpeg" / "Media Foundation" for the open audio and video streams (diagnostics).</summary>
+    public string DecoderInfo =>
+        $"audio: {_sound.DecoderName ?? "none"}, video: {_picture.DecoderName ?? "none"}, ffmpeg: {FfmpegLibrary.Version ?? FfmpegLibrary.LoadError ?? "not loaded"}";
 
-    /// <summary>Raised (on the audio thread) when audio output stops because of an error.</summary>
-    public event EventHandler<Exception>? PlaybackFailed;
+    public event EventHandler? PlaybackEnded;
 
     public event EventHandler<string>? AdvancedToNext;
 
@@ -37,6 +58,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
     public double Rate
     {
         get => _rate;
+
         set
         {
             _rate = Math.Clamp(value, 0.25, 4);
@@ -56,6 +78,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
     public TimeSpan Position
     {
         get => SteppedPlace() ?? (_picture.KeepsTime ? _picture.Position : _sound.Position);
+
         set
         {
             _stepping = false;
@@ -66,81 +89,68 @@ public sealed partial class MediaEngine : IPlaybackEngine
         }
     }
 
-    // ---- Frame stepping, audio delay, previews and file details ---------------------------------------------------
-
-    private bool _stepping;
-    private TimeSpan _steppedFrom;
-
-    /// <summary>While stepping, the place is the picture's; the sound stays where it was paused until playing again.</summary>
-    private TimeSpan? SteppedPlace()
-    {
-        if (!_stepping || _picture.CurrentFrame is not { } frame)
-            return null;
-        var place = frame.Time - (_picture.KeepsTime ? TimeSpan.Zero : _picture.AudioDelay);
-        return place > _steppedFrom ? place : _steppedFrom;
-    }
-
     public bool StepFrame()
     {
         var from = Position;
+
         if (!_picture.Step())
             return false;
         if (!_stepping)
             _steppedFrom = from;
         _stepping = true;
-        return true;
-    }
 
-    /// <summary>Leaves frame stepping: the sound (or the silent video's timer) goes to the picture showing.</summary>
-    private void EndStepping()
-    {
-        var stepped = SteppedPlace();
-        _stepping = false;
-        if (stepped is not { } place)
-            return;
-        if (_picture.KeepsTime)
-            _picture.FollowStep(place);
-        else
-            _sound.Position = place;
+        return true;
     }
 
     public TimeSpan AudioDelay
     {
         get => _picture.AudioDelay;
+
         set => _picture.AudioDelay = value;
     }
 
     /// <summary>Previews are made for video files (and Android's content addresses), not for streams.</summary>
-    public ISeekPreview? OpenSeekPreview(string source) =>
-        FfmpegLibrary.IsAvailable && _picture.HasPicture
-        && (!source.Contains("://", StringComparison.Ordinal) || source.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
+    public ISeekPreview? OpenSeekPreview(string source)
+    {
+        return FfmpegLibrary.IsAvailable && _picture.HasPicture
+                                         && (!source.Contains("://", StringComparison.Ordinal) ||
+                                             source.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
             ? NamaPlayer.OpenSeekPreview(source)
             : null;
+    }
 
-    public IReadOnlyList<MediaDetail> ReadDetails(string source) =>
-        FfmpegLibrary.IsAvailable ? NamaPlayer.ReadDetails(source) : [];
+    public IReadOnlyList<MediaDetail> ReadDetails(string source)
+    {
+        return FfmpegLibrary.IsAvailable ? NamaPlayer.ReadDetails(source) : [];
+    }
 
     public EqualizerSettings Equalizer => _sound.Equalizer;
 
     public float Volume
     {
         get => _sound.Volume;
+
         set => _sound.Volume = value;
     }
 
     public float Balance
     {
         get => _sound.Balance;
+
         set => _sound.Balance = value;
     }
 
     public bool Muted
     {
         get => _sound.Muted;
+
         set => _sound.Muted = value;
     }
 
-    public void SetLevelFactor(float factor) => _sound.SetLevelFactor(factor);
+    public void SetLevelFactor(float factor)
+    {
+        _sound.SetLevelFactor(factor);
+    }
 
     public void Open(string source)
     {
@@ -149,7 +159,8 @@ public sealed partial class MediaEngine : IPlaybackEngine
         var sound = NavaPlayer.OpenSource(source, out var soundError);
 
         // Internet radio: audio only (a video probe would open a second connection to the stream).
-        var isStream = source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || source.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        var isStream = source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                       source.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         if (!isStream && !NavaPlayer.IsAudioFile(source))
             _picture.Show(_picture.OpenFile(source));
 
@@ -161,6 +172,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
             if (!_picture.HasPicture)
                 throw soundError ?? new InvalidDataException("No playable audio or video stream.");
             _picture.StartWithoutSound();
+
             return;
         }
 
@@ -172,6 +184,7 @@ public sealed partial class MediaEngine : IPlaybackEngine
         {
             sound.Dispose();
             _picture.Close();
+
             throw;
         }
 
@@ -187,17 +200,21 @@ public sealed partial class MediaEngine : IPlaybackEngine
             _sound.PrepareNext(source, levelFactor);
     }
 
-    public void DropNext() => _sound.DropNext();
+    public void DropNext()
+    {
+        _sound.DropNext();
+    }
 
     /// <summary>
-    /// Crossfading: the playing track keeps going while it fades out over <paramref name="seconds"/>, and
-    /// <paramref name="source"/> opens in its own output, fading in. Falls back to a plain open for video.
+    ///     Crossfading: the playing track keeps going while it fades out over <paramref name="seconds" />, and
+    ///     <paramref name="source" /> opens in its own output, fading in. Falls back to a plain open for video.
     /// </summary>
     public void OpenCrossfade(string source, double seconds)
     {
         if (!_sound.CanCrossfade || _picture.HasPicture || seconds <= 0)
         {
             Open(source);
+
             return;
         }
 
@@ -215,18 +232,23 @@ public sealed partial class MediaEngine : IPlaybackEngine
     public int CurrentAudioTrack => _sound.CurrentTrack;
 
     /// <summary>Plays another audio track (a dub, the original language …) from the same position.</summary>
-    public void SelectAudioTrack(int index) => _sound.SelectTrack(index);
+    public void SelectAudioTrack(int index)
+    {
+        _sound.SelectTrack(index);
+    }
 
     /// <summary>Adds a separate audio file (e.g. a dub downloaded on its own) and switches to it.</summary>
-    public bool AddAudioFile(string path) => _sound.AddFile(path);
+    public bool AddAudioFile(string path)
+    {
+        return _sound.AddFile(path);
+    }
 
     public IReadOnlyList<SubtitleTrack> SubtitleTracks => _picture.SubtitleTracks;
 
-    public IReadOnlyList<SubtitleCue>? ReadSubtitleTrack(SubtitleTrack track, CancellationToken cancel) => NamaPlayer.ReadSubtitleTrack(track, cancel);
-
-    /// <summary>"FFmpeg" / "Media Foundation" for the open audio and video streams (diagnostics).</summary>
-    public string DecoderInfo =>
-        $"audio: {_sound.DecoderName ?? "none"}, video: {_picture.DecoderName ?? "none"}, ffmpeg: {FfmpegLibrary.Version ?? FfmpegLibrary.LoadError ?? "not loaded"}";
+    public IReadOnlyList<SubtitleCue>? ReadSubtitleTrack(SubtitleTrack track, CancellationToken cancel)
+    {
+        return NamaPlayer.ReadSubtitleTrack(track, cancel);
+    }
 
     // ---- Transport ------------------------------------------------------------------------------------------------
 
@@ -259,13 +281,47 @@ public sealed partial class MediaEngine : IPlaybackEngine
         _sound.Stop();
     }
 
-    public bool GetWaveform(Span<float> samples) => _sound.GetWaveform(samples);
+    public bool GetWaveform(Span<float> samples)
+    {
+        return _sound.GetWaveform(samples);
+    }
 
-    public bool GetSpectrum(Span<float> bins) => _sound.GetSpectrum(bins);
+    public bool GetSpectrum(Span<float> bins)
+    {
+        return _sound.GetSpectrum(bins);
+    }
 
     public void Dispose()
     {
         Close();
         _sound.Dispose();
     }
+
+    /// <summary>Raised (on the audio thread) when audio output stops because of an error.</summary>
+    public event EventHandler<Exception>? PlaybackFailed;
+
+    /// <summary>While stepping, the place is the picture's; the sound stays where it was paused until playing again.</summary>
+    private TimeSpan? SteppedPlace()
+    {
+        if (!_stepping || _picture.CurrentFrame is not { } frame)
+            return null;
+        var place = frame.Time - (_picture.KeepsTime ? TimeSpan.Zero : _picture.AudioDelay);
+
+        return place > _steppedFrom ? place : _steppedFrom;
+    }
+
+    /// <summary>Leaves frame stepping: the sound (or the silent video's timer) goes to the picture showing.</summary>
+    private void EndStepping()
+    {
+        var stepped = SteppedPlace();
+        _stepping = false;
+
+        if (stepped is not { } place)
+            return;
+        if (_picture.KeepsTime)
+            _picture.FollowStep(place);
+        else
+            _sound.Position = place;
+    }
+
 }

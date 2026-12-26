@@ -1,4 +1,13 @@
-using Pardeh.Core.Input;
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.WindowStyle.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -10,6 +19,7 @@ namespace Pardeh.UI;
 /// <summary>How full mode's window is dressed (desktop).</summary>
 internal enum WindowStyle
 {
+
     /// <summary>Pardeh's caption and menu bar around the skin, which shows its bars.</summary>
     TitleBar,
 
@@ -17,11 +27,13 @@ internal enum WindowStyle
     Bars,
 
     /// <summary>The frameless shaped skin (its curved edge is the window's edge).</summary>
-    Compact,
+    Compact
+
 }
 
 internal sealed partial class PlayerView
 {
+
     /// <summary>Corner radius (DIPs) of the bars-only window, as Windows 11 rounds its own windows, a little rounder.</summary>
     private const double BarsCornerRadius = 10;
 
@@ -29,28 +41,40 @@ internal sealed partial class PlayerView
     [
         (WindowStyle.TitleBar, "Title Bar and Menu Bar"),
         (WindowStyle.Bars, "Skin Bars, No Title Bar"),
-        (WindowStyle.Compact, "Compact (No Bars)"),
+        (WindowStyle.Compact, "Compact (No Bars)")
     ];
 
     private bool _barsOnly;
+
+    // ---- Moving the window ------------------------------------------------------------------------
+
+    private PointerPressedEventArgs? _pendingMove;
+
+    private Point _pendingMoveFrom;
+
     private WindowStyle _styleBeforeBars = WindowStyle.Compact;
 
     /// <summary>The state the full mode window is in (the saved one while a .wmz skin shows).</summary>
     internal WindowStyle CurrentWindowStyle =>
         _framed ? WindowStyle.TitleBar : _barsOnly ? WindowStyle.Bars : WindowStyle.Compact;
 
-    /// <summary>Dresses the window for the loaded skin: its bars (the skin's titleBarVisible) and whether the caption goes with them.</summary>
+    /// <summary>
+    ///     Dresses the window for the loaded skin: its bars (the skin's titleBarVisible) and whether the caption goes
+    ///     with them.
+    /// </summary>
     private void ApplyWindowStyle()
     {
         var bars = IsFullMode && _session is not null && SkinValue.ToBool(_session.App.GetMember("titleBarVisible"));
         var desktop = !OperatingSystem.IsAndroid();
         var barsOnly = bars && desktop && AppSettings.Current.BarsWithoutTitleBar;
+
         if (barsOnly != _barsOnly)
         {
             _barsOnly = barsOnly;
             _shapedVersion = -1;
             if (barsOnly)
-                Platform.ClearWindowShape(Top); // the whole rectangle belongs to the window; the corners are clipped below
+                Platform.ClearWindowShape(
+                    Top); // the whole rectangle belongs to the window; the corners are clipped below
         }
 
         SetFramed(bars && !barsOnly);
@@ -62,15 +86,18 @@ internal sealed partial class PlayerView
     private void UpdateBarsClip()
     {
         var round = _barsOnly && !_fullScreen && _restoreBounds is null && AppSettings.Current.RoundedCorners
-            && _session?.CurrentView is { };
+                    && _session?.CurrentView is not null;
+
         if (!round)
         {
             Clip = null;
+
             return;
         }
 
         var view = _session!.CurrentView!;
         var size = new Size(view.Root.Width * LayoutScale, view.Root.Height * LayoutScale);
+
         if (Clip is RectangleGeometry current && current.Rect.Size == size)
             return;
         Clip = new RectangleGeometry(new Rect(size)) { RadiusX = BarsCornerRadius, RadiusY = BarsCornerRadius };
@@ -82,11 +109,13 @@ internal sealed partial class PlayerView
             return;
         if (!IsFullMode)
             LoadFullMode();
+
         if (_session is null)
             return;
 
         if (style == WindowStyle.Bars && CurrentWindowStyle != WindowStyle.Bars)
             _styleBeforeBars = CurrentWindowStyle;
+
         if (style != WindowStyle.Compact)
         {
             AppSettings.Current.BarsWithoutTitleBar = style == WindowStyle.Bars;
@@ -103,28 +132,30 @@ internal sealed partial class PlayerView
     }
 
     /// <summary>Ctrl+Shift+M: the bars-only window, and back to the state before it.</summary>
-    internal void ToggleBarsStyle() =>
+    internal void ToggleBarsStyle()
+    {
         SetWindowStyle(CurrentWindowStyle == WindowStyle.Bars ? _styleBeforeBars : WindowStyle.Bars);
+    }
 
-    internal void NextWindowStyle() =>
+    internal void NextWindowStyle()
+    {
         SetWindowStyle((WindowStyle)(((int)CurrentWindowStyle + 1) % WindowStyles.Length));
-
-    // ---- Moving the window ------------------------------------------------------------------------
-
-    private PointerPressedEventArgs? _pendingMove;
-    private Point _pendingMoveFrom;
+    }
 
     /// <summary>
-    /// A press on the window's own surface. A normal window starts moving at once; a maximized one waits for the pointer to
-    /// travel, so a plain click does not restore it.
+    ///     A press on the window's own surface. A normal window starts moving at once; a maximized one waits for the pointer
+    ///     to
+    ///     travel, so a plain click does not restore it.
     /// </summary>
     private void OnSurfacePressed(PointerPressedEventArgs e)
     {
         if (Shell is null)
             return;
+
         if (_restoreBounds is null)
         {
             BeginWindowMove(e);
+
             return;
         }
 
@@ -144,16 +175,20 @@ internal sealed partial class PlayerView
     {
         if (_pendingMove is not { } press)
             return;
+
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             _pendingMove = null;
+
             return;
         }
 
         var travel = e.GetPosition(this) - _pendingMoveFrom;
+
         if (Math.Abs(travel.X) < 5 && Math.Abs(travel.Y) < 5)
             return;
         _pendingMove = null;
         BeginWindowMove(press);
     }
+
 }

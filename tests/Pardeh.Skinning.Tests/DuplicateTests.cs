@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: DuplicateTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Text;
 using Pardeh.Core.Changes;

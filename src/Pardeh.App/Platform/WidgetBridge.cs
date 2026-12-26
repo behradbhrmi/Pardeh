@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.App
+// 
+// > FileName: WidgetBridge.cs
+// 
+// ====================================================
+
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -8,18 +18,24 @@ using Pardeh.Core.Playback;
 namespace Pardeh.App;
 
 /// <summary>
-/// The link between the player and the Windows 11 Widgets board provider (a separate packaged process, src/Pardeh.Widgets).
-/// A local named pipe (current user only): the provider sends one line, "state" or "cmd NAME", and gets one JSON line back with
-/// the playing state (title, artist, position, length, shuffle, repeat, favourite and a small cover as a data URI).
-/// Commands: play, pause, playpause, next, prev, shuffle, repeat, fav, back10, fwd10, stop.
+///     The link between the player and the Windows 11 Widgets board provider (a separate packaged process,
+///     src/Pardeh.Widgets).
+///     A local named pipe (current user only): the provider sends one line, "state" or "cmd NAME", and gets one JSON line
+///     back with
+///     the playing state (title, artist, position, length, shuffle, repeat, favourite and a small cover as a data URI).
+///     Commands: play, pause, playpause, next, prev, shuffle, repeat, fav, back10, fwd10, stop.
 /// </summary>
 internal sealed class WidgetBridge : IDisposable
 {
+
     public const string PipeName = "PardehWidgetPipe";
 
     private readonly MediaPlayer _p;
+
     private readonly CancellationTokenSource _stop = new();
+
     private string? _coverFor;
+
     private string _coverUri = string.Empty;
 
     public WidgetBridge(MediaPlayer player)
@@ -28,17 +44,20 @@ internal sealed class WidgetBridge : IDisposable
         _ = Task.Run(() => Serve(_stop.Token));
     }
 
-    public void Dispose() => _stop.Cancel();
+    public void Dispose()
+    {
+        _stop.Cancel();
+    }
 
     private async Task Serve(CancellationToken token)
     {
         while (!token.IsCancellationRequested)
-        {
             try
             {
-                await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(token);
-                using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true);
+                using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, true);
                 var request = await reader.ReadLineAsync(token);
                 var response = request is null ? "{}" : await Dispatcher.UIThread.InvokeAsync(() => Handle(request));
                 var bytes = Encoding.UTF8.GetBytes(response + "\n");
@@ -53,7 +72,6 @@ internal sealed class WidgetBridge : IDisposable
             {
                 await Task.Delay(500, token).ContinueWith(_ => { });
             }
-        }
     }
 
     private string Handle(string request)
@@ -61,43 +79,55 @@ internal sealed class WidgetBridge : IDisposable
         if (request.StartsWith("cmd ", StringComparison.Ordinal))
         {
             var playing = _p.PlayState is PlayState.Playing or PlayState.ScanForward or PlayState.ScanReverse;
+
             switch (request[4..].Trim())
             {
                 case "play":
                     _p.Play();
+
                     break;
                 case "pause":
                     _p.Pause();
+
                     break;
                 case "playpause":
                     if (playing)
                         _p.Pause();
                     else
                         _p.Play();
+
                     break;
                 case "next":
                     _p.Next();
+
                     break;
                 case "prev":
                     _p.Previous();
+
                     break;
                 case "stop":
                     _p.Stop();
+
                     break;
                 case "shuffle":
                     _p.Shuffle = !_p.Shuffle;
+
                     break;
                 case "repeat":
                     _p.Loop = !_p.Loop;
+
                     break;
                 case "fav":
                     _p.ToggleFavorite();
+
                     break;
                 case "back10":
                     _p.SeekBy(-10);
+
                     break;
                 case "fwd10":
                     _p.SeekBy(10);
+
                     break;
             }
         }
@@ -112,6 +142,7 @@ internal sealed class WidgetBridge : IDisposable
         var artist = active ? media!.GetAttribute("Author") : string.Empty;
         if (active && artist.Length == 0)
             artist = media!.GetAttribute("Album");
+
         return JsonSerializer.Serialize(new
         {
             active,
@@ -123,7 +154,7 @@ internal sealed class WidgetBridge : IDisposable
             shuffle = _p.Shuffle,
             repeat = _p.Loop,
             favorite = active && _p.IsFavorite(media),
-            cover = active ? Cover(media!) : string.Empty,
+            cover = active ? Cover(media!) : string.Empty
         });
     }
 
@@ -134,6 +165,7 @@ internal sealed class WidgetBridge : IDisposable
             return _coverUri;
         _coverFor = media.Source;
         _coverUri = string.Empty;
+
         try
         {
             if (_p.GetAlbumArt(media) is { Length: > 0 } data)
@@ -141,7 +173,7 @@ internal sealed class WidgetBridge : IDisposable
                 using var input = new MemoryStream(data);
                 using var small = Bitmap.DecodeToWidth(input, 160);
                 using var output = new MemoryStream();
-                small.Save(output, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                small.Save(output, PngBitmapEncoderOptions.Default);
                 _coverUri = "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
             }
         }
@@ -152,4 +184,5 @@ internal sealed class WidgetBridge : IDisposable
 
         return _coverUri;
     }
+
 }

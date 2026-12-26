@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: LyricsStore.cs
+// 
+// ====================================================
+
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,17 +18,25 @@ namespace Pardeh.Core.LyricsKit;
 [Flags]
 public enum LyricsPieces
 {
+
     None = 0,
+
     Own = 1,
+
     Fetched = 2,
+
     Chords = 4,
+
     Offset = 8,
-    Transpose = 16,
+
+    Transpose = 16
+
 }
 
 /// <summary>What the index remembers about one track (everything optional; an entry with nothing left is removed).</summary>
 public sealed class LyricsIndexEntry
 {
+
     public string? Title { get; set; }
 
     public string? Artist { get; set; }
@@ -27,7 +45,7 @@ public sealed class LyricsIndexEntry
 
     public int DurationSeconds { get; set; }
 
-    /// <summary>The user's timing correction, see <see cref="Lyrics.OffsetMs"/>.</summary>
+    /// <summary>The user's timing correction, see <see cref="Lyrics.OffsetMs" />.</summary>
     public int OffsetMs { get; set; }
 
     /// <summary>File name of the user's own lyrics (in the lyrics folder), if any.</summary>
@@ -50,38 +68,39 @@ public sealed class LyricsIndexEntry
     public int Transpose { get; set; }
 
     [JsonIgnore]
-    internal bool IsEmpty => OffsetMs == 0 && OverrideFile is null && FetchedFile is null && NotFoundUtc is null && ChordsFile is null && Transpose == 0;
+    internal bool IsEmpty => OffsetMs == 0 && OverrideFile is null && FetchedFile is null && NotFoundUtc is null &&
+                             ChordsFile is null && Transpose == 0;
+
 }
 
 /// <summary>
-/// The lyrics a user saved or Pardeh fetched, kept in the app data folder (never next to the music): <c>{hash}.lrc</c> or
-/// <c>{hash}.txt</c> for the user's own text, <c>online/{hash}.lrc</c> for fetched lyrics, and a small <c>index.json</c> with the
-/// per-track offset and the "not found" marks. The hash comes from <see cref="LyricsTrackKey"/>. All members are thread safe.
+///     The lyrics a user saved or Pardeh fetched, kept in the app data folder (never next to the music): <c>{hash}.lrc</c>
+///     or
+///     <c>{hash}.txt</c> for the user's own text, <c>online/{hash}.lrc</c> for fetched lyrics, and a small
+///     <c>index.json</c> with the
+///     per-track offset and the "not found" marks. The hash comes from <see cref="LyricsTrackKey" />. All members are
+///     thread safe.
 /// </summary>
 public sealed class LyricsStore
 {
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
+
+    private static readonly JsonSerializerOptions Json = new()
+        { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
+
     private readonly object _gate = new();
-    private readonly string _folder;
+
     private Dictionary<string, LyricsIndexEntry>? _index;
 
     public LyricsStore(string folder)
     {
-        _folder = folder;
+        Folder = folder;
     }
 
-    public string Folder => _folder;
+    public string Folder { get; }
 
-    private string IndexPath => Path.Combine(_folder, "index.json");
+    private string IndexPath => Path.Combine(Folder, "index.json");
 
-    private string OnlineFolder => Path.Combine(_folder, "online");
-
-    private sealed class IndexFile
-    {
-        public int Version { get; set; } = 1;
-
-        public Dictionary<string, LyricsIndexEntry> Tracks { get; set; } = [];
-    }
+    private string OnlineFolder => Path.Combine(Folder, "online");
 
     // The index is loaded once; every change saves it again (it is a few hundred bytes per track).
     private Dictionary<string, LyricsIndexEntry> Index
@@ -91,9 +110,11 @@ public sealed class LyricsStore
             if (_index is not null)
                 return _index;
             _index = [];
+
             try
             {
-                if (File.Exists(IndexPath) && JsonSerializer.Deserialize<IndexFile>(File.ReadAllText(IndexPath, Encoding.UTF8)) is { } file)
+                if (File.Exists(IndexPath) &&
+                    JsonSerializer.Deserialize<IndexFile>(File.ReadAllText(IndexPath, Encoding.UTF8)) is { } file)
                     _index = new Dictionary<string, LyricsIndexEntry>(file.Tracks, StringComparer.Ordinal);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -109,8 +130,9 @@ public sealed class LyricsStore
     {
         try
         {
-            Directory.CreateDirectory(_folder);
-            WriteAtomic(IndexPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new IndexFile { Tracks = Index }, Json)));
+            Directory.CreateDirectory(Folder);
+            WriteAtomic(IndexPath,
+                Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new IndexFile { Tracks = Index }, Json)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -121,7 +143,7 @@ public sealed class LyricsStore
     {
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, data);
-        File.Move(temp, path, overwrite: true);
+        File.Move(temp, path, true);
     }
 
     private LyricsIndexEntry Entry(LyricsTrackKey key)
@@ -132,6 +154,7 @@ public sealed class LyricsStore
         entry.Artist = key.Artist;
         entry.Album = key.Album;
         entry.DurationSeconds = key.DurationSeconds;
+
         return entry;
     }
 
@@ -141,7 +164,10 @@ public sealed class LyricsStore
             Index.Remove(key.Hash);
     }
 
-    private static string FileFor(string hash, Lyrics lyrics) => hash + (lyrics.Synced ? ".lrc" : ".txt");
+    private static string FileFor(string hash, Lyrics lyrics)
+    {
+        return hash + (lyrics.Synced ? ".lrc" : ".txt");
+    }
 
     private static Lyrics? ReadFile(string path, string source)
     {
@@ -152,6 +178,7 @@ public sealed class LyricsStore
             var lyrics = LrcParser.Parse(LyricsDecoder.Decode(File.ReadAllBytes(path)), source);
             if (lyrics is not null)
                 lyrics.Source = source;
+
             return lyrics;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -177,7 +204,9 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            return Index.TryGetValue(key.Hash, out var entry) && entry.OverrideFile is { } name ? ReadFile(Path.Combine(_folder, name), LyricsSources.Override) : null;
+            return Index.TryGetValue(key.Hash, out var entry) && entry.OverrideFile is { } name
+                ? ReadFile(Path.Combine(Folder, name), LyricsSources.Override)
+                : null;
         }
     }
 
@@ -188,10 +217,10 @@ public sealed class LyricsStore
         {
             var entry = Entry(key);
             var name = FileFor(key.Hash, lyrics);
-            Directory.CreateDirectory(_folder);
-            WriteAtomic(Path.Combine(_folder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(applyOffset: false)));
+            Directory.CreateDirectory(Folder);
+            WriteAtomic(Path.Combine(Folder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
             if (entry.OverrideFile is { } old && old != name)
-                DeleteFile(Path.Combine(_folder, old));
+                DeleteFile(Path.Combine(Folder, old));
             entry.OverrideFile = name;
             entry.OffsetMs = lyrics.OffsetMs;
             SaveIndex();
@@ -204,10 +233,11 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry) || entry.OverrideFile is not { } name)
                 return false;
-            DeleteFile(Path.Combine(_folder, name));
+            DeleteFile(Path.Combine(Folder, name));
             entry.OverrideFile = null;
             Tidy(key);
             SaveIndex();
+
             return true;
         }
     }
@@ -221,10 +251,14 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry) || entry.ChordsFile is not { } name)
                 return null;
+
             try
             {
-                var path = Path.Combine(_folder, name);
-                return File.Exists(path) && new FileInfo(path).Length <= LyricsLimits.MaxBytes ? LyricsDecoder.Decode(File.ReadAllBytes(path)) : null;
+                var path = Path.Combine(Folder, name);
+
+                return File.Exists(path) && new FileInfo(path).Length <= LyricsLimits.MaxBytes
+                    ? LyricsDecoder.Decode(File.ReadAllBytes(path))
+                    : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -239,8 +273,8 @@ public sealed class LyricsStore
         {
             var entry = Entry(key);
             var name = key.Hash + ".cho";
-            Directory.CreateDirectory(_folder);
-            WriteAtomic(Path.Combine(_folder, name), new UTF8Encoding(false).GetBytes(text));
+            Directory.CreateDirectory(Folder);
+            WriteAtomic(Path.Combine(Folder, name), new UTF8Encoding(false).GetBytes(text));
             entry.ChordsFile = name;
             SaveIndex();
         }
@@ -252,10 +286,11 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry) || entry.ChordsFile is not { } name)
                 return false;
-            DeleteFile(Path.Combine(_folder, name));
+            DeleteFile(Path.Combine(Folder, name));
             entry.ChordsFile = null;
             Tidy(key);
             SaveIndex();
+
             return true;
         }
     }
@@ -299,7 +334,7 @@ public sealed class LyricsStore
             var entry = Entry(key);
             var name = FileFor(key.Hash, lyrics);
             Directory.CreateDirectory(OnlineFolder);
-            WriteAtomic(Path.Combine(OnlineFolder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(applyOffset: false)));
+            WriteAtomic(Path.Combine(OnlineFolder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
             if (entry.FetchedFile is { } old && old != name)
                 DeleteFile(Path.Combine(OnlineFolder, old));
             entry.FetchedFile = name;
@@ -310,17 +345,21 @@ public sealed class LyricsStore
         }
     }
 
-    /// <summary>Deletes every lyrics text the user saved (Settings > Lyrics > "Delete my edited lyrics"); fetched lyrics and offsets stay. Returns how many were deleted.</summary>
+    /// <summary>
+    ///     Deletes every lyrics text the user saved (Settings > Lyrics > "Delete my edited lyrics"); fetched lyrics and
+    ///     offsets stay. Returns how many were deleted.
+    /// </summary>
     public int ClearOverrides()
     {
         lock (_gate)
         {
             var count = 0;
+
             foreach (var (hash, entry) in Index.ToList())
             {
                 if (entry.OverrideFile is not { } name)
                     continue;
-                DeleteFile(Path.Combine(_folder, name));
+                DeleteFile(Path.Combine(Folder, name));
                 entry.OverrideFile = null;
                 count++;
                 if (entry.IsEmpty)
@@ -329,6 +368,7 @@ public sealed class LyricsStore
 
             if (count > 0)
                 SaveIndex();
+
             return count;
         }
     }
@@ -341,7 +381,7 @@ public sealed class LyricsStore
             try
             {
                 if (Directory.Exists(OnlineFolder))
-                    Directory.Delete(OnlineFolder, recursive: true);
+                    Directory.Delete(OnlineFolder, true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -370,18 +410,21 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry))
                 return LyricsPieces.None;
+
             return (entry.OverrideFile is null ? LyricsPieces.None : LyricsPieces.Own)
-                | (entry.FetchedFile is null ? LyricsPieces.None : LyricsPieces.Fetched)
-                | (entry.ChordsFile is null ? LyricsPieces.None : LyricsPieces.Chords)
-                | (entry.OffsetMs == 0 ? LyricsPieces.None : LyricsPieces.Offset)
-                | (entry.Transpose == 0 ? LyricsPieces.None : LyricsPieces.Transpose);
+                   | (entry.FetchedFile is null ? LyricsPieces.None : LyricsPieces.Fetched)
+                   | (entry.ChordsFile is null ? LyricsPieces.None : LyricsPieces.Chords)
+                   | (entry.OffsetMs == 0 ? LyricsPieces.None : LyricsPieces.Offset)
+                   | (entry.Transpose == 0 ? LyricsPieces.None : LyricsPieces.Transpose);
         }
     }
 
     /// <summary>
-    /// What a <see cref="Transfer"/> from one track key to another would move: only what the old key has and the new one has
-    /// not, so that lyrics already saved under the new key are never replaced. A "not found" mark is not moved: new details
-    /// deserve a new look-up.
+    ///     What a <see cref="Transfer" /> from one track key to another would move: only what the old key has and the new one
+    ///     has
+    ///     not, so that lyrics already saved under the new key are never replaced. A "not found" mark is not moved: new
+    ///     details
+    ///     deserve a new look-up.
     /// </summary>
     public LyricsPieces PlanTransfer(LyricsTrackKey from, LyricsTrackKey to)
     {
@@ -401,13 +444,15 @@ public sealed class LyricsStore
                 pieces |= LyricsPieces.Offset;
             if (old.Transpose != 0 && (target?.Transpose ?? 0) == 0)
                 pieces |= LyricsPieces.Transpose;
+
             return pieces;
         }
     }
 
     /// <summary>
-    /// Carries <paramref name="pieces"/> from one key to another. With <paramref name="keepOld"/> (another track still has
-    /// the old key) they are copied. Safe to run twice. Throws when a file can't be copied; nothing is lost then.
+    ///     Carries <paramref name="pieces" /> from one key to another. With <paramref name="keepOld" /> (another track still
+    ///     has
+    ///     the old key) they are copied. Safe to run twice. Throws when a file can't be copied; nothing is lost then.
     /// </summary>
     public void Transfer(LyricsTrackKey from, LyricsTrackKey to, LyricsPieces pieces, bool keepOld)
     {
@@ -423,16 +468,19 @@ public sealed class LyricsStore
                 if (name is null)
                     return null;
                 var source = Path.Combine(folder, name);
+
                 if (!File.Exists(source))
                     return null;
                 var copy = to.Hash + Path.GetExtension(name);
-                File.Copy(source, Path.Combine(folder, copy), overwrite: true); // the new key has no such piece of its own
+                File.Copy(source, Path.Combine(folder, copy), true); // the new key has no such piece of its own
                 moved.Add(source);
+
                 return copy;
             }
 
-            if (pieces.HasFlag(LyricsPieces.Own) && Copy(old.OverrideFile, _folder) is { } own)
+            if (pieces.HasFlag(LyricsPieces.Own) && Copy(old.OverrideFile, Folder) is { } own)
                 entry.OverrideFile = own;
+
             if (pieces.HasFlag(LyricsPieces.Fetched) && Copy(old.FetchedFile, OnlineFolder) is { } fetched)
             {
                 entry.FetchedFile = fetched;
@@ -441,7 +489,7 @@ public sealed class LyricsStore
                 entry.NotFoundUtc = null;
             }
 
-            if (pieces.HasFlag(LyricsPieces.Chords) && Copy(old.ChordsFile, _folder) is { } chords)
+            if (pieces.HasFlag(LyricsPieces.Chords) && Copy(old.ChordsFile, Folder) is { } chords)
                 entry.ChordsFile = chords;
             if (pieces.HasFlag(LyricsPieces.Offset) && old.OffsetMs != 0)
                 entry.OffsetMs = old.OffsetMs;
@@ -472,14 +520,15 @@ public sealed class LyricsStore
     }
 
     /// <summary>
-    /// Undoes a copying <see cref="Transfer"/>: takes from <paramref name="to"/> the pieces still equal to those of
-    /// <paramref name="from"/>. What has been changed since stays. Safe to run twice.
+    ///     Undoes a copying <see cref="Transfer" />: takes from <paramref name="to" /> the pieces still equal to those of
+    ///     <paramref name="from" />. What has been changed since stays. Safe to run twice.
     /// </summary>
     public void Withdraw(LyricsTrackKey from, LyricsTrackKey to, LyricsPieces pieces)
     {
         lock (_gate)
         {
-            if (pieces == LyricsPieces.None || from.Hash == to.Hash || !Index.TryGetValue(from.Hash, out var source) || !Index.TryGetValue(to.Hash, out var target))
+            if (pieces == LyricsPieces.None || from.Hash == to.Hash || !Index.TryGetValue(from.Hash, out var source) ||
+                !Index.TryGetValue(to.Hash, out var target))
                 return;
             var dropped = new List<string>();
 
@@ -489,9 +538,11 @@ public sealed class LyricsStore
                     return false;
                 var a = Path.Combine(folder, first);
                 var b = Path.Combine(folder, second);
+
                 try
                 {
-                    if (!File.Exists(a) || !File.Exists(b) || !File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b)))
+                    if (!File.Exists(a) || !File.Exists(b) ||
+                        !File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b)))
                         return false;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -500,14 +551,15 @@ public sealed class LyricsStore
                 }
 
                 dropped.Add(b);
+
                 return true;
             }
 
-            if (pieces.HasFlag(LyricsPieces.Own) && Same(source.OverrideFile, target.OverrideFile, _folder))
+            if (pieces.HasFlag(LyricsPieces.Own) && Same(source.OverrideFile, target.OverrideFile, Folder))
                 target.OverrideFile = null;
             if (pieces.HasFlag(LyricsPieces.Fetched) && Same(source.FetchedFile, target.FetchedFile, OnlineFolder))
                 (target.FetchedFile, target.Provider, target.FetchedUtc) = (null, null, null);
-            if (pieces.HasFlag(LyricsPieces.Chords) && Same(source.ChordsFile, target.ChordsFile, _folder))
+            if (pieces.HasFlag(LyricsPieces.Chords) && Same(source.ChordsFile, target.ChordsFile, Folder))
                 target.ChordsFile = null;
             if (pieces.HasFlag(LyricsPieces.Offset) && target.OffsetMs == source.OffsetMs)
                 target.OffsetMs = 0;
@@ -546,7 +598,8 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            return Index.TryGetValue(key.Hash, out var entry) && entry.NotFoundUtc is { } at && nowUtc - at < window && nowUtc >= at - TimeSpan.FromDays(1);
+            return Index.TryGetValue(key.Hash, out var entry) && entry.NotFoundUtc is { } at && nowUtc - at < window &&
+                   nowUtc >= at - TimeSpan.FromDays(1);
         }
     }
 
@@ -574,4 +627,14 @@ public sealed class LyricsStore
             SaveIndex();
         }
     }
+
+    private sealed class IndexFile
+    {
+
+        public int Version { get; set; } = 1;
+
+        public Dictionary<string, LyricsIndexEntry> Tracks { get; set; } = [];
+
+    }
+
 }

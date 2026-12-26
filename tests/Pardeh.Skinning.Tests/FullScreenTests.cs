@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: FullScreenTests.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;

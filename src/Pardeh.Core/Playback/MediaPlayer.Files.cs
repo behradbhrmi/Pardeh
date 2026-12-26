@@ -1,53 +1,78 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MediaPlayer.Files.cs
+// 
+// ====================================================
+
 namespace Pardeh.Core.Playback;
 
-/// <summary>What <see cref="MediaPlayer.ReleaseFile"/> let go of, so that it can be taken up again.</summary>
+/// <summary>What <see cref="MediaPlayer.ReleaseFile" /> let go of, so that it can be taken up again.</summary>
 public sealed record FileRelease(Func<string, bool> Matches, MediaItem? Open, bool WasPlaying, double Position);
 
 /// <summary>Letting go of a file while it is changed: a file that is playing can't be renamed or replaced.</summary>
 public sealed partial class MediaPlayer
 {
+
     private readonly List<Func<string, bool>> _beingChanged = [];
 
-    /// <summary>True while <see cref="ResumeFile"/> raises its events: the track is the same one, not a new play.</summary>
+    /// <summary>True while <see cref="ResumeFile" /> raises its events: the track is the same one, not a new play.</summary>
     public bool IsResumingFile { get; private set; }
 
-    /// <summary>True from the moment the open track is let go for a change until <see cref="ResumeFile"/> has taken it up again.</summary>
+    /// <summary>
+    ///     True from the moment the open track is let go for a change until <see cref="ResumeFile" /> has taken it up
+    ///     again.
+    /// </summary>
     public bool IsFileReleased { get; private set; }
 
-    private bool IsBeingChanged(string source) => _beingChanged.Any(matches => matches(source));
+    private bool IsBeingChanged(string source)
+    {
+        return _beingChanged.Any(matches => matches(source));
+    }
 
     /// <summary>True when the engine has the file open: it is the current track, or the one queued to follow without a gap.</summary>
-    public bool IsFileInUse(Func<string, bool> matches) =>
-        (CurrentMedia is { } current && _engine.IsOpen && matches(current.Source)) || (_prepared is { } next && matches(next.Source));
+    public bool IsFileInUse(Func<string, bool> matches)
+    {
+        return (CurrentMedia is { } current && _engine.IsOpen && matches(current.Source)) ||
+               (PreparedNext is { } next && matches(next.Source));
+    }
 
-    /// <summary>Closes the file if the engine has it open. Playback of it stops until <see cref="ResumeFile"/>.</summary>
+    /// <summary>Closes the file if the engine has it open. Playback of it stops until <see cref="ResumeFile" />.</summary>
     public FileRelease ReleaseFile(Func<string, bool> matches)
     {
         _beingChanged.Add(matches);
-        if (_prepared is { } next && matches(next.Source))
+        if (PreparedNext is { } next && matches(next.Source))
             DropPrepared();
+
         if (CurrentMedia is not { } current || !_engine.IsOpen || !matches(current.Source))
             return new FileRelease(matches, null, false, 0);
 
-        var playing = _playState is PlayState.Playing or PlayState.ScanForward or PlayState.ScanReverse;
+        var playing = PlayState is PlayState.Playing or PlayState.ScanForward or PlayState.ScanReverse;
         var position = CurrentPosition;
         DropPrepared();
         IsFileReleased = true; // before the stop, so that those watching know why it stops
         StopInternal(PlayState.Stopped);
         _engine.Close();
+
         return new FileRelease(matches, current, playing, position);
     }
 
     /// <summary>
-    /// Opens the released track again where it was, playing or paused as before. <paramref name="newSource"/> is where the
-    /// file is now (the queue has been relinked by then); null when it is gone. Does nothing if the user has moved on.
+    ///     Opens the released track again where it was, playing or paused as before. <paramref name="newSource" /> is where
+    ///     the
+    ///     file is now (the queue has been relinked by then); null when it is gone. Does nothing if the user has moved on.
     /// </summary>
     public void ResumeFile(FileRelease release, string? newSource)
     {
         _beingChanged.Remove(release.Matches);
         if (release.Open is not null)
             IsFileReleased = false;
-        if (release.Open is not { } open || !ReferenceEquals(CurrentMedia, open) && CurrentMedia?.Source != newSource || _engine.IsOpen)
+
+        if (release.Open is not { } open ||
+            (!ReferenceEquals(CurrentMedia, open) && CurrentMedia?.Source != newSource) || _engine.IsOpen)
             return;
 
         if (newSource is null || CurrentPlaylist.Current is not { } item || item.Source != newSource)
@@ -63,6 +88,7 @@ public sealed partial class MediaPlayer
         }
 
         IsResumingFile = true;
+
         try
         {
             OpenCurrentAndPlay(0, release.WasPlaying, release.Position);
@@ -79,6 +105,7 @@ public sealed partial class MediaPlayer
         for (var i = 0; i < CurrentPlaylist.Count; i++)
         {
             var old = CurrentPlaylist.Items[i];
+
             if (!matches(old.Source))
                 continue;
             var fresh = replacement(old);
@@ -96,4 +123,5 @@ public sealed partial class MediaPlayer
             if (matches(CurrentPlaylist.Items[i].Source))
                 CurrentPlaylist.RemoveAt(i);
     }
+
 }

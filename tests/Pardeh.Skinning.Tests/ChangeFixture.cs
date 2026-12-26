@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: ChangeFixture.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Changes;
 using Pardeh.Core.Library;
 using Pardeh.Core.LyricsKit;

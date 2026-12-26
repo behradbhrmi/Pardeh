@@ -1,19 +1,70 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.Menus.cs
+// 
+// ====================================================
+
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
-using Avalonia.Threading;
+using Avalonia.Platform.Storage;
+using Pardeh.Core.Library;
+using Pardeh.Core.Playback;
 using Pardeh.Skinning.Runtime;
 using Pardeh.Skinning.Runtime.Elements;
 using Pardeh.Skinning.Runtime.Menus;
+using Pardeh.UI.Menus;
 using Pardeh.UI.Rendering;
 
 namespace Pardeh.UI;
 
-/// <summary>Context menus built from <see cref="MenuEntry"/> rows.</summary>
+/// <summary>Context menus built from <see cref="MenuEntry" /> rows.</summary>
 internal sealed partial class PlayerView
 {
-    public void ShowMenu(SkinView view, IReadOnlyList<MenuEntry> entries) => OpenEntries(entries);
 
-    private void OpenEntries(IReadOnlyList<MenuEntry> entries) => OpenEntries(entries, _canvas);
+    // ---- Phones: a sheet ------------------------------------------------------------------------------
+
+    private PhoneMenuSheet? _menuSheet;
+
+    private (string Kind, string Name)? _pendingGroup;
+
+    // ---- Menus of Ember's panels ----------------------------------------------------------------------
+
+    void IEmberHost.ShowSongMenu(MediaItem item, SongPlace place, Action play, Action remove, Action? moveUp,
+        Action? moveDown)
+    {
+        if (_session is { CurrentView: { } view } session)
+            ShowMenu(view,
+                SongMenu.Build(session, view,
+                    new SongTarget(item, place, play, remove) { MoveUp = moveUp, MoveDown = moveDown }));
+    }
+
+    void IEmberHost.ShowGroupMenu(IReadOnlyList<MediaItem> items, string? playlist, Action<string?>? playlistChanged)
+    {
+        if (_session is { CurrentView: { } view } session)
+            ShowMenu(view,
+                GroupMenu.Build(session, view,
+                    new GroupTarget(items) { Playlist = playlist, PlaylistChanged = playlistChanged }));
+    }
+
+    void IEmberHost.ShowQueueMenu()
+    {
+        if (_session is { CurrentView: { } view } session)
+            ShowMenu(view, QueueMenu.Build(session, view));
+    }
+
+    public void ShowMenu(SkinView view, IReadOnlyList<MenuEntry> entries)
+    {
+        OpenEntries(entries);
+    }
+
+    private void OpenEntries(IReadOnlyList<MenuEntry> entries)
+    {
+        OpenEntries(entries, _canvas);
+    }
 
     private void OpenEntries(IReadOnlyList<MenuEntry> entries, Control target)
     {
@@ -23,14 +74,11 @@ internal sealed partial class PlayerView
             OpenTracked(BuildMenu(entries), target);
     }
 
-    // ---- Phones: a sheet ------------------------------------------------------------------------------
-
-    private PhoneMenuSheet? _menuSheet;
-
     private void ShowMenuSheet(IReadOnlyList<MenuEntry> entries)
     {
         entries = MenuEntries.ForPhone(entries);
         CloseMenuSheet();
+
         if (entries.Count == 0)
             return;
         var title = _player.CurrentMedia?.GetAttribute("title") is { Length: > 0 } playing ? playing : "Pardeh";
@@ -62,7 +110,7 @@ internal sealed partial class PlayerView
     private void ShowSurfaceMenu()
     {
         if (_fullScreen && _player.HasVideo)
-            OpenEntries(Menus.AppMenus.VideoZone(this));
+            OpenEntries(AppMenus.VideoZone(this));
         else
             ShowAppMenu();
     }
@@ -70,32 +118,39 @@ internal sealed partial class PlayerView
     private bool ShowZoneMenu(ZoneHit zone)
     {
         IReadOnlyList<MenuEntry> entries;
+
         switch (zone.Zone)
         {
             case MenuZone.Video:
-                entries = Menus.AppMenus.VideoZone(this);
+                entries = AppMenus.VideoZone(this);
+
                 break;
             case MenuZone.Visualization when zone.Element is EffectsElement effects:
-                entries = Menus.AppMenus.VisualizationZone(this, Visualization(effects));
+                entries = AppMenus.VisualizationZone(this, Visualization(effects));
+
                 break;
             case MenuZone.Seek when zone.Element is SliderElement seek:
-                entries = Menus.AppMenus.SeekZone(this, seek.ValueAt(zone.X, zone.Y));
+                entries = AppMenus.SeekZone(this, seek.ValueAt(zone.X, zone.Y));
+
                 break;
             case MenuZone.Volume:
-                entries = Menus.AppMenus.VolumeZone(this);
+                entries = AppMenus.VolumeZone(this);
+
                 break;
             case MenuZone.NowPlaying:
-                entries = Menus.AppMenus.NowPlayingZone(this);
+                entries = AppMenus.NowPlayingZone(this);
+
                 break;
             default:
                 return false;
         }
 
         OpenEntries(entries);
+
         return true;
     }
 
-    private Menus.VisualizationTarget Visualization(EffectsElement effects)
+    private VisualizationTarget Visualization(EffectsElement effects)
     {
         // The phone looks take the style from VizDirector (saved, with automatic changes); the others from the element.
         if (effects.HasPicker)
@@ -103,33 +158,54 @@ internal sealed partial class PlayerView
             var glass = string.Equals(effects.GetString("palette"), "glass", StringComparison.OrdinalIgnoreCase);
             var names = glass ? VizStyles.Glass.Select(s => s.Name) : VisualizationCatalog.All.Select(v => v.Title);
             var current = glass ? VizDirector.GlassCurrent : VizDirector.ClassicCurrent;
-            void Changed() => _vizPicker?.Refresh();
-            return new Menus.VisualizationTarget(
-                names.Select((name, i) => new Menus.MenuChoice(name, i == current, () =>
+
+            void Changed()
+            {
+                _vizPicker?.Refresh();
+            }
+
+            return new VisualizationTarget(
+                names.Select((name, i) => new MenuChoice(name, i == current, () =>
                 {
                     VizDirector.Pick(glass, i);
                     Changed();
                 })).ToList(),
-                () => { VizDirector.Step(glass, 1); Changed(); },
-                () => { VizDirector.Step(glass, -1); Changed(); },
-                new[] { ("off", "Never"), ("track", "With Every Track"), ("cycle", $"Every {VizDirector.CycleSeconds:0} Seconds") }
-                    .Select(mode => new Menus.MenuChoice(mode.Item2, AppSettings.Current.VizAuto == mode.Item1, () =>
+                () =>
+                {
+                    VizDirector.Step(glass, 1);
+                    Changed();
+                },
+                () =>
+                {
+                    VizDirector.Step(glass, -1);
+                    Changed();
+                },
+                new[]
+                    {
+                        ("off", "Never"), ("track", "With Every Track"),
+                        ("cycle", $"Every {VizDirector.CycleSeconds:0} Seconds")
+                    }
+                    .Select(mode => new MenuChoice(mode.Item2, AppSettings.Current.VizAuto == mode.Item1, () =>
                     {
                         AppSettings.Current.VizAuto = mode.Item1;
                         AppSettings.Current.Save();
                     })).ToList());
         }
 
-        return new Menus.VisualizationTarget(
-            VisualizationCatalog.All.Select((v, i) => new Menus.MenuChoice(v.Title, effects.EffectIndex == i, () => effects.SelectEffect(i))).ToList(),
+        return new VisualizationTarget(
+            VisualizationCatalog.All.Select((v, i) =>
+                new MenuChoice(v.Title, effects.EffectIndex == i, () => effects.SelectEffect(i))).ToList(),
             () => effects.InvokeMember("next", []),
             () => effects.InvokeMember("previous", []),
             []);
     }
 
     /// <summary>A desktop menu. The Windows 11 look has icons on the main actions.</summary>
-    private static ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries) =>
-        MenuKeyboard.Attach(new() { ItemsSource = MenuRenderer.Build(entries, UiTheme.ModernMenuLook, accessKeys: true) });
+    private static ContextMenu BuildMenu(IReadOnlyList<MenuEntry> entries)
+    {
+        return MenuKeyboard.Attach(new ContextMenu
+            { ItemsSource = MenuRenderer.Build(entries, UiTheme.ModernMenuLook, true) });
+    }
 
     // ---- The Menu key and Shift+F10 -------------------------------------------------------------------
 
@@ -139,12 +215,14 @@ internal sealed partial class PlayerView
         // As a right-click does: a menu of the full-screen controls does not stay open under this one.
         if (_fullScreen)
             _canvas.Controls.ClosePopup();
-        if (!_fullScreen && _canvas.LastList is { } list && _session?.CurrentView is { } view && ReferenceEquals(list.View, view)
+
+        if (!_fullScreen && _canvas.LastList is { } list && _session?.CurrentView is { } view &&
+            ReferenceEquals(list.View, view)
             && IsShown(list) && list switch
             {
                 LibraryElement library => library.ShowSelectionMenu(),
                 PlaylistElement queue => queue.ShowSelectionMenu(),
-                _ => false,
+                _ => false
             })
             return;
         ShowSurfaceMenu();
@@ -152,33 +230,11 @@ internal sealed partial class PlayerView
 
     private static bool IsShown(SkinElement element)
     {
-        for (SkinElement? e = element; e is not null; e = e.Parent)
-        {
+        for (var e = element; e is not null; e = e.Parent)
             if (!e.Visible)
                 return false;
-        }
 
         return true;
-    }
-
-    // ---- Menus of Ember's panels ----------------------------------------------------------------------
-
-    void IEmberHost.ShowSongMenu(Pardeh.Core.Playback.MediaItem item, SongPlace place, Action play, Action remove, Action? moveUp, Action? moveDown)
-    {
-        if (_session is { CurrentView: { } view } session)
-            ShowMenu(view, SongMenu.Build(session, view, new SongTarget(item, place, play, remove) { MoveUp = moveUp, MoveDown = moveDown }));
-    }
-
-    void IEmberHost.ShowGroupMenu(IReadOnlyList<Pardeh.Core.Playback.MediaItem> items, string? playlist, Action<string?>? playlistChanged)
-    {
-        if (_session is { CurrentView: { } view } session)
-            ShowMenu(view, GroupMenu.Build(session, view, new GroupTarget(items) { Playlist = playlist, PlaylistChanged = playlistChanged }));
-    }
-
-    void IEmberHost.ShowQueueMenu()
-    {
-        if (_session is { CurrentView: { } view } session)
-            ShowMenu(view, QueueMenu.Build(session, view));
     }
 
     /// <summary>Go to Artist / Go to Album ("artist" or "album"): the library, open at that group.</summary>
@@ -190,21 +246,22 @@ internal sealed partial class PlayerView
         if (_queuePanel is not null)
             _queuePanel.IsVisible = false;
         ShowFullModePane("library");
-        if (((Menus.IAppMenuHost)this).PhoneLook)
+
+        if (((IAppMenuHost)this).PhoneLook)
         {
             // The touch library is laid over the page on a coming tick: it takes the group then.
             _pendingGroup = (kind, name);
+
             return;
         }
 
-        _session?.CurrentView?.Elements.OfType<Pardeh.Skinning.Runtime.Elements.LibraryElement>().FirstOrDefault()?.RevealGroup(kind, name);
+        _session?.CurrentView?.Elements.OfType<LibraryElement>().FirstOrDefault()?.RevealGroup(kind, name);
     }
 
-    private (string Kind, string Name)? _pendingGroup;
-
-    private void ShowProperties(Pardeh.Core.Playback.MediaItem item, Pardeh.Core.Library.LibraryItem? stored)
+    private void ShowProperties(MediaItem item, LibraryItem? stored)
     {
         long? size = null;
+
         try
         {
             if (File.Exists(item.Source))
@@ -219,28 +276,32 @@ internal sealed partial class PlayerView
 
     private async Task AddFilesToQueue()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = "Add files to the queue", AllowMultiple = true });
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            { Title = "Add files to the queue", AllowMultiple = true });
         var paths = files.Select(f => PickedPaths.Of(f)).OfType<string>().ToList();
+
         if (paths.Count == 0)
             return;
         var wasEmpty = _player.CurrentPlaylist.Count == 0;
         // A playlist file adds its songs.
-        _player.Enqueue(Pardeh.Core.Library.PlaylistFormats.Expand(paths));
+        _player.Enqueue(PlaylistFormats.Expand(paths));
         if (wasEmpty && _player.CurrentMedia is null && _player.CurrentPlaylist.Count > 0)
             _player.PlayItem(0);
     }
 
     private async Task ExportPlaylist(string name)
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export the playlist",
             SuggestedFileName = name + ".m3u8",
             DefaultExtension = "m3u8",
-            FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("Playlist") { Patterns = ["*.m3u8"] }],
+            FileTypeChoices = [new FilePickerFileType("Playlist") { Patterns = ["*.m3u8"] }]
         });
+
         if (file is null)
             return;
+
         try
         {
             // The stored file as it is: it lists full paths, so it works from anywhere on this computer.
@@ -255,20 +316,22 @@ internal sealed partial class PlayerView
         }
     }
 
-    /// <summary>The context menus <see cref="SnapshotMenu"/> can render by name, or null.</summary>
+    /// <summary>The context menus <see cref="SnapshotMenu" /> can render by name, or null.</summary>
     private object[]? SnapshotContextMenu(string name)
     {
         if (_session is not { CurrentView: { } view } session)
             return null;
         var items = _player.CurrentPlaylist.Items;
-        IReadOnlyList<MenuEntry>? entries = name.ToLowerInvariant() switch
+        var entries = name.ToLowerInvariant() switch
         {
-            "song" when items.Count > 0 => SongMenu.Build(session, view, new SongTarget(items[^1], SongPlace.Queue, () => { }, () => { })),
+            "song" when items.Count > 0 => SongMenu.Build(session, view,
+                new SongTarget(items[^1], SongPlace.Queue, () => { }, () => { })),
             "queue" => QueueMenu.Build(session, view, () => { }),
-            "app" => Menus.AppMenus.App(this),
+            "app" => AppMenus.App(this),
             "group" => GroupMenu.Build(session, view, new GroupTarget(items.ToList()) { Playlist = "My Playlist" }),
-            _ => null,
+            _ => null
         };
+
         return entries is null ? null : BuildMenu(entries).ItemsSource as object[];
     }
 
@@ -277,4 +340,5 @@ internal sealed partial class PlayerView
         if (text.Length > 0 && Top?.Clipboard is { } clipboard)
             await clipboard.SetTextAsync(text);
     }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.App
+// 
+// > FileName: SkinWindow.cs
+// 
+// ====================================================
+
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -6,16 +16,18 @@ using Pardeh.UI;
 namespace Pardeh.App;
 
 /// <summary>
-/// The desktop shell: a borderless, transparent window around the shared <see cref="PlayerView"/>, which shapes it
-/// to the current skin (through the Windows platform services) and does everything else.
+///     The desktop shell: a borderless, transparent window around the shared <see cref="PlayerView" />, which shapes it
+///     to the current skin (through the Windows platform services) and does everything else.
 /// </summary>
 internal sealed class SkinWindow : Window
 {
+
     private readonly PlayerView _view;
 
     public SkinWindow(StartupOptions startup)
     {
         Title = "Pardeh";
+
         try
         {
             // The taskbar / Alt+Tab icon: the Pardeh logo (also the exe icon, see ApplicationIcon in the project file).
@@ -27,7 +39,7 @@ internal sealed class SkinWindow : Window
             // Whatever the platform's icon loader throws (Win32, decoding, I/O): an icon is not worth failing the window for.
         }
 
-        WindowDecorations = Avalonia.Controls.WindowDecorations.None;
+        WindowDecorations = WindowDecorations.None;
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         CanResize = false;
@@ -63,4 +75,5 @@ internal sealed class SkinWindow : Window
         base.OnKeyUp(e);
         _view.HandleKeyUp(e);
     }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: CollectionMenu.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
 
@@ -6,6 +16,7 @@ namespace Pardeh.Skinning.Runtime.Menus;
 /// <summary>The "Add to Playlist" submenu, shared by one song and a group of songs.</summary>
 internal static class CollectionMenu
 {
+
     /// <param name="prefix">The id prefix of the menu it is in ("song", "group").</param>
     /// <param name="except">A playlist to leave out: the one the songs come from.</param>
     public static MenuEntry AddToPlaylist(SkinSession session, SkinView view, PlaylistStore store, string prefix,
@@ -21,11 +32,13 @@ internal static class CollectionMenu
         List<MenuEntry> children =
         [
             MenuEntry.Item(prefix + ".newPlaylist", "New Playlist...",
-                () => session.Host.RunCommand("prompt", ["Name of the new playlist", "My Playlist", (Action<string>)Add])),
-            MenuEntry.Separator,
+                () => session.Host.RunCommand("prompt",
+                    ["Name of the new playlist", "My Playlist", (Action<string>)Add])),
+            MenuEntry.Separator
         ];
         children.AddRange(store.Names.Where(n => !string.Equals(n, except, StringComparison.OrdinalIgnoreCase))
             .Select(name => MenuEntry.Item(prefix + ".toPlaylist:" + name, name, () => Add(name))));
+
         return MenuEntry.Submenu(prefix + ".addToPlaylist", "Add to Playlist", children);
     }
 
@@ -46,5 +59,9 @@ internal static class CollectionMenu
     }
 
     /// <summary>A file that a playlist can list: not a stream (its address may carry a password).</summary>
-    public static bool Listable(MediaItem item) => !item.Source.Contains("://", StringComparison.Ordinal);
+    public static bool Listable(MediaItem item)
+    {
+        return !item.Source.Contains("://", StringComparison.Ordinal);
+    }
+
 }

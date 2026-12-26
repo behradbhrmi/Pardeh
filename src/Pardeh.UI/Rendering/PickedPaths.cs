@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PickedPaths.cs
+// 
+// ====================================================
+
 using Avalonia.Platform.Storage;
 using Pardeh.Core.Library;
 
@@ -6,12 +16,15 @@ namespace Pardeh.UI.Rendering;
 /// <summary>What a file or folder picker returned, as a path the library and player can use.</summary>
 internal static class PickedPaths
 {
+
     /// <summary>"Device music": asks for permission, then lists the media store (music and videos) in the library.</summary>
     public static async Task AddDeviceMedia(MediaLibrary library)
     {
         if (!await PlatformServices.Current.RequestMediaAccess())
         {
-            PlatformServices.Current.Inform(null, "Pardeh needs permission to read your music. You can allow it in the system settings.", "Pardeh");
+            PlatformServices.Current.Inform(null,
+                "Pardeh needs permission to read your music. You can allow it in the system settings.", "Pardeh");
+
             return;
         }
 
@@ -26,9 +39,11 @@ internal static class PickedPaths
             return null;
         if (item.TryGetLocalPath() is { } local)
             return local;
+
         if (item.Path is { IsAbsoluteUri: true } uri && uri.Scheme == "content")
         {
             var text = uri.ToString();
+
             try
             {
                 MediaSources.PersistAccess?.Invoke(text);
@@ -43,4 +58,5 @@ internal static class PickedPaths
 
         return null;
     }
+
 }

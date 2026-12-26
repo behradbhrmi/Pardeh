@@ -1,14 +1,26 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: BmpEncoder.cs
+// 
+// ====================================================
+
 using System.Buffers.Binary;
 
 namespace Pardeh.Skinning.Imaging;
 
 /// <summary>
-/// Writes a <see cref="SkinBitmap"/> as an uncompressed 24-bit Windows BMP (what <see cref="BmpDecoder"/> reads back).
-/// Used by skin loaders that cut one sheet into the per-state images the skin engine expects, and by tests that
-/// draw synthetic skins. Transparency is not kept: BMP has none.
+///     Writes a <see cref="SkinBitmap" /> as an uncompressed 24-bit Windows BMP (what <see cref="BmpDecoder" /> reads
+///     back).
+///     Used by skin loaders that cut one sheet into the per-state images the skin engine expects, and by tests that
+///     draw synthetic skins. Transparency is not kept: BMP has none.
 /// </summary>
 public static class BmpEncoder
 {
+
     public static byte[] Encode(SkinBitmap bitmap)
     {
         var stride = (bitmap.Width * 3 + 3) & ~3;
@@ -29,6 +41,7 @@ public static class BmpEncoder
         {
             var source = y * bitmap.Stride;
             var target = 54 + (bitmap.Height - 1 - y) * stride;
+
             for (var x = 0; x < bitmap.Width; x++, source += 4, target += 3)
             {
                 file[target] = bitmap.Pixels[source];
@@ -39,4 +52,5 @@ public static class BmpEncoder
 
         return file;
     }
+
 }

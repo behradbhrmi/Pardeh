@@ -1,12 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: LyricsFeed.cs
+// 
+// ====================================================
+
 using Pardeh.Core.LyricsKit;
-using Pardeh.Nava;
 using Pardeh.Skinning.Runtime;
 
 namespace Pardeh.UI.LyricsKit;
 
-/// <summary>The skins' view of the lyrics (<see cref="ILyricsFeed"/>): the <see cref="LyricsController"/> plus the lyrics settings.</summary>
+/// <summary>
+///     The skins' view of the lyrics (<see cref="ILyricsFeed" />): the <see cref="LyricsController" /> plus the
+///     lyrics settings.
+/// </summary>
 internal sealed class LyricsFeed(LyricsController controller, AppSettings settings) : ILyricsFeed
 {
+
     public LyricsController Controller => controller;
 
     public Lyrics? Current => controller.Current;
@@ -27,11 +40,19 @@ internal sealed class LyricsFeed(LyricsController controller, AppSettings settin
 
     public bool ShowChords => settings.LyricsShowChords;
 
-    public ChordSpelling ChordSpelling => Enum.TryParse<ChordSpelling>(settings.ChordSpelling, true, out var spelling) ? spelling : ChordSpelling.Auto;
+    public ChordSpelling ChordSpelling => Enum.TryParse<ChordSpelling>(settings.ChordSpelling, true, out var spelling)
+        ? spelling
+        : ChordSpelling.Auto;
 
-    public void NudgeTranspose(int semitones) => controller.SetTranspose((controller.Current?.Transpose ?? 0) + semitones);
+    public void NudgeTranspose(int semitones)
+    {
+        controller.SetTranspose((controller.Current?.Transpose ?? 0) + semitones);
+    }
 
-    public void SetTranspose(int semitones) => controller.SetTranspose(semitones);
+    public void SetTranspose(int semitones)
+    {
+        controller.SetTranspose(semitones);
+    }
 
     public void CycleChordSpelling()
     {
@@ -53,18 +74,31 @@ internal sealed class LyricsFeed(LyricsController controller, AppSettings settin
         settings.Save();
     }
 
-    public bool SeekToLine(int index) => controller.SeekToLine(index);
+    public bool SeekToLine(int index)
+    {
+        return controller.SeekToLine(index);
+    }
 
-    public void NudgeOffset(int deltaMs) => controller.NudgeOffset(deltaMs);
+    public void NudgeOffset(int deltaMs)
+    {
+        controller.NudgeOffset(deltaMs);
+    }
 
-    public void SetOffset(int offsetMs) => controller.SetOffset(offsetMs);
+    public void SetOffset(int offsetMs)
+    {
+        controller.SetOffset(offsetMs);
+    }
 
     public void ChangeTextSize(double delta)
     {
-        var next = Math.Round(Math.Clamp(settings.LyricsTextSize + delta, AppSettings.MinLyricsTextSize, AppSettings.MaxLyricsTextSize), 2);
+        var next = Math.Round(
+            Math.Clamp(settings.LyricsTextSize + delta, AppSettings.MinLyricsTextSize, AppSettings.MaxLyricsTextSize),
+            2);
+
         if (Math.Abs(next - settings.LyricsTextSize) < 0.001)
             return;
         settings.LyricsTextSize = next;
         settings.Save();
     }
+
 }

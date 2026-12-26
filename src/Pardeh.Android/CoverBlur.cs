@@ -1,14 +1,36 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Android
+// 
+// > FileName: CoverBlur.cs
+// 
+// ====================================================
+
 using Android.Graphics;
 
 namespace Pardeh.Android;
 
 /// <summary>
-/// A real blur for cover pictures (widget and notification backgrounds): the cover is cropped to the target shape, reduced with
-/// filtering to a working size, blurred with three box passes (a close match to a Gaussian, no blocky "stretched thumbnail" look),
-/// then brought to the target size with smooth filtering. Colours get a little extra saturation so the blur does not turn grey.
+///     A real blur for cover pictures (widget and notification backgrounds): the cover is cropped to the target shape,
+///     reduced with
+///     filtering to a working size, blurred with three box passes (a close match to a Gaussian, no blocky "stretched
+///     thumbnail" look),
+///     then brought to the target size with smooth filtering. Colours get a little extra saturation so the blur does not
+///     turn grey.
 /// </summary>
 internal static class CoverBlur
 {
+
+    private static readonly object Gate = new();
+
+    private static Bitmap? _cached;
+
+    private static Bitmap? _cachedFor;
+
+    private static (int, int, int) _cachedKey;
+
     /// <param name="cover">The cover picture.</param>
     /// <param name="width">Target width in pixels.</param>
     /// <param name="height">Target height in pixels.</param>
@@ -21,11 +43,13 @@ internal static class CoverBlur
         // Position pushes repaint the widget / card every few seconds with the same cover: reuse the result.
         lock (Gate)
         {
-            if (_cached is { IsRecycled: false } hit && ReferenceEquals(_cachedFor, cover) && _cachedKey == (width, height, radius))
+            if (_cached is { IsRecycled: false } hit && ReferenceEquals(_cachedFor, cover) &&
+                _cachedKey == (width, height, radius))
                 return hit;
         }
 
         var result = Compute(cover, width, height, radius);
+
         lock (Gate)
         {
             _cached = result;
@@ -36,19 +60,15 @@ internal static class CoverBlur
         return result;
     }
 
-    private static readonly object Gate = new();
-    private static Bitmap? _cached;
-    private static Bitmap? _cachedFor;
-    private static (int, int, int) _cachedKey;
-
     private static Bitmap Compute(Bitmap cover, int width, int height, int radius)
     {
         // A hardware bitmap (what some decoders return) cannot be read pixel by pixel: work on a normal copy of it.
-        if (OperatingSystem.IsAndroidVersionAtLeast(26) && cover.GetConfig() == Bitmap.Config.Hardware && cover.Copy(Bitmap.Config.Argb8888!, false) is { } soft)
-        {
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) && cover.GetConfig() == Bitmap.Config.Hardware &&
+            cover.Copy(Bitmap.Config.Argb8888!, false) is { } soft)
             using (soft)
+            {
                 return Compute(soft, width, height, radius);
-        }
+            }
 
         // Working size: small enough to blur fast, large enough not to band.
         var work = 96;
@@ -59,6 +79,7 @@ internal static class CoverBlur
         var targetRatio = (double)width / height;
         var srcRatio = (double)cover.Width / cover.Height;
         int cw = cover.Width, ch = cover.Height, cx = 0, cy = 0;
+
         if (srcRatio > targetRatio)
         {
             cw = (int)(cover.Height * targetRatio);
@@ -73,6 +94,7 @@ internal static class CoverBlur
         using var cropped = Bitmap.CreateBitmap(cover, cx, cy, Math.Max(1, cw), Math.Max(1, ch))!;
         var current = cropped;
         var ownsCurrent = false;
+
         while (current.Width > ww * 2 && current.Height > wh * 2)
         {
             var half = Bitmap.CreateScaledBitmap(current, current.Width / 2, current.Height / 2, true)!;
@@ -91,6 +113,7 @@ internal static class CoverBlur
         var r = new int[pixels.Length];
         var g = new int[pixels.Length];
         var b = new int[pixels.Length];
+
         for (var i = 0; i < pixels.Length; i++)
         {
             var p = pixels[i];
@@ -102,8 +125,8 @@ internal static class CoverBlur
         foreach (var channel in new[] { r, g, b })
             for (var pass = 0; pass < 3; pass++)
             {
-                BoxBlur(channel, ww, wh, radius, horizontal: true);
-                BoxBlur(channel, ww, wh, radius, horizontal: false);
+                BoxBlur(channel, ww, wh, radius, true);
+                BoxBlur(channel, ww, wh, radius, false);
             }
 
         for (var i = 0; i < pixels.Length; i++)
@@ -119,6 +142,7 @@ internal static class CoverBlur
 
         using var blurred = Bitmap.CreateBitmap(ww, wh, Bitmap.Config.Argb8888!)!;
         blurred.SetPixels(pixels, 0, ww, 0, 0, ww, wh);
+
         return Bitmap.CreateScaledBitmap(blurred, width, height, true)!;
     }
 
@@ -130,6 +154,7 @@ internal static class CoverBlur
         var lineStep = horizontal ? w : 1;
         var window = radius * 2 + 1;
         var buffer = new int[length];
+
         for (var line = 0; line < lines; line++)
         {
             var start = line * lineStep;
@@ -137,6 +162,7 @@ internal static class CoverBlur
             // Edge pixels repeat, so the picture keeps its brightness at the border.
             for (var k = -radius; k <= radius; k++)
                 sum += data[start + Math.Clamp(k, 0, length - 1) * stride];
+
             for (var i = 0; i < length; i++)
             {
                 buffer[i] = sum / window;
@@ -148,4 +174,5 @@ internal static class CoverBlur
                 data[start + i * stride] = buffer[i];
         }
     }
+
 }

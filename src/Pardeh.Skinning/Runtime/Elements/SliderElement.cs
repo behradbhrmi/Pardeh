@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: SliderElement.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Imaging;
 using Pardeh.Skinning.Model;
@@ -6,17 +16,24 @@ namespace Pardeh.Skinning.Runtime.Elements;
 
 public enum SliderKind
 {
+
     Custom,
+
     Seek,
+
     Volume,
-    Balance,
+
+    Balance
+
 }
 
 /// <summary>SLIDER, CUSTOMSLIDER, SEEKSLIDER, VOLUMESLIDER and BALANCESLIDER.</summary>
 public sealed class SliderElement : SkinElement, IPlayerSynced
 {
-    private bool _dragging;
+
     private double _dragValue;
+
+    private bool _dragging;
 
     public SliderElement(SkinView view, SkinNode node, SkinElement? parent) : base(view, node, parent)
     {
@@ -25,7 +42,7 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
             "SEEKSLIDER" => SliderKind.Seek,
             "VOLUMESLIDER" => SliderKind.Volume,
             "BALANCESLIDER" => SliderKind.Balance,
-            _ => SliderKind.Custom,
+            _ => SliderKind.Custom
         };
     }
 
@@ -35,7 +52,12 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
 
     public double Max => GetDouble("max", 100);
 
-    public double Value { get => GetDouble("value"); set => Set("value", value); }
+    public double Value
+    {
+        get => GetDouble("value");
+
+        set => Set("value", value);
+    }
 
     /// <summary>The value to draw: follows the pointer while dragging.</summary>
     public double DisplayValue => _dragging ? _dragValue : Value;
@@ -59,22 +81,24 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
         get
         {
             var normal = Image("thumbImage");
+
             if (!Enabled)
                 return Image("thumbDisabledImage") ?? normal;
             if (_dragging)
                 return Image("thumbDownImage") ?? Image("thumbHoverImage") ?? normal;
             if (IsHovered)
                 return Image("thumbHoverImage") ?? normal;
+
             return normal;
         }
     }
 
     protected override IEnumerable<string> KnownProperties =>
-        ["min", "max", "value", "direction", "borderSize", "slide", "tiled", "backgroundImage", "foregroundImage",
-         "thumbImage", "thumbHoverImage", "thumbDownImage", "thumbDisabledImage", "disabledImage", "foregroundProgress",
-         "useForegroundProgress", "transparencyColor"];
-
-    internal override void ApplyDefaultSize() => DefaultSizeFrom(Image("backgroundImage"));
+    [
+        "min", "max", "value", "direction", "borderSize", "slide", "tiled", "backgroundImage", "foregroundImage",
+        "thumbImage", "thumbHoverImage", "thumbDownImage", "thumbDisabledImage", "disabledImage", "foregroundProgress",
+        "useForegroundProgress", "transparencyColor"
+    ];
 
     public override bool IsInteractive => true;
 
@@ -86,24 +110,59 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
             var thumb = Image("thumbImage");
             double tw = thumb?.LogicalWidth ?? 0, th = thumb?.LogicalHeight ?? 0;
             var fraction = Fraction(DisplayValue);
+
             if (Vertical)
             {
                 var travel = Math.Max(0, Height - th);
                 var y = (1 - fraction) * travel;
+
                 return ((Width - tw) / 2, Math.Round(y), tw, th);
             }
             else
             {
                 var travel = Math.Max(0, Width - tw);
                 var x = fraction * travel;
+
                 return (Math.Round(x), (Height - th) / 2, tw, th);
             }
         }
     }
 
+    public void SyncWithPlayer()
+    {
+        if (_dragging)
+            return;
+        var player = View.Session.Player;
+
+        switch (Kind)
+        {
+            case SliderKind.Seek:
+                SetInitialOrSet("max", Math.Max(0, player.Duration));
+                SetInitialOrSet("value", player.CurrentPosition);
+                if (!ExplicitAttributes.Contains("enabled"))
+                    Enabled = player.OpenState == OpenState.MediaOpen && player.Duration > 0;
+
+                break;
+            case SliderKind.Volume:
+                SetInitialOrSet("value", player.Volume);
+
+                break;
+            case SliderKind.Balance:
+                SetInitialOrSet("value", player.Balance);
+
+                break;
+        }
+    }
+
+    internal override void ApplyDefaultSize()
+    {
+        DefaultSizeFrom(Image("backgroundImage"));
+    }
+
     public double Fraction(double value)
     {
         var range = Max - Min;
+
         return range <= 0 ? 0 : Math.Clamp((value - Min) / range, 0, 1);
     }
 
@@ -112,6 +171,7 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
     {
         var thumb = Image("thumbImage");
         double fraction;
+
         if (Vertical)
         {
             var th = thumb?.LogicalHeight ?? 0;
@@ -131,6 +191,7 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
     public override void OnPointerPressed(double x, double y)
     {
         base.OnPointerPressed(x, y);
+
         if (!Enabled)
             return;
         _dragging = true;
@@ -159,7 +220,7 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
             FireEvent("ondragend");
         }
 
-        base.OnPointerReleased(x, y, inside: false);
+        base.OnPointerReleased(x, y, false);
     }
 
     public override void OnWheel(double delta)
@@ -173,18 +234,22 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
     private void Commit(double value)
     {
         var player = View.Session.Player;
+
         switch (Kind)
         {
             case SliderKind.Seek:
                 player.CurrentPosition = value;
+
                 break;
             case SliderKind.Volume:
                 player.Volume = value;
                 if (player.Mute)
                     player.Mute = false;
+
                 break;
             case SliderKind.Balance:
                 player.Balance = value;
+
                 break;
         }
 
@@ -192,32 +257,11 @@ public sealed class SliderElement : SkinElement, IPlayerSynced
         View.Invalidate();
     }
 
-    public void SyncWithPlayer()
-    {
-        if (_dragging)
-            return;
-        var player = View.Session.Player;
-        switch (Kind)
-        {
-            case SliderKind.Seek:
-                SetInitialOrSet("max", Math.Max(0, player.Duration));
-                SetInitialOrSet("value", player.CurrentPosition);
-                if (!ExplicitAttributes.Contains("enabled"))
-                    Enabled = player.OpenState == OpenState.MediaOpen && player.Duration > 0;
-                break;
-            case SliderKind.Volume:
-                SetInitialOrSet("value", player.Volume);
-                break;
-            case SliderKind.Balance:
-                SetInitialOrSet("value", player.Balance);
-                break;
-        }
-    }
-
     // Player-driven updates shouldn't fire value_onchange (that's for user changes).
     private void SetInitialOrSet(string name, double value)
     {
         if (!SkinValue.AreEqual(Get(name), value))
-            Set(name, value, fireChange: false);
+            Set(name, value, false);
     }
+
 }

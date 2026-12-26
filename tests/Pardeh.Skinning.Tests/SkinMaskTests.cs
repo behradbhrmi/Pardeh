@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: SkinMaskTests.cs
+// 
+// ====================================================
+
 using Pardeh.Skinning.Runtime;
 
 namespace Pardeh.Skinning.Tests;

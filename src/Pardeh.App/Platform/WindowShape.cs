@@ -1,14 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.App
+// 
+// > FileName: WindowShape.cs
+// 
+// ====================================================
+
 using System.Runtime.InteropServices;
 using Pardeh.Skinning.Runtime;
 
 namespace Pardeh.App.Platform;
 
 /// <summary>
-/// Shapes a window to the skin with a Win32 region: transparent pixels stop belonging to the window,
-/// so they neither draw nor catch the mouse.
+///     Shapes a window to the skin with a Win32 region: transparent pixels stop belonging to the window,
+///     so they neither draw nor catch the mouse.
 /// </summary>
 internal static partial class WindowShape
 {
+
     /// <param name="scale">Physical pixels per skin pixel.</param>
     public static void Apply(IntPtr hwnd, SkinMask mask, double scale)
     {
@@ -20,6 +31,7 @@ internal static partial class WindowShape
         var open = new Dictionary<(int X0, int X1), int>(); // run -> index in rects
         var previousRow = -1;
         var current = new Dictionary<(int, int), int>();
+
         foreach (var (y, x0, x1) in mask.Runs())
         {
             if (y != previousRow)
@@ -42,6 +54,7 @@ internal static partial class WindowShape
         }
 
         var region = CreateRegion(rects, scale);
+
         if (region == IntPtr.Zero)
             return;
         if (SetWindowRgn(hwnd, region, true) == 0)
@@ -58,9 +71,14 @@ internal static partial class WindowShape
     {
         const int headerSize = 32;
         var data = new byte[headerSize + rects.Count * 16];
-        int Scale(int v) => (int)Math.Round(v * scale);
+
+        int Scale(int v)
+        {
+            return (int)Math.Round(v * scale);
+        }
 
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+
         for (var i = 0; i < rects.Count; i++)
         {
             var r = rects[i];
@@ -70,15 +88,18 @@ internal static partial class WindowShape
             BitConverter.TryWriteBytes(data.AsSpan(offset + 4), t);
             BitConverter.TryWriteBytes(data.AsSpan(offset + 8), rr);
             BitConverter.TryWriteBytes(data.AsSpan(offset + 12), b);
-            minX = Math.Min(minX, l); minY = Math.Min(minY, t); maxX = Math.Max(maxX, rr); maxY = Math.Max(maxY, b);
+            minX = Math.Min(minX, l);
+            minY = Math.Min(minY, t);
+            maxX = Math.Max(maxX, rr);
+            maxY = Math.Max(maxY, b);
         }
 
         if (rects.Count == 0)
             minX = minY = maxX = maxY = 0;
 
-        BitConverter.TryWriteBytes(data.AsSpan(0), headerSize);       // dwSize
-        BitConverter.TryWriteBytes(data.AsSpan(4), 1);                // iType = RDH_RECTANGLES
-        BitConverter.TryWriteBytes(data.AsSpan(8), rects.Count);      // nCount
+        BitConverter.TryWriteBytes(data.AsSpan(0), headerSize); // dwSize
+        BitConverter.TryWriteBytes(data.AsSpan(4), 1); // iType = RDH_RECTANGLES
+        BitConverter.TryWriteBytes(data.AsSpan(8), rects.Count); // nCount
         BitConverter.TryWriteBytes(data.AsSpan(12), rects.Count * 16); // nRgnSize
         BitConverter.TryWriteBytes(data.AsSpan(16), minX);
         BitConverter.TryWriteBytes(data.AsSpan(20), minY);
@@ -87,8 +108,6 @@ internal static partial class WindowShape
 
         return ExtCreateRegion(IntPtr.Zero, data.Length, data);
     }
-
-    private readonly record struct Rect(int Left, int Top, int Right, int Bottom);
 
     [LibraryImport("gdi32.dll")]
     private static partial IntPtr ExtCreateRegion(IntPtr transform, int count, byte[] data);
@@ -99,4 +118,7 @@ internal static partial class WindowShape
 
     [LibraryImport("user32.dll")]
     private static partial int SetWindowRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    private readonly record struct Rect(int Left, int Top, int Right, int Bottom);
+
 }

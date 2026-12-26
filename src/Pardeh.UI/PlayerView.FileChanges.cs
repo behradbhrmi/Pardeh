@@ -1,14 +1,27 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.FileChanges.cs
+// 
+// ====================================================
+
+using System.Text.Json;
 using Avalonia.Threading;
 using Pardeh.Core.Changes;
+using Pardeh.Core.Library;
 using Pardeh.Nava;
-
 using Pardeh.UI.Menus;
+using Pardeh.UI.Rendering;
 
 namespace Pardeh.UI;
 
 /// <summary>Changing the user's files: the change service, Edit Info and Undo.</summary>
 internal sealed partial class PlayerView
 {
+
     private FileChangeService? _changes;
 
     /// <summary>Set while the phone's Edit Info card is open: what Back runs.</summary>
@@ -17,8 +30,8 @@ internal sealed partial class PlayerView
     private bool _editingInfo;
 
     /// <summary>
-    /// Builds the change service and finishes whatever it was doing when the app last stopped. Called once the library is
-    /// loaded, before it is scanned and before the queue is restored.
+    ///     Builds the change service and finishes whatever it was doing when the app last stopped. Called once the library is
+    ///     loaded, before it is scanned and before the queue is restored.
     /// </summary>
     private void StartFileChanges()
     {
@@ -35,7 +48,7 @@ internal sealed partial class PlayerView
                 Favorites = _player.Favorites,
                 Bookmarks = AppBookmarks.Store,
                 VideoPositions = _player.VideoPositions,
-                Queue = new QueueStore.SavedQueue(),
+                Queue = new QueueStore.SavedQueue()
             };
             var changes = new FileChangeService(Platform.CreateFileBackends(), new TagEditor(), references,
                 new ChangeJournal(Path.Combine(AppPaths.DataDirectory, "changes")), _library);
@@ -48,16 +61,21 @@ internal sealed partial class PlayerView
             changes.Changed += (_, results) =>
             {
                 _cleanup?.Forget(results.SelectMany(r => new[] { r.Source, r.NewSource }).OfType<string>());
-                foreach (var moved in results.Where(r => r.Status == ResultStatus.Done && r.NewSource is not null && r.NewSource != r.Source))
+
+                foreach (var moved in results.Where(r =>
+                             r.Status == ResultStatus.Done && r.NewSource is not null && r.NewSource != r.Source))
                 {
                     _history?.Moved(moved.Source, moved.NewSource!);
                     _downloads?.Store.Moved(moved.Source, moved.NewSource!);
                 }
+
                 // What was found online held for the files as they were.
-                _online?.Forget(results.Where(r => r.Status != ResultStatus.Unchanged).SelectMany(r => new[] { r.Source, r.NewSource }).OfType<string>());
+                _online?.Forget(results.Where(r => r.Status != ResultStatus.Unchanged)
+                    .SelectMany(r => new[] { r.Source, r.NewSource }).OfType<string>());
                 _ = _cleanup?.ScanAsync(); // the library has the new details already
-                _duplicates?.Forget(results.Where(r => r.Status != ResultStatus.Unchanged).SelectMany(r => new[] { r.Source, r.NewSource }).OfType<string>());
-                RefreshDuplicates(now: true);
+                _duplicates?.Forget(results.Where(r => r.Status != ResultStatus.Unchanged)
+                    .SelectMany(r => new[] { r.Source, r.NewSource }).OfType<string>());
+                RefreshDuplicates(true);
                 _phoneLibrary?.FilesChanged(results);
                 _lyrics.Refresh();
                 _queueStore?.Save();
@@ -66,7 +84,7 @@ internal sealed partial class PlayerView
             if (changes.PendingRepairs.Count > 0)
                 Dispatcher.UIThread.Post(() => _ = OfferRepair(changes), DispatcherPriority.Background);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             Log($"File changes are not available: {ex}");
         }
@@ -77,16 +95,22 @@ internal sealed partial class PlayerView
     {
         await Task.Delay(TimeSpan.FromSeconds(3)); // the first screen comes first
         var waiting = changes.PendingRepairs;
+
         if (waiting.Count == 0)
             return;
-        var what = waiting.Count == 1 ? Pardeh.Core.Library.MediaSources.DisplayName(waiting[0]) : $"{waiting.Count} files";
+        var what = waiting.Count == 1 ? MediaSources.DisplayName(waiting[0]) : $"{waiting.Count} files";
+
         if (!await ConfirmAsync("A change was interrupted",
-                $"Pardeh stopped while saving {what}. Put the original back now? Your device may ask for permission.", "Repair", "Later"))
+                $"Pardeh stopped while saving {what}. Put the original back now? Your device may ask for permission.",
+                "Repair", "Later"))
             return;
+
         try
         {
             var left = await changes.RepairAsync();
-            ShowMessage(changes.PendingRepairs.Count == 0 ? "The original was put back." : "It could not be repaired yet. " + left.FirstOrDefault());
+            ShowMessage(changes.PendingRepairs.Count == 0
+                ? "The original was put back."
+                : "It could not be repaired yet. " + left.FirstOrDefault());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -94,14 +118,17 @@ internal sealed partial class PlayerView
         }
     }
 
-    private ChangeOptions AskBeforeInterrupting() => new()
+    private ChangeOptions AskBeforeInterrupting()
     {
-        MayInterruptPlayback = files => ConfirmAsync("The song is playing",
-            files.Count == 1
-                ? "Stop it for a moment to make the change? It carries on where it was."
-                : "Some of these songs are playing. Stop them for a moment to make the change?",
-            "Continue", "Not now"),
-    };
+        return new ChangeOptions
+        {
+            MayInterruptPlayback = files => ConfirmAsync("The song is playing",
+                files.Count == 1
+                    ? "Stop it for a moment to make the change? It carries on where it was."
+                    : "Some of these songs are playing. Stop them for a moment to make the change?",
+                "Continue", "Not now")
+        };
+    }
 
     /// <summary>Edit Info: shows the file's tags, writes what the user changed, and says what happened.</summary>
     private async Task EditTags(string path)
@@ -109,46 +136,58 @@ internal sealed partial class PlayerView
         if (_changes is not { } changes || _editingInfo)
             return;
         _editingInfo = true;
+
         try
         {
             if (changes.WhyUnchangeable(path) is { } why)
             {
                 ShowMessage("This file's information can't be edited. " + why);
+
                 return;
             }
 
-            var name = Pardeh.Core.Library.MediaSources.DisplayName(path);
+            var name = MediaSources.DisplayName(path);
             var current = await changes.ReadTagsAsync(path);
             var edit = Shell is { } shell
-                ? await Rendering.TagEditorDialog.Ask(shell, name, current)
-                : await Rendering.InViewPrompt.EditTags(_overlay, _session?.CurrentView?.Root.Width ?? 360, _session?.CurrentView?.Root.Height ?? 640,
+                ? await TagEditorDialog.Ask(shell, name, current)
+                : await InViewPrompt.EditTags(_overlay, _session?.CurrentView?.Root.Width ?? 360,
+                    _session?.CurrentView?.Root.Height ?? 640,
                     "Edit info - " + name, current, close => _closeTagEditor = close);
             _closeTagEditor = null;
+
             if (edit is null || current.Differences(edit).IsEmpty)
                 return;
 
-            var result = await changes.ApplyAsync("Edit info: " + name, [ChangeRequest.EditTags(path, edit)], AskBeforeInterrupting());
+            var result = await changes.ApplyAsync("Edit info: " + name, [ChangeRequest.EditTags(path, edit)],
+                AskBeforeInterrupting());
             var outcome = result.Results[0];
+
             switch (outcome.Status)
             {
                 case ResultStatus.Done when Shell is null && result.BatchId is { } batch:
                     // A phone has no menu bar: the way back is offered right away (and stays in the menu).
-                    if (!await AskInView("Saved", outcome.Message ?? "The new details are in the file.", "OK", "Undo", onBack: true))
+                    if (!await AskInView("Saved", outcome.Message ?? "The new details are in the file.", "OK", "Undo",
+                            true))
                         await Undo(batch);
+
                     break;
                 case ResultStatus.Done or ResultStatus.Unchanged:
                     if (outcome.Message is { } note)
                         ShowMessage(note);
+
                     break;
                 case ResultStatus.Deferred:
                     ShowMessage("Nothing was changed: the song is playing.");
+
                     break;
                 default:
                     ShowMessage("Nothing was changed. " + outcome.Message);
+
                     break;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException
+                                       or NotSupportedException)
         {
             ShowMessage("This file's information can't be edited. " + ex.Message);
         }
@@ -165,9 +204,12 @@ internal sealed partial class PlayerView
         if (_changes?.LastUndoable() is not { } last)
             return null;
         var what = last.Description.Length > 48 ? last.Description[..47] + "…" : last.Description;
+
         return new LibraryJob("library.undo", $"Undo \"{what}\"", () => Dispatcher.UIThread.Post(async () =>
         {
-            if (await ConfirmAsync("Undo", $"Undo \"{last.Description}\"? The files get their old details, names and places back.", "Undo", "Cancel"))
+            if (await ConfirmAsync("Undo",
+                    $"Undo \"{last.Description}\"? The files get their old details, names and places back.", "Undo",
+                    "Cancel"))
                 await Undo(last.Id);
         }));
     }
@@ -176,10 +218,12 @@ internal sealed partial class PlayerView
     {
         if (_changes is not { } changes)
             return;
+
         try
         {
             var result = await changes.UndoAsync(batchId, AskBeforeInterrupting());
-            var failed = result.Results.Where(r => r.Status is not (ResultStatus.Done or ResultStatus.Unchanged)).ToList();
+            var failed = result.Results.Where(r => r.Status is not (ResultStatus.Done or ResultStatus.Unchanged))
+                .ToList();
             if (failed.Count == 0)
                 _player.Announce("The change was undone");
             else
@@ -190,4 +234,5 @@ internal sealed partial class PlayerView
             ShowMessage("The change could not be undone. " + ex.Message);
         }
     }
+
 }

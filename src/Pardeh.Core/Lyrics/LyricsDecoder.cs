@@ -1,14 +1,27 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: LyricsDecoder.cs
+// 
+// ====================================================
+
 using System.Text;
 
 namespace Pardeh.Core.LyricsKit;
 
 /// <summary>
-/// Turns the bytes of a lyrics file into text without being told the encoding: UTF-8 (with or without a BOM), UTF-16 (BOM, or
-/// recognised by its zero bytes), and for old files Windows-1256 (Persian, Arabic) or Windows-1252 (Western European).
+///     Turns the bytes of a lyrics file into text without being told the encoding: UTF-8 (with or without a BOM), UTF-16
+///     (BOM, or
+///     recognised by its zero bytes), and for old files Windows-1256 (Persian, Arabic) or Windows-1252 (Western European).
 /// </summary>
 public static class LyricsDecoder
 {
+
     private static readonly Lazy<Encoding?> Win1256 = new(() => TryGet(1256));
+
     private static readonly Lazy<Encoding?> Win1252 = new(() => TryGet(1252));
 
     private static Encoding? TryGet(int codePage)
@@ -16,6 +29,7 @@ public static class LyricsDecoder
         try
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
             return Encoding.GetEncoding(codePage);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
@@ -43,6 +57,7 @@ public static class LyricsDecoder
             var even = 0;
             var odd = 0;
             var sample = Math.Min(data.Length, 512);
+
             for (var i = 0; i < sample; i++)
             {
                 if (data[i] != 0)
@@ -54,6 +69,7 @@ public static class LyricsDecoder
             }
 
             var pairs = sample / 2;
+
             if (odd > pairs * 0.3 && even == 0)
                 return Encoding.Unicode.GetString(data);
             if (even > pairs * 0.3 && odd == 0)
@@ -63,7 +79,7 @@ public static class LyricsDecoder
         // Strict UTF-8 accepts plain ASCII and every real UTF-8 text, and almost never a legacy 8-bit one.
         try
         {
-            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data);
+            return new UTF8Encoding(false, true).GetString(data);
         }
         catch (DecoderFallbackException)
         {
@@ -77,6 +93,7 @@ public static class LyricsDecoder
     {
         var west = Win1252.Value;
         var arabic = Win1256.Value;
+
         if (arabic is null || west is null)
             return Encoding.Latin1.GetString(data);
 
@@ -93,4 +110,5 @@ public static class LyricsDecoder
 
         return high > 0 && letters >= high * 0.5 ? asArabic : west.GetString(data);
     }
+
 }

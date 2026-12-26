@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: CleanupTests.cs
+// 
+// ====================================================
+
 using System.Diagnostics;
 using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;

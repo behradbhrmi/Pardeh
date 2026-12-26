@@ -1,13 +1,39 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: Playlist.cs
+// 
+// ====================================================
+
+using Pardeh.Core.Library;
+
 namespace Pardeh.Core.Playback;
 
 /// <summary>An ordered list of media items with a current position, shuffle and repeat.</summary>
 public sealed class Playlist
 {
+
+    /// <summary>
+    ///     The order the items were added in (for <see cref="RestoreAddedOrder" />); an item gets its number when first
+    ///     seen.
+    /// </summary>
+    private readonly Dictionary<MediaItem, long> _addedOrder = new(ReferenceEqualityComparer.Instance);
+
     private readonly List<MediaItem> _items = [];
+
     private readonly Random _random = new();
+
+    private long _addCounter;
+
     private List<int>? _shuffleOrder;
 
-    public Playlist(string name) => Name = name;
+    public Playlist(string name)
+    {
+        Name = name;
+    }
 
     public string Name { get; set; }
 
@@ -23,6 +49,7 @@ public sealed class Playlist
     public bool Shuffle
     {
         get => _shuffleOrder is not null;
+
         set
         {
             if (value == Shuffle)
@@ -33,16 +60,26 @@ public sealed class Playlist
 
     public bool Loop { get; set; }
 
-    public event EventHandler? Changed;
-
     /// <summary>Counts every change of the items or their order (lets a view know its cached rows are stale).</summary>
     public int Version { get; private set; }
 
-    /// <summary>The sort the queue was last put in by <see cref="Sort"/> (null once it changed by adding, moving or shuffling it).</summary>
-    public Library.SortSpec? SortedBy { get; private set; }
+    /// <summary>
+    ///     The sort the queue was last put in by <see cref="Sort" /> (null once it changed by adding, moving or shuffling
+    ///     it).
+    /// </summary>
+    public SortSpec? SortedBy { get; private set; }
 
-    /// <summary>A display-only filter (text, favourites only) for lists that show this queue; it never changes the order or the items.</summary>
+    /// <summary>
+    ///     A display-only filter (text, favourites only) for lists that show this queue; it never changes the order or
+    ///     the items.
+    /// </summary>
     public QueueFilter Filter { get; } = new();
+
+    public bool HasNext => NextIndex() >= 0;
+
+    public bool HasPrevious => PreviousIndex() >= 0;
+
+    public event EventHandler? Changed;
 
     private void Notify()
     {
@@ -117,10 +154,13 @@ public sealed class Playlist
     // ---- Whole-queue operations (phone queue menu). None of them restarts playback: the current item stays the current item. ----
 
     /// <summary>
-    /// Puts an item right after the current one (first when nothing is current), adding it if it is not in the list. It
-    /// is what plays next under shuffle too: the rest of the shuffle order stays as it was.
+    ///     Puts an item right after the current one (first when nothing is current), adding it if it is not in the list. It
+    ///     is what plays next under shuffle too: the rest of the shuffle order stays as it was.
     /// </summary>
-    public void PlayNext(MediaItem item) => PlayNext([item]);
+    public void PlayNext(MediaItem item)
+    {
+        PlayNext([item]);
+    }
 
     /// <summary>The same for several items, which then play in the order given. The current item is skipped.</summary>
     public void PlayNext(IEnumerable<MediaItem> items)
@@ -128,6 +168,7 @@ public sealed class Playlist
         var current = Current;
         var moved = new HashSet<MediaItem>(ReferenceEqualityComparer.Instance);
         var block = items.Where(m => !ReferenceEquals(m, current) && moved.Add(m)).ToList();
+
         if (block.Count == 0)
             return;
 
@@ -141,12 +182,14 @@ public sealed class Playlist
         SortedBy = null;
         if (current is not null)
             CurrentIndex = currentAt;
+
         if (upcoming is not null)
         {
             var after = current is null ? 0 : upcoming.FindIndex(m => ReferenceEquals(m, current)) + 1;
             upcoming.InsertRange(after, block);
             // An item object listed twice keeps both of its positions.
             var positions = new Dictionary<MediaItem, Queue<int>>(ReferenceEqualityComparer.Instance);
+
             for (var i = 0; i < _items.Count; i++)
             {
                 if (!positions.TryGetValue(_items[i], out var places))
@@ -160,23 +203,20 @@ public sealed class Playlist
         Notify();
     }
 
-    private long _addCounter;
-
-    /// <summary>The order the items were added in (for <see cref="RestoreAddedOrder"/>); an item gets its number when first seen.</summary>
-    private readonly Dictionary<MediaItem, long> _addedOrder = new(ReferenceEqualityComparer.Instance);
-
     private long AddedOrderOf(MediaItem item)
     {
         if (!_addedOrder.TryGetValue(item, out var order))
             _addedOrder[item] = order = ++_addCounter;
+
         return order;
     }
 
     /// <summary>
-    /// Puts the items in the order <paramref name="newOrder"/> lists them (old indexes). The current item is followed to its new
-    /// place, the shuffle order is built again and <see cref="Changed"/> fires once.
+    ///     Puts the items in the order <paramref name="newOrder" /> lists them (old indexes). The current item is followed to
+    ///     its new
+    ///     place, the shuffle order is built again and <see cref="Changed" /> fires once.
     /// </summary>
-    private void Reorder(IReadOnlyList<int> newOrder, Library.SortSpec? sortedBy = null)
+    private void Reorder(IReadOnlyList<int> newOrder, SortSpec? sortedBy = null)
     {
         if (newOrder.Count != _items.Count)
             return;
@@ -191,43 +231,51 @@ public sealed class Playlist
         Notify();
     }
 
-    /// <summary>Stable sort by a field (<see cref="Library.SortField.Default"/> restores the order the items were added in).</summary>
-    public void Sort(Library.SortSpec sort)
+    /// <summary>Stable sort by a field (<see cref="Library.SortField.Default" /> restores the order the items were added in).</summary>
+    public void Sort(SortSpec sort)
     {
         if (_items.Count < 2)
             return;
-        if (sort.Field == Library.SortField.Default)
+
+        if (sort.Field == SortField.Default)
         {
             RestoreAddedOrder(sort.Descending);
+
             return;
         }
 
-        var keys = _items.Select(Library.TrackKey.Of).ToArray();
+        var keys = _items.Select(TrackKey.Of).ToArray();
         var order = Enumerable.Range(0, _items.Count)
-            .OrderBy(i => i, Comparer<int>.Create((x, y) => Library.TrackSort.Compare(keys[x], keys[y], sort))).ToList();
+            .OrderBy(i => i, Comparer<int>.Create((x, y) => TrackSort.Compare(keys[x], keys[y], sort))).ToList();
         Reorder(order, sort);
     }
 
     /// <summary>The order the items were added to the queue in (or its reverse).</summary>
     public void RestoreAddedOrder(bool reverse = false)
     {
-        var order = Enumerable.Range(0, _items.Count).OrderBy(i => AddedOrderOf(_items[i]) * (reverse ? -1 : 1)).ToList();
-        Reorder(order, new Library.SortSpec(Library.SortField.Default, reverse));
+        var order = Enumerable.Range(0, _items.Count).OrderBy(i => AddedOrderOf(_items[i]) * (reverse ? -1 : 1))
+            .ToList();
+        Reorder(order, new SortSpec(SortField.Default, reverse));
     }
 
     /// <summary>Turns the queue around (the current item stays current).</summary>
-    public void Reverse() =>
-        Reorder(Enumerable.Range(0, _items.Count).Reverse().ToList(), SortedBy is { } sorted ? sorted with { Descending = !sorted.Descending } : null);
+    public void Reverse()
+    {
+        Reorder(Enumerable.Range(0, _items.Count).Reverse().ToList(),
+            SortedBy is { } sorted ? sorted with { Descending = !sorted.Descending } : null);
+    }
 
     /// <summary>
-    /// Shuffles the queue once (the order itself changes; <see cref="Shuffle"/> is a mode and stays as it is). The current item
-    /// moves to the front so the rest is "up next".
+    ///     Shuffles the queue once (the order itself changes; <see cref="Shuffle" /> is a mode and stays as it is). The
+    ///     current item
+    ///     moves to the front so the rest is "up next".
     /// </summary>
     public void Randomize()
     {
         if (_items.Count < 2)
             return;
         var order = Enumerable.Range(0, _items.Count).ToList();
+
         for (var i = order.Count - 1; i > 0; i--)
         {
             var j = _random.Next(i + 1);
@@ -244,16 +292,19 @@ public sealed class Playlist
     }
 
     /// <summary>
-    /// Removes the same song listed twice (same <see cref="Library.TrackSort.IdentityOf"/>), keeping the first, or the one that is
-    /// playing. Returns how many were removed.
+    ///     Removes the same song listed twice (same <see cref="Library.TrackSort.IdentityOf" />), keeping the first, or the
+    ///     one that is
+    ///     playing. Returns how many were removed.
     /// </summary>
     public int RemoveDuplicates()
     {
         var firstOf = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var drop = new HashSet<int>();
+
         for (var i = 0; i < _items.Count; i++)
         {
-            var key = Library.TrackSort.IdentityOf(_items[i].Source);
+            var key = TrackSort.IdentityOf(_items[i].Source);
+
             if (!firstOf.TryGetValue(key, out var first))
             {
                 firstOf[key] = i;
@@ -279,6 +330,7 @@ public sealed class Playlist
         if (_shuffleOrder is not null)
             _shuffleOrder = BuildShuffleOrder();
         Notify();
+
         return drop.Count;
     }
 
@@ -287,29 +339,35 @@ public sealed class Playlist
         CurrentIndex = index >= 0 && index < _items.Count ? index : -1;
     }
 
-    public bool HasNext => NextIndex() >= 0;
-
-    /// <summary>The item <see cref="MoveNext"/> would move to, or null (the shuffle order is fixed, so this holds under shuffle too).</summary>
-    public MediaItem? PeekNext() => NextIndex() is >= 0 and var next ? _items[next] : null;
-
-    public bool HasPrevious => PreviousIndex() >= 0;
+    /// <summary>
+    ///     The item <see cref="MoveNext" /> would move to, or null (the shuffle order is fixed, so this holds under
+    ///     shuffle too).
+    /// </summary>
+    public MediaItem? PeekNext()
+    {
+        return NextIndex() is >= 0 and var next ? _items[next] : null;
+    }
 
     /// <summary>Moves to the next item. Returns false at the end of a non-looping playlist.</summary>
     public bool MoveNext()
     {
         var next = NextIndex();
+
         if (next < 0)
             return false;
         CurrentIndex = next;
+
         return true;
     }
 
     public bool MovePrevious()
     {
         var previous = PreviousIndex();
+
         if (previous < 0)
             return false;
         CurrentIndex = previous;
+
         return true;
     }
 
@@ -319,8 +377,10 @@ public sealed class Playlist
             return -1;
         var order = Order();
         var position = order.IndexOf(CurrentIndex);
+
         if (position + 1 < order.Count)
             return order[position + 1];
+
         return Loop ? order[0] : -1;
     }
 
@@ -330,16 +390,22 @@ public sealed class Playlist
             return -1;
         var order = Order();
         var position = order.IndexOf(CurrentIndex);
+
         if (position > 0)
             return order[position - 1];
+
         return Loop ? order[^1] : -1;
     }
 
-    private List<int> Order() => _shuffleOrder ?? Enumerable.Range(0, _items.Count).ToList();
+    private List<int> Order()
+    {
+        return _shuffleOrder ?? Enumerable.Range(0, _items.Count).ToList();
+    }
 
     private List<int> BuildShuffleOrder()
     {
         var order = Enumerable.Range(0, _items.Count).ToList();
+
         for (var i = order.Count - 1; i > 0; i--)
         {
             var j = _random.Next(i + 1);
@@ -355,4 +421,5 @@ public sealed class Playlist
 
         return order;
     }
+
 }

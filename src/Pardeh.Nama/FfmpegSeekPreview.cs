@@ -1,16 +1,27 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nama
+// 
+// > FileName: FfmpegSeekPreview.cs
+// 
+// ====================================================
+
+using FFmpeg.AutoGen;
 using Pardeh.Core.Playback;
 using Pardeh.Ffmpeg;
-using FFmpeg.AutoGen;
 
 namespace Pardeh.Nama;
 
 /// <summary>
-/// The pictures over the seek bar. It reads the file a second time on its own low-priority thread, so playback is not
-/// touched. A request is answered first with the key picture before the place (quick), and then, if the pointer stays,
-/// with the picture at the place itself.
+///     The pictures over the seek bar. It reads the file a second time on its own low-priority thread, so playback is not
+///     touched. A request is answered first with the key picture before the place (quick), and then, if the pointer stays,
+///     with the picture at the place itself.
 /// </summary>
 internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
 {
+
     /// <summary>The width of a preview picture, in pixels.</summary>
     public const int PictureWidth = 256;
 
@@ -22,42 +33,56 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
     /// <summary>Looking for the exact picture gives up after this long and the key picture stays.</summary>
     private static readonly TimeSpan ExactLimit = TimeSpan.FromSeconds(3);
 
-    private readonly string _path;
-    private readonly object _gate = new();
     private readonly Dictionary<long, (VideoFrame Frame, bool Exact)> _cache = [];
+
     private readonly Queue<long> _cacheOrder = new();
-    private readonly AutoResetEvent _wake = new(false);
+
+    private readonly object _gate = new();
+
+    private readonly string _path;
+
     private readonly Thread _thread;
-    private long _wanted = -1;
-    private volatile int _version;
-    private volatile bool _stop;
-    private VideoFrame? _latest;
-    private long _sequence;
+
+    private readonly AutoResetEvent _wake = new(false);
+
+    private AVFrame* _bgra;
+
+    private AVCodecContext* _codec;
 
     private AVFormatContext* _format;
-    private AVCodecContext* _codec;
-    private SwsContext* _sws;
-    private AVPacket* _packet;
+
     private AVFrame* _frame;
-    private AVFrame* _bgra;
+
+    private VideoFrame? _latest;
+
+    private AVPacket* _packet;
+
+    private long _sequence;
+
+    private volatile bool _stop;
+
     private int _stream = -1;
+
+    private SwsContext* _sws;
+
     private AVRational _timeBase;
+
+    private volatile int _version;
+
+    private long _wanted = -1;
 
     public FfmpegSeekPreview(string path)
     {
         _path = path;
-        _thread = new Thread(Run) { IsBackground = true, Name = "Pardeh seek preview", Priority = ThreadPriority.BelowNormal };
+        _thread = new Thread(Run)
+            { IsBackground = true, Name = "Pardeh seek preview", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
     }
-
-    /// <summary>Places half a second apart share a picture.</summary>
-    private static long Bucket(TimeSpan at) => (long)Math.Round(Math.Max(0, at.TotalSeconds) * 2);
-
-    private static TimeSpan PlaceOf(long bucket) => TimeSpan.FromSeconds(bucket / 2.0);
 
     public void Request(TimeSpan at)
     {
         var bucket = Bucket(at);
+
         lock (_gate)
         {
             if (_stop || bucket == _wanted)
@@ -74,7 +99,9 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
     public VideoFrame? Picture(TimeSpan at)
     {
         lock (_gate)
+        {
             return _cache.TryGetValue(Bucket(at), out var cached) ? cached.Frame : _latest;
+        }
     }
 
     public void Dispose()
@@ -90,20 +117,34 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
         _wake.Set();
     }
 
+    /// <summary>Places half a second apart share a picture.</summary>
+    private static long Bucket(TimeSpan at)
+    {
+        return (long)Math.Round(Math.Max(0, at.TotalSeconds) * 2);
+    }
+
+    private static TimeSpan PlaceOf(long bucket)
+    {
+        return TimeSpan.FromSeconds(bucket / 2.0);
+    }
+
     private void Run()
     {
         try
         {
             Open();
             var done = -1;
+
             while (!_stop)
             {
                 _wake.WaitOne();
+
                 while (!_stop && done != _version)
                 {
                     long bucket;
                     int version;
                     bool have, exact;
+
                     lock (_gate)
                     {
                         bucket = _wanted;
@@ -113,7 +154,7 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
                     }
 
                     if (!have)
-                        Make(bucket, version, exact: false);
+                        Make(bucket, version, false);
 
                     // A moving pointer asks for another place before this ends; the exact picture waits for it to rest.
                     // (After a signal the loop reads the request again, so the exact picture is not forgotten.)
@@ -121,7 +162,7 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
                     {
                         if (_wake.WaitOne(Settle))
                             continue;
-                        Make(bucket, version, exact: true);
+                        Make(bucket, version, true);
                     }
 
                     if (_version == version)
@@ -152,10 +193,8 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
         var stream = format->streams[_stream];
         _timeBase = stream->time_base;
         for (var i = 0; i < format->nb_streams; i++)
-        {
             if (i != _stream)
                 format->streams[i]->discard = AVDiscard.AVDISCARD_ALL;
-        }
 
         _codec = ffmpeg.avcodec_alloc_context3(decoder);
         FfmpegLibrary.Check(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), "Configuring the decoder");
@@ -177,24 +216,29 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
 
         var started = Environment.TickCount64;
         var flushing = false;
+
         while (!_stop)
         {
             if (exact && (_version != version || Environment.TickCount64 - started > ExactLimit.TotalMilliseconds))
                 return;
 
             var received = ffmpeg.avcodec_receive_frame(_codec, _frame);
+
             if (received == 0)
             {
                 var pts = _frame->best_effort_timestamp;
                 var time = pts == ffmpeg.AV_NOPTS_VALUE ? target : TimeSpan.FromSeconds(pts * ffmpeg.av_q2d(_timeBase));
+
                 if (!exact || time >= target - TimeSpan.FromMilliseconds(40))
                 {
                     Store(bucket, Convert(time), exact);
                     ffmpeg.av_frame_unref(_frame);
+
                     return;
                 }
 
                 ffmpeg.av_frame_unref(_frame);
+
                 continue;
             }
 
@@ -205,6 +249,7 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
             {
                 flushing = true;
                 ffmpeg.avcodec_send_packet(_codec, null);
+
                 continue;
             }
 
@@ -224,6 +269,7 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
 
         if (_bgra is null)
             _bgra = ffmpeg.av_frame_alloc();
+
         if (_bgra->width != width || _bgra->height != height || _bgra->data[0] is null)
         {
             ffmpeg.av_frame_unref(_bgra);
@@ -243,10 +289,12 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
 
         var rowBytes = width * 4;
         var pixels = new byte[rowBytes * height];
+
         fixed (byte* destination = pixels)
         {
             for (var y = 0; y < height; y++)
-                Buffer.MemoryCopy(_bgra->data[0] + (long)y * _bgra->linesize[0], destination + (long)y * rowBytes, rowBytes, rowBytes);
+                Buffer.MemoryCopy(_bgra->data[0] + (long)y * _bgra->linesize[0], destination + (long)y * rowBytes,
+                    rowBytes, rowBytes);
         }
 
         return new VideoFrame(width, height, pixels, ++_sequence) { Time = time };
@@ -291,4 +339,5 @@ internal sealed unsafe class FfmpegSeekPreview : ISeekPreview
             FfmpegIo.Close(&format);
         _format = null;
     }
+
 }

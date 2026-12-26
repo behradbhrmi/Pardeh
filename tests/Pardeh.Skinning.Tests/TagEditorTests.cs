@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: TagEditorTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Changes;
 using Pardeh.Nava;
 using static Pardeh.Skinning.Tests.LyricsTestData;

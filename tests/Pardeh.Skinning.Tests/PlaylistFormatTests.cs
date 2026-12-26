@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: PlaylistFormatTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Library;
 
 namespace Pardeh.Skinning.Tests;

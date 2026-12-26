@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: SkinPackage.cs
+// 
+// ====================================================
+
 using System.Text;
 
 namespace Pardeh.Skinning.Model;
@@ -5,6 +15,7 @@ namespace Pardeh.Skinning.Model;
 /// <summary>A loaded skin: its definition tree plus the files it references, all in memory.</summary>
 public sealed class SkinPackage
 {
+
     private readonly Dictionary<string, byte[]> _files;
 
     public SkinPackage(string sourcePath, SkinNode theme, Dictionary<string, byte[]> files)
@@ -28,22 +39,26 @@ public sealed class SkinPackage
 
     public IEnumerable<string> FileNames => _files.Keys;
 
-    public SkinNode? FindView(string? id) =>
-        id is null ? Views.FirstOrDefault() : Views.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase));
+    public SkinNode? FindView(string? id)
+    {
+        return id is null
+            ? Views.FirstOrDefault()
+            : Views.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase));
+    }
 
     public byte[]? ReadFile(string name)
     {
         name = NormalizeName(name);
+
         if (_files.TryGetValue(name, out var data))
             return data;
 
         // Skins sometimes reference files with a sub-folder that the archive doesn't have, or vice versa.
         var fileName = Path.GetFileName(name);
+
         foreach (var (key, value) in _files)
-        {
             if (string.Equals(Path.GetFileName(key), fileName, StringComparison.OrdinalIgnoreCase))
                 return value;
-        }
 
         return null;
     }
@@ -51,10 +66,14 @@ public sealed class SkinPackage
     public string? ReadText(string name)
     {
         var data = ReadFile(name);
+
         return data is null ? null : DecodeText(data);
     }
 
-    public static string NormalizeName(string name) => name.Replace('\\', '/').TrimStart('/');
+    public static string NormalizeName(string name)
+    {
+        return name.Replace('\\', '/').TrimStart('/');
+    }
 
     /// <summary>Decodes skin text files: UTF-16 (with or without BOM), UTF-8, or ANSI.</summary>
     public static string DecodeText(byte[] data)
@@ -71,11 +90,12 @@ public sealed class SkinPackage
         // Valid UTF-8 or fall back to Latin-1 (close to Windows-1252 for skin text).
         try
         {
-            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data);
+            return new UTF8Encoding(false, true).GetString(data);
         }
         catch (DecoderFallbackException)
         {
             return Encoding.Latin1.GetString(data);
         }
     }
+
 }

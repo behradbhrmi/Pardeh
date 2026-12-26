@@ -1,42 +1,56 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: Loudness.cs
+// 
+// ====================================================
+
 namespace Pardeh.Core.Playback;
 
-/// <summary>The measured loudness of a track: integrated loudness in LUFS (negative infinity for silence) and the largest sample (1 = full scale).</summary>
+/// <summary>
+///     The measured loudness of a track: integrated loudness in LUFS (negative infinity for silence) and the largest
+///     sample (1 = full scale).
+/// </summary>
 public sealed record LoudnessResult(double Lufs, double Peak)
 {
+
     /// <summary>The ReplayGain 2.0 reference level.</summary>
     public const double ReferenceLufs = -18;
 
-    /// <summary>The volume factor that brings the track to the reference level (limited by its peak, like a ReplayGain tag); 1 for silence.</summary>
+    /// <summary>
+    ///     The volume factor that brings the track to the reference level (limited by its peak, like a ReplayGain tag); 1
+    ///     for silence.
+    /// </summary>
     public double Factor => double.IsFinite(Lufs) ? ReplayGain.Factor(ReferenceLufs - Lufs, Peak) : 1;
+
 }
 
 /// <summary>
-/// Integrated loudness after ITU-R BS.1770 / EBU R128: the two K-weighting filters, mean power over 400 ms blocks that overlap by
-/// three quarters, an absolute gate at -70 LUFS and a relative one 10 LU under the level of what passed the first. Every channel
-/// counts equally (the player works in stereo). The peak is the largest sample, not an oversampled "true peak".
+///     Integrated loudness after ITU-R BS.1770 / EBU R128: the two K-weighting filters, mean power over 400 ms blocks that
+///     overlap by
+///     three quarters, an absolute gate at -70 LUFS and a relative one 10 LU under the level of what passed the first.
+///     Every channel
+///     counts equally (the player works in stereo). The peak is the largest sample, not an oversampled "true peak".
 /// </summary>
 public sealed class LoudnessMeter
 {
-    private sealed class Biquad(double b0, double b1, double b2, double a1, double a2)
-    {
-        private double _z1, _z2;
-
-        public double Next(double x)
-        {
-            var y = b0 * x + _z1;
-            _z1 = b1 * x - a1 * y + _z2;
-            _z2 = b2 * x - a2 * y;
-            return y;
-        }
-    }
 
     private readonly int _channels;
+
     private readonly Biquad[] _shelf, _highPass;
-    private readonly int _step;                 // frames in 100 ms
-    private readonly List<double> _steps = [];  // summed channel power of each whole 100 ms
-    private double _sum;
+
+    private readonly int _step; // frames in 100 ms
+
+    private readonly List<double> _steps = []; // summed channel power of each whole 100 ms
+
     private int _frames;
+
     private double _peak;
+
+    private double _sum;
 
     public LoudnessMeter(int sampleRate, int channels)
     {
@@ -56,7 +70,9 @@ public sealed class LoudnessMeter
         var high = Math.Pow(10, gain / 20);
         var band = Math.Pow(high, 0.4996667741545416);
         var a0 = 1 + k / q + k * k;
-        return new Biquad((high + band * k / q + k * k) / a0, 2 * (k * k - high) / a0, (high - band * k / q + k * k) / a0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0);
+
+        return new Biquad((high + band * k / q + k * k) / a0, 2 * (k * k - high) / a0,
+            (high - band * k / q + k * k) / a0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0);
     }
 
     private static Biquad HighPass(int rate)
@@ -64,6 +80,7 @@ public sealed class LoudnessMeter
         const double frequency = 38.13547087602444, q = 0.5003270373238773;
         var k = Math.Tan(Math.PI * frequency / rate);
         var a0 = 1 + k / q + k * k;
+
         return new Biquad(1, -2, 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0);
     }
 
@@ -90,9 +107,15 @@ public sealed class LoudnessMeter
         }
     }
 
-    private static double Level(double power) => -0.691 + 10 * Math.Log10(power);
+    private static double Level(double power)
+    {
+        return -0.691 + 10 * Math.Log10(power);
+    }
 
-    private static double Power(double lufs) => Math.Pow(10, (lufs + 0.691) / 10);
+    private static double Power(double lufs)
+    {
+        return Math.Pow(10, (lufs + 0.691) / 10);
+    }
 
     public LoudnessResult Result()
     {
@@ -100,6 +123,7 @@ public sealed class LoudnessMeter
         var blocks = new List<double>();
         for (var i = 0; i + 4 <= _steps.Count; i++)
             blocks.Add((_steps[i] + _steps[i + 1] + _steps[i + 2] + _steps[i + 3]) / 4);
+
         if (blocks.Count == 0)
         {
             var total = _steps.Sum() * _step + _sum;
@@ -109,10 +133,29 @@ public sealed class LoudnessMeter
         }
 
         var loud = blocks.Where(p => p > Power(-70)).ToList();
+
         if (loud.Count == 0)
             return new LoudnessResult(double.NegativeInfinity, _peak);
         var gate = Power(Level(loud.Average()) - 10);
         var kept = loud.Where(p => p > gate).ToList();
+
         return new LoudnessResult(Level((kept.Count > 0 ? kept : loud).Average()), _peak);
     }
+
+    private sealed class Biquad(double b0, double b1, double b2, double a1, double a2)
+    {
+
+        private double _z1, _z2;
+
+        public double Next(double x)
+        {
+            var y = b0 * x + _z1;
+            _z1 = b1 * x - a1 * y + _z2;
+            _z2 = b2 * x - a2 * y;
+
+            return y;
+        }
+
+    }
+
 }

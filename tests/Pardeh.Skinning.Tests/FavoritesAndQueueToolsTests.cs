@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: FavoritesAndQueueToolsTests.cs
+// 
+// ====================================================
+
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;

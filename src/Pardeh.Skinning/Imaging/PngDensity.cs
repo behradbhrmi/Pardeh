@@ -1,15 +1,30 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: PngDensity.cs
+// 
+// ====================================================
+
 namespace Pardeh.Skinning.Imaging;
 
 /// <summary>
-/// The opt-in density marker of high-resolution skin art: a private ancillary PNG chunk <c>pdSc</c> (one byte, image
-/// pixels per skin unit) placed right after <c>IHDR</c>. A PNG with the chunk decodes to a <see cref="SkinBitmap"/> of
-/// that <see cref="SkinBitmap.Scale"/>; every PNG without it (all Windows skins, extracted XP art, <c>.wsz</c>) stays at
-/// Scale 1 and renders exactly as before. Other PNG readers ignore the chunk (it is ancillary and safe to copy).
-/// Deliberately not the standard <c>pHYs</c> chunk: ordinary skins carry 72 / 96 / 300 dpi values that mean nothing here.
+///     The opt-in density marker of high-resolution skin art: a private ancillary PNG chunk <c>pdSc</c> (one byte, image
+///     pixels per skin unit) placed right after <c>IHDR</c>. A PNG with the chunk decodes to a <see cref="SkinBitmap" />
+///     of
+///     that <see cref="SkinBitmap.Scale" />; every PNG without it (all Windows skins, extracted XP art, <c>.wsz</c>) stays
+///     at
+///     Scale 1 and renders exactly as before. Other PNG readers ignore the chunk (it is ancillary and safe to copy).
+///     Deliberately not the standard <c>pHYs</c> chunk: ordinary skins carry 72 / 96 / 300 dpi values that mean nothing
+///     here.
 /// </summary>
 public static class PngDensity
 {
+
     private const string ChunkType = "pdSc";
+
     private static readonly byte[] Signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>The density stored in the PNG (1 when it has no marker, or is not a PNG).</summary>
@@ -19,12 +34,16 @@ public static class PngDensity
             return 1;
 
         var position = 8;
+
         while (position + 12 <= png.Length)
         {
-            var length = (png[position] << 24) | (png[position + 1] << 16) | (png[position + 2] << 8) | png[position + 3];
+            var length = (png[position] << 24) | (png[position + 1] << 16) | (png[position + 2] << 8) |
+                         png[position + 3];
+
             if (length < 0 || position + 12L + length > png.Length)
                 return 1;
             var type = png.Slice(position + 4, 4);
+
             if (type[0] == 'I' && type[1] == 'D' && type[2] == 'A' && type[3] == 'T')
                 return 1; // the marker, when present, sits before the image data
             if (type[0] == 'p' && type[1] == 'd' && type[2] == 'S' && type[3] == 'c')
@@ -35,7 +54,7 @@ public static class PngDensity
         return 1;
     }
 
-    /// <summary>Returns <paramref name="png"/> with the density marker added (unchanged for scale 1 or a malformed file).</summary>
+    /// <summary>Returns <paramref name="png" /> with the density marker added (unchanged for scale 1 or a malformed file).</summary>
     public static byte[] Mark(byte[] png, int scale)
     {
         if (scale <= 1 || png.Length < 33 || !png.AsSpan(0, 8).SequenceEqual(Signature))
@@ -58,12 +77,14 @@ public static class PngDensity
         marked[at + 11] = (byte)(crc >> 8);
         marked[at + 12] = (byte)crc;
         Buffer.BlockCopy(png, AfterHeader, marked, AfterHeader + 13, png.Length - AfterHeader);
+
         return marked;
     }
 
     private static uint Crc32(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFFFFFFu;
+
         foreach (var b in data)
         {
             crc ^= b;
@@ -73,4 +94,5 @@ public static class PngDensity
 
         return ~crc;
     }
+
 }

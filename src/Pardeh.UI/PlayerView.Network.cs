@@ -1,29 +1,52 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.Network.cs
+// 
+// ====================================================
+
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Pardeh.Core.Library;
 using Pardeh.Core.Playback;
 using Pardeh.UI.Rendering;
 
 namespace Pardeh.UI;
 
-/// <summary>Opening addresses (with the recent ones), downloaded playlists, and the banner that shows what the network is doing.</summary>
+/// <summary>
+///     Opening addresses (with the recent ones), downloaded playlists, and the banner that shows what the network is
+///     doing.
+/// </summary>
 internal sealed partial class PlayerView
 {
+
     private const int MaxPlaylistBytes = 1024 * 1024;
+
     private static readonly TimeSpan FailureShownFor = TimeSpan.FromSeconds(12);
 
-    private NetworkBanner? _banner;
-    private long _failedSince;
-    private bool _failureDismissed;
     private int _addressGeneration;
+
+    private NetworkBanner? _banner;
+
+    private string? _bannerNote;
+
+    private long _failedSince;
+
+    private bool _failureDismissed;
 
     private async void OpenUrl()
     {
         var recent = AppSettings.Current.RecentAddresses;
+
         // A phone has no menu bar to hold the recent addresses: they are offered first.
         if (Shell is null && recent.Count > 0)
         {
             ShowRecentAddresses();
+
             return;
         }
 
@@ -32,11 +55,10 @@ internal sealed partial class PlayerView
 
     private async Task AskForAddress()
     {
-        if (await AskAsync("Open an address (a stream, internet radio, or a media file on a server)", "https://") is { } typed
+        if (await AskAsync("Open an address (a stream, internet radio, or a media file on a server)", "https://") is
+                { } typed
             && typed.Trim() is { Length: > 8 } address)
-        {
             await OpenAddress(address);
-        }
     }
 
     private void ShowRecentAddresses()
@@ -58,7 +80,10 @@ internal sealed partial class PlayerView
         });
     }
 
-    private static string Short(string address) => address.Length <= 60 ? address : address[..28] + "..." + address[^28..];
+    private static string Short(string address)
+    {
+        return address.Length <= 60 ? address : address[..28] + "..." + address[^28..];
+    }
 
     private void ForgetAddresses()
     {
@@ -80,16 +105,20 @@ internal sealed partial class PlayerView
         var generation = ++_addressGeneration;
         NetworkMedia.Remember(AppSettings.Current.RecentAddresses, address);
         AppSettings.Current.Save();
+
         if (NetworkMedia.LooksLikePlaylist(address))
         {
             ShowStatusBanner("Reading the playlist...");
             var entries = await ReadRemotePlaylist(address);
             ShowStatusBanner(null);
+
             if (generation != _addressGeneration)
                 return; // another address was asked for meanwhile
+
             if (entries is not null)
             {
                 _player.OpenFiles(entries);
+
                 return;
             }
         }
@@ -104,6 +133,7 @@ internal sealed partial class PlayerView
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("Pardeh/1.0");
             using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead);
+
             if (!response.IsSuccessStatusCode)
                 return null; // the player's own attempt reports why
             await using var stream = await response.Content.ReadAsStreamAsync();
@@ -113,20 +143,27 @@ internal sealed partial class PlayerView
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             while (total < bytes.Length && (read = await stream.ReadAsync(bytes.AsMemory(total), limit.Token)) > 0)
                 total += read;
-            return total >= bytes.Length ? null : Pardeh.Core.Library.PlaylistFormats.ParseRemote(address, Encoding.UTF8.GetString(bytes, 0, total));
+
+            return total >= bytes.Length
+                ? null
+                : PlaylistFormats.ParseRemote(address, Encoding.UTF8.GetString(bytes, 0, total));
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException or UriFormatException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException
+                                       or InvalidOperationException or UriFormatException)
         {
             return null;
         }
     }
 
-    private string? _bannerNote;
+    private void ShowStatusBanner(string? note)
+    {
+        _bannerNote = note;
+    }
 
-    private void ShowStatusBanner(string? note) => _bannerNote = note;
-
-    private void ApplyNetworkSettings() =>
+    private void ApplyNetworkSettings()
+    {
         _player.Network = AppSettings.Current.ToNetworkOptions();
+    }
 
     /// <summary>Per tick: the banner follows the player's network state.</summary>
     private void UpdateNetworkBanner()
@@ -148,16 +185,19 @@ internal sealed partial class PlayerView
         }
 
         var shown = phase != NetworkPhase.None && !_fullScreen
-            && (phase != NetworkPhase.Failed || !_failureDismissed && _clock.ElapsedMilliseconds - _failedSince < FailureShownFor.TotalMilliseconds);
+                                               && (phase != NetworkPhase.Failed || (!_failureDismissed &&
+                                                   _clock.ElapsedMilliseconds - _failedSince <
+                                                   FailureShownFor.TotalMilliseconds));
+
         if (!shown || _session?.CurrentView is not { } view)
         {
             if (_banner is not null)
                 _banner.IsVisible = false;
+
             return;
         }
 
         if (_banner is null)
-        {
             _banner = new NetworkBanner(() =>
             {
                 if (_banner?.Phase == NetworkPhase.Failed)
@@ -165,7 +205,6 @@ internal sealed partial class PlayerView
                 else
                     _player.CancelConnect();
             });
-        }
 
         if (!_overlay.Children.Contains(_banner))
             _overlay.Children.Add(_banner);
@@ -176,4 +215,5 @@ internal sealed partial class PlayerView
         Canvas.SetTop(_banner, Math.Min(46, Math.Max(4, view.Root.Height - 60)));
         _banner.IsVisible = true;
     }
+
 }

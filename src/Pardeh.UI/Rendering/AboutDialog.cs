@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: AboutDialog.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
@@ -11,24 +21,28 @@ namespace Pardeh.UI.Rendering;
 /// <summary>The desktop "About Pardeh" window: the logo, the facts of this copy, the update check and the project's links.</summary>
 internal static class AboutDialog
 {
-    private sealed class LogoView : Control
+
+    private static TextBlock Text(string text, double size = 12, bool bold = false, IBrush? ink = null)
     {
-        public override void Render(DrawingContext context) => PardehLogo.Draw(context, new Rect(Bounds.Size));
+        return new TextBlock
+        {
+            Text = text, FontFamily = UiTheme.Family, FontSize = size,
+            FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
+            Foreground = ink ?? Brushes.Black, TextWrapping = TextWrapping.Wrap
+        };
     }
 
-    private static TextBlock Text(string text, double size = 12, bool bold = false, IBrush? ink = null) => new()
+    private static Button Button(string label)
     {
-        Text = text, FontFamily = UiTheme.Family, FontSize = size, FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
-        Foreground = ink ?? Brushes.Black, TextWrapping = TextWrapping.Wrap,
-    };
-
-    private static Button Button(string label) => new() { Content = label, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+        return new Button { Content = label, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+    }
 
     /// <summary>The window, not yet shown.</summary>
     private static Window Build()
     {
         var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         var row = 0;
+
         foreach (var (label, value) in AppInfo.Facts())
         {
             facts.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -63,6 +77,7 @@ internal static class AboutDialog
         open.Click += (_, _) => PlatformServices.Current.OpenUrl(page);
 
         var links = new WrapPanel();
+
         foreach (var (title, url) in AppInfo.Links)
         {
             var link = Button(title);
@@ -76,7 +91,11 @@ internal static class AboutDialog
         var close = Button("Close");
         close.IsDefault = close.IsCancel = true;
 
-        var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 3, Children = { Text("Pardeh", 20, bold: true), Text(AppInfo.Tagline) } };
+        var heading = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center, Spacing = 3,
+            Children = { Text("Pardeh", 20, true), Text(AppInfo.Tagline) }
+        };
         var dialog = new Window
         {
             Title = "About Pardeh",
@@ -91,15 +110,23 @@ internal static class AboutDialog
                 Spacing = 10,
                 Children =
                 {
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { new LogoView { Width = 64, Height = 64 }, heading } },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 12,
+                        Children = { new LogoView { Width = 64, Height = 64 }, heading }
+                    },
                     facts,
                     Text(AppInfo.Disclaimer, 11, ink: Brushes.DimGray),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { check, open } },
                     status,
                     links,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { copy, close } },
-                },
-            },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 8,
+                        HorizontalAlignment = HorizontalAlignment.Right, Children = { copy, close }
+                    }
+                }
+            }
         };
         copy.Click += async (_, _) =>
         {
@@ -111,8 +138,23 @@ internal static class AboutDialog
         };
         close.Click += (_, _) => dialog.Close();
         UiTheme.Dialog(dialog);
+
         return dialog;
     }
 
-    public static Task Show(Window owner) => Build().ShowDialog(owner);
+    public static Task Show(Window owner)
+    {
+        return Build().ShowDialog(owner);
+    }
+
+    private sealed class LogoView : Control
+    {
+
+        public override void Render(DrawingContext context)
+        {
+            PardehLogo.Draw(context, new Rect(Bounds.Size));
+        }
+
+    }
+
 }

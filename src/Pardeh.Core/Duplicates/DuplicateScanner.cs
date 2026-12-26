@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: DuplicateScanner.cs
+// 
+// ====================================================
+
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Pardeh.Core.Changes;
@@ -8,90 +18,112 @@ namespace Pardeh.Core.Duplicates;
 
 public enum DuplicateScanState
 {
+
     /// <summary>Not run since the app started. What was read before is still there.</summary>
     Idle,
+
     Running,
+
     Paused,
 
     /// <summary>Went through every song.</summary>
     Done,
 
     /// <summary>Stopped before the end. What was read is kept, and the next run goes on from there.</summary>
-    Stopped,
+    Stopped
+
 }
 
 /// <param name="Stage">What it is doing, for the user.</param>
 public sealed record DuplicateProgress(DuplicateScanState State, string Stage, int Done, int Total)
 {
+
     public bool IsActive => State is DuplicateScanState.Running or DuplicateScanState.Paused;
+
 }
 
 /// <summary>The library as the duplicate check sees it: one copy for each physical file read so far.</summary>
 /// <param name="NotRead">Songs not read yet (or changed since): they are in no group.</param>
 /// <param name="Unreadable">Songs that could not be read.</param>
 /// <param name="Folded">Listings that turned out to be a file already listed.</param>
-public sealed record DuplicateReport(IReadOnlyList<SongCopy> Copies, IReadOnlyList<DuplicateGroup> Groups, int NotRead, int Unreadable, int Folded)
+public sealed record DuplicateReport(
+    IReadOnlyList<SongCopy> Copies,
+    IReadOnlyList<DuplicateGroup> Groups,
+    int NotRead,
+    int Unreadable,
+    int Folded)
 {
+
     public static readonly DuplicateReport Empty = new([], [], 0, 0, 0);
 
-    public SongCopy? CopyOf(string source) =>
-        Copies.FirstOrDefault(c => c.Source == source) ?? Copies.FirstOrDefault(c => c.Aliases.Contains(source));
+    public SongCopy? CopyOf(string source)
+    {
+        return Copies.FirstOrDefault(c => c.Source == source) ?? Copies.FirstOrDefault(c => c.Aliases.Contains(source));
+    }
+
 }
 
 /// <summary>
-/// Reads the library for the duplicate check, in stages that each narrow down what the next has to read: every song's tags
-/// and the start of its sound; all bytes of files of equal size; all sound of files that may be one recording. What was read
-/// is kept with the file's size and time of change, so only new and changed files are read again and a stopped run goes on
-/// where it was. Runs only when asked, on a background thread of low priority. Nothing is changed.
+///     Reads the library for the duplicate check, in stages that each narrow down what the next has to read: every song's
+///     tags
+///     and the start of its sound; all bytes of files of equal size; all sound of files that may be one recording. What
+///     was read
+///     is kept with the file's size and time of change, so only new and changed files are read again and a stopped run
+///     goes on
+///     where it was. Runs only when asked, on a background thread of low priority. Nothing is changed.
 /// </summary>
 public sealed class DuplicateScanner : IDisposable
 {
+
     private const int CacheVersion = 1;
+
     private const int SaveEvery = 100;
+
     private static readonly TimeSpan SaveAfter = TimeSpan.FromSeconds(20);
 
-    private sealed record Cached
-    {
-        public long Size { get; init; }
-        public DateTime Modified { get; init; }
-        public AudioFacts? Facts { get; init; }
-        public string? ContentHash { get; init; }
-        public AudioScan? Scan { get; init; }
-        public bool ScanFailed { get; init; }
-    }
+    private static readonly JsonSerializerOptions Json = new()
+        { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
 
-    private sealed record CacheFile(int Version, Dictionary<string, Cached> Tracks);
+    private readonly Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
 
-    private sealed record Listing(LibraryItem Item, IReadOnlyList<string> Aliases, bool KnownFile);
+    private readonly string? _cachePath;
 
-    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
+    private readonly Lock _gate = new();
+
+    private readonly ManualResetEventSlim _go = new(true);
+
+    private readonly Dictionary<(string, long, DateTime), string?> _ids = [];
 
     private readonly MediaLibrary _library;
-    private readonly IDuplicateAnalyzer _analyzer;
+
     private readonly Func<JunkRules> _rules;
-    private readonly string? _cachePath;
-    private readonly Lock _gate = new();
+
     private readonly Lock _saving = new();
-    private readonly Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string, long, DateTime), string?> _ids = [];
-    private readonly ManualResetEventSlim _go = new(true);
-    private CancellationTokenSource? _stop;
-    private Task _running = Task.CompletedTask;
+
     private int _held, _unsaved;
+
     private bool _paused;
+
+    private Task _running = Task.CompletedTask;
+
     private DateTime _saved = DateTime.UtcNow, _noticed;
 
-    public DuplicateScanner(MediaLibrary library, IDuplicateAnalyzer analyzer, DuplicateStore store, string? cachePath, Func<JunkRules>? rules = null)
+    private CancellationTokenSource? _stop;
+
+    public DuplicateScanner(MediaLibrary library, IDuplicateAnalyzer analyzer, DuplicateStore store, string? cachePath,
+        Func<JunkRules>? rules = null)
     {
         _library = library;
-        _analyzer = analyzer;
+        Analyzer = analyzer;
         Store = store;
         _cachePath = cachePath;
         _rules = rules ?? (() => JunkRules.None);
+
         try
         {
             if (cachePath is not null && File.Exists(cachePath)
-                && JsonSerializer.Deserialize<CacheFile>(File.ReadAllBytes(cachePath), Json) is { Version: CacheVersion, Tracks: { } tracks })
+                                      && JsonSerializer.Deserialize<CacheFile>(File.ReadAllBytes(cachePath), Json) is
+                                          { Version: CacheVersion, Tracks: { } tracks })
                 foreach (var (source, entry) in tracks)
                     _cache[source] = entry;
         }
@@ -103,12 +135,17 @@ public sealed class DuplicateScanner : IDisposable
 
     public DuplicateStore Store { get; }
 
-    public IDuplicateAnalyzer Analyzer => _analyzer;
+    public IDuplicateAnalyzer Analyzer { get; }
+
+    public DuplicateProgress Progress { get; private set; } = new(DuplicateScanState.Idle, string.Empty, 0, 0);
+
+    public void Dispose()
+    {
+        Stop();
+    }
 
     /// <summary>Raised (on any thread) as a run goes on and when it ends.</summary>
     public event EventHandler? Changed;
-
-    public DuplicateProgress Progress { get; private set; } = new(DuplicateScanState.Idle, string.Empty, 0, 0);
 
     /// <summary>Starts a run, or goes on with a paused one.</summary>
     public Task Start()
@@ -133,17 +170,18 @@ public sealed class DuplicateScanner : IDisposable
                 var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 _running = done.Task;
                 var thread = new Thread(() =>
-                {
-                    before.Wait();
-                    Run(stop.Token);
-                    done.SetResult();
-                })
-                { IsBackground = true, Name = "Duplicate check", Priority = ThreadPriority.BelowNormal };
+                    {
+                        before.Wait();
+                        Run(stop.Token);
+                        done.SetResult();
+                    })
+                    { IsBackground = true, Name = "Duplicate check", Priority = ThreadPriority.BelowNormal };
                 thread.Start();
             }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+
         return _running;
     }
 
@@ -164,7 +202,9 @@ public sealed class DuplicateScanner : IDisposable
     public void Stop()
     {
         lock (_gate)
+        {
             _stop?.Cancel();
+        }
     }
 
     /// <summary>Holds the run while files are being changed; dispose to go on.</summary>
@@ -177,22 +217,6 @@ public sealed class DuplicateScanner : IDisposable
         }
 
         return new Release(this);
-    }
-
-    private sealed class Release(DuplicateScanner scanner) : IDisposable
-    {
-        private int _done;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _done, 1) != 0)
-                return;
-            lock (scanner._gate)
-            {
-                scanner._held--;
-                scanner.Gate();
-            }
-        }
     }
 
     private void Gate()
@@ -219,7 +243,12 @@ public sealed class DuplicateScanner : IDisposable
     private Cached? Known(LibraryItem item)
     {
         lock (_gate)
-            return _cache.GetValueOrDefault(item.Path) is { } entry && entry.Size == item.FileSize && entry.Modified == item.Modified ? entry : null;
+        {
+            return _cache.GetValueOrDefault(item.Path) is { } entry && entry.Size == item.FileSize &&
+                   entry.Modified == item.Modified
+                ? entry
+                : null;
+        }
     }
 
     private void Keep(LibraryItem item, Cached entry)
@@ -237,6 +266,7 @@ public sealed class DuplicateScanner : IDisposable
     private string? IdOf(LibraryItem item)
     {
         var key = (item.Path, item.FileSize, item.Modified);
+
         lock (_ids)
         {
             if (_ids.TryGetValue(key, out var known))
@@ -244,8 +274,12 @@ public sealed class DuplicateScanner : IDisposable
         }
 
         var id = PhysicalFiles.IdOf(item.Path);
+
         lock (_ids)
+        {
             _ids[key] = id;
+        }
+
         return id;
     }
 
@@ -254,12 +288,14 @@ public sealed class DuplicateScanner : IDisposable
     {
         if (MediaSources.IsContent(path))
             return 0;
+
         try
         {
             var links = new FileInfo(path).LinkTarget is null ? 0 : 1;
             for (var folder = new FileInfo(path).Directory; folder is not null; folder = folder.Parent)
                 if (folder.LinkTarget is not null)
                     links++;
+
             return links;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -280,6 +316,7 @@ public sealed class DuplicateScanner : IDisposable
         {
             while (owner[i] != i)
                 i = owner[i] = owner[owner[i]];
+
             return i;
         }
 
@@ -292,21 +329,22 @@ public sealed class DuplicateScanner : IDisposable
             if (ids[i] is { } id)
                 keys.Add("i" + id);
             foreach (var key in keys)
-            {
                 if (byKey.TryGetValue(key, out var other))
                     owner[Root(i)] = Root(other);
                 else
                     byKey[key] = i;
-            }
         }
 
         var listings = new List<Listing>(songs.Count);
+
         foreach (var same in Enumerable.Range(0, songs.Count).GroupBy(Root))
         {
             var members = same.ToList();
+
             if (members.Count == 1)
             {
                 listings.Add(new Listing(songs[members[0]], [], ids[members[0]] is not null));
+
                 continue;
             }
 
@@ -318,9 +356,10 @@ public sealed class DuplicateScanner : IDisposable
             {
                 Rating = all.Max(a => a.Rating),
                 PlayCount = all.Max(a => a.PlayCount),
-                LastPlayed = all.Max(a => a.LastPlayed),
+                LastPlayed = all.Max(a => a.LastPlayed)
             };
-            listings.Add(new Listing(item, [.. all.Where(a => a.Path != item.Path).Select(a => a.Path)], members.Any(i => ids[i] is not null)));
+            listings.Add(new Listing(item, [.. all.Where(a => a.Path != item.Path).Select(a => a.Path)],
+                members.Any(i => ids[i] is not null)));
         }
 
         return listings;
@@ -334,17 +373,20 @@ public sealed class DuplicateScanner : IDisposable
         var copies = new List<SongCopy>(listings.Count);
         var notRead = 0;
         var unreadable = 0;
+
         foreach (var listing in listings)
         {
             if (Known(listing.Item) is not { } entry)
             {
                 notRead++;
+
                 continue;
             }
 
             if (entry.Facts is not { } facts)
             {
                 unreadable++;
+
                 continue;
             }
 
@@ -354,11 +396,12 @@ public sealed class DuplicateScanner : IDisposable
                 ContentHash = entry.ContentHash,
                 Scan = entry.Scan,
                 Unreadable = entry.ScanFailed,
-                KnownFile = listing.KnownFile,
+                KnownFile = listing.KnownFile
             });
         }
 
-        return new DuplicateReport(copies, DuplicateFinder.Groups(copies, Store), notRead, unreadable, _library.Music.Count() - listings.Count);
+        return new DuplicateReport(copies, DuplicateFinder.Groups(copies, Store), notRead, unreadable,
+            _library.Music.Count() - listings.Count);
     }
 
     // ---- a run ---------------------------------------------------------------------------------------
@@ -366,8 +409,13 @@ public sealed class DuplicateScanner : IDisposable
     private void Step(string stage, int done, int total, bool now = false)
     {
         var publish = now || DateTime.UtcNow - _noticed >= TimeSpan.FromMilliseconds(500);
+
         lock (_gate)
-            Progress = new DuplicateProgress(_paused ? DuplicateScanState.Paused : DuplicateScanState.Running, stage, done, total);
+        {
+            Progress = new DuplicateProgress(_paused ? DuplicateScanState.Paused : DuplicateScanState.Running, stage,
+                done, total);
+        }
+
         if (!publish)
             return;
         _noticed = DateTime.UtcNow;
@@ -383,6 +431,7 @@ public sealed class DuplicateScanner : IDisposable
     private void Run(CancellationToken cancel)
     {
         var end = DuplicateScanState.Stopped;
+
         try
         {
             Wait(cancel);
@@ -390,24 +439,33 @@ public sealed class DuplicateScanner : IDisposable
 
             // 1: tags and the start of the sound of every song.
             var n = 0;
+
             foreach (var listing in listings)
             {
                 Wait(cancel);
                 Step("Reading songs", n++, listings.Count);
                 if (Known(listing.Item) is null)
-                    Keep(listing.Item, new Cached { Size = listing.Item.FileSize, Modified = listing.Item.Modified, Facts = _analyzer.Read(listing.Item.Path) });
+                    Keep(listing.Item,
+                        new Cached
+                        {
+                            Size = listing.Item.FileSize, Modified = listing.Item.Modified,
+                            Facts = Analyzer.Read(listing.Item.Path)
+                        });
             }
 
             var readable = listings.Where(l => Known(l.Item)?.Facts is not null).ToList();
 
             // 2: all bytes, where sizes are equal.
-            var sameSize = readable.Where(l => l.Item.FileSize > 0).GroupBy(l => l.Item.FileSize).Where(g => g.Count() > 1).SelectMany(g => g).ToList();
+            var sameSize = readable.Where(l => l.Item.FileSize > 0).GroupBy(l => l.Item.FileSize)
+                .Where(g => g.Count() > 1).SelectMany(g => g).ToList();
             n = 0;
+
             foreach (var listing in sameSize)
             {
                 Wait(cancel);
                 Step("Comparing files of the same size", n++, sameSize.Count);
-                if (Known(listing.Item) is { ContentHash: null } entry && _analyzer.ContentHash(listing.Item.Path, cancel) is { } hash)
+                if (Known(listing.Item) is { ContentHash: null } entry &&
+                    Analyzer.ContentHash(listing.Item.Path, cancel) is { } hash)
                     Keep(listing.Item, entry with { ContentHash = hash });
             }
 
@@ -415,23 +473,29 @@ public sealed class DuplicateScanner : IDisposable
             var candidates = Candidates(readable);
             n = 0;
             var byBytes = new Dictionary<string, (AudioScan? Scan, bool Failed)>(StringComparer.Ordinal);
+
             foreach (var listing in candidates)
             {
                 Wait(cancel);
                 Step("Comparing sound", n++, candidates.Count);
+
                 if (Known(listing.Item) is not { } entry)
                     continue;
+
                 if (entry.Scan is not null || entry.ScanFailed)
                 {
                     if (entry.ContentHash is { } done)
                         byBytes[done] = (entry.Scan, entry.ScanFailed);
+
                     continue;
                 }
 
                 // The same bytes need no second reading.
                 var (scan, failed) = entry.ContentHash is { } bytes && byBytes.TryGetValue(bytes, out var twin)
                     ? twin
-                    : _analyzer.Scan(listing.Item.Path, cancel) is { } read ? (read, false) : (null, true);
+                    : Analyzer.Scan(listing.Item.Path, cancel) is { } read
+                        ? (read, false)
+                        : (null, true);
                 if (entry.ContentHash is { } key)
                     byBytes[key] = (scan, failed);
                 Keep(listing.Item, entry with { Scan = scan, ScanFailed = failed });
@@ -449,6 +513,7 @@ public sealed class DuplicateScanner : IDisposable
         finally
         {
             Save();
+
             lock (_gate)
             {
                 // Not when another run has been asked for meanwhile: its state is the one to show.
@@ -467,14 +532,17 @@ public sealed class DuplicateScanner : IDisposable
 
         void AddShared(IEnumerable<(string Key, Listing Listing)> keyed)
         {
-            foreach (var shared in keyed.Where(k => k.Key.Length > 0).GroupBy(k => k.Key, StringComparer.Ordinal).Where(g => g.Count() > 1))
-                foreach (var (_, listing) in shared)
-                    chosen.Add(listing.Item.Path);
+            foreach (var shared in keyed.Where(k => k.Key.Length > 0).GroupBy(k => k.Key, StringComparer.Ordinal)
+                         .Where(g => g.Count() > 1))
+            foreach (var (_, listing) in shared)
+                chosen.Add(listing.Item.Path);
         }
 
         AddShared(readable.Select(l => (Known(l.Item)?.Facts?.Start ?? string.Empty, l)));
         AddShared(readable.Select(l => (Known(l.Item)?.ContentHash ?? string.Empty, l)));
-        AddShared(readable.Select(l => (Known(l.Item)?.Facts is { } f ? SongName.Read(f.FileName, f.Tags, rules).Bucket : string.Empty, l)));
+        AddShared(readable.Select(l => (
+            Known(l.Item)?.Facts is { } f ? SongName.Read(f.FileName, f.Tags, rules).Bucket : string.Empty, l)));
+
         return readable.Where(l => chosen.Contains(l.Item.Path)).ToList();
     }
 
@@ -482,14 +550,18 @@ public sealed class DuplicateScanner : IDisposable
     private void Prune()
     {
         var present = _library.Items.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+
         if (present.Count == 0)
             return;
+
         lock (_gate)
+        {
             foreach (var gone in _cache.Keys.Where(k => !present.Contains(k)).ToList())
             {
                 _cache.Remove(gone);
                 _unsaved++;
             }
+        }
     }
 
     private void Save()
@@ -497,11 +569,14 @@ public sealed class DuplicateScanner : IDisposable
         lock (_saving)
         {
             _saved = DateTime.UtcNow;
+
             if (_cachePath is null || _unsaved == 0)
                 return;
+
             try
             {
                 byte[] data;
+
                 lock (_gate)
                 {
                     data = JsonSerializer.SerializeToUtf8Bytes(new CacheFile(CacheVersion, _cache), Json);
@@ -517,5 +592,44 @@ public sealed class DuplicateScanner : IDisposable
         }
     }
 
-    public void Dispose() => Stop();
+    private sealed record Cached
+    {
+
+        public long Size { get; init; }
+
+        public DateTime Modified { get; init; }
+
+        public AudioFacts? Facts { get; init; }
+
+        public string? ContentHash { get; init; }
+
+        public AudioScan? Scan { get; init; }
+
+        public bool ScanFailed { get; init; }
+
+    }
+
+    private sealed record CacheFile(int Version, Dictionary<string, Cached> Tracks);
+
+    private sealed record Listing(LibraryItem Item, IReadOnlyList<string> Aliases, bool KnownFile);
+
+    private sealed class Release(DuplicateScanner scanner) : IDisposable
+    {
+
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) != 0)
+                return;
+
+            lock (scanner._gate)
+            {
+                scanner._held--;
+                scanner.Gate();
+            }
+        }
+
+    }
+
 }

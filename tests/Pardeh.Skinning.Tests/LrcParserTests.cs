@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LrcParserTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Pardeh.Core.LyricsKit;
 

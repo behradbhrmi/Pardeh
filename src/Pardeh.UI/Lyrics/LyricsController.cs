@@ -1,14 +1,27 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: LyricsController.cs
+// 
+// ====================================================
+
 using System.Net;
-using System.Net.Http;
 using Pardeh.Core.LyricsKit;
 using Pardeh.Core.Playback;
 using Pardeh.Nava;
 
 namespace Pardeh.UI.LyricsKit;
 
-/// <summary>What the controller needs from the player (an adapter over <see cref="MediaPlayer"/>; tests use a fake clock).</summary>
+/// <summary>
+///     What the controller needs from the player (an adapter over <see cref="MediaPlayer" />; tests use a fake
+///     clock).
+/// </summary>
 public interface ILyricsPlayback
 {
+
     MediaItem? CurrentMedia { get; }
 
     /// <summary>The current playback position.</summary>
@@ -18,75 +31,105 @@ public interface ILyricsPlayback
 
     /// <summary>Raised when the playing item changes (any thread).</summary>
     event EventHandler? CurrentMediaChanged;
+
 }
 
-/// <summary><see cref="ILyricsPlayback"/> over the app's <see cref="MediaPlayer"/>.</summary>
+/// <summary><see cref="ILyricsPlayback" /> over the app's <see cref="MediaPlayer" />.</summary>
 public sealed class MediaPlayerLyricsPlayback(MediaPlayer player) : ILyricsPlayback
 {
+
     public MediaItem? CurrentMedia => player.CurrentMedia;
 
     public TimeSpan Position => TimeSpan.FromSeconds(player.CurrentPosition);
 
-    public void Seek(TimeSpan position) => player.CurrentPosition = position.TotalSeconds;
+    public void Seek(TimeSpan position)
+    {
+        player.CurrentPosition = position.TotalSeconds;
+    }
 
     public event EventHandler? CurrentMediaChanged
     {
         add => player.CurrentMediaChanged += value;
+
         remove => player.CurrentMediaChanged -= value;
     }
+
 }
 
-/// <summary>What changed in a <see cref="LyricsController"/>.</summary>
+/// <summary>What changed in a <see cref="LyricsController" />.</summary>
 public enum LyricsChangeKind
 {
-    /// <summary>Other lyrics (or none, or loading started): read <see cref="LyricsController.Current"/> again.</summary>
+
+    /// <summary>Other lyrics (or none, or loading started): read <see cref="LyricsController.Current" /> again.</summary>
     Lyrics,
 
-    /// <summary>Playback reached another line: <see cref="LyricsController.CurrentIndex"/>.</summary>
+    /// <summary>Playback reached another line: <see cref="LyricsController.CurrentIndex" />.</summary>
     Index,
 
     /// <summary>The timing correction changed (the index may have moved too).</summary>
-    Offset,
+    Offset
+
 }
 
 public sealed class LyricsChangedEventArgs(LyricsChangeKind kind) : EventArgs
 {
+
     public LyricsChangeKind Kind { get; } = kind;
+
 }
 
 /// <summary>
-/// The lyrics of the playing track for any skin view: it loads them in the background when the track changes
-/// (<see cref="LyricsService"/>), follows the playback position and tells the view when to repaint. It holds no Avalonia types.
-/// Call <see cref="Tick"/> from the UI's regular timer; read <see cref="Current"/> / <see cref="CurrentIndex"/> from the UI thread
-/// in the <see cref="Changed"/> handler.
+///     The lyrics of the playing track for any skin view: it loads them in the background when the track changes
+///     (<see cref="LyricsService" />), follows the playback position and tells the view when to repaint. It holds no
+///     Avalonia types.
+///     Call <see cref="Tick" /> from the UI's regular timer; read <see cref="Current" /> / <see cref="CurrentIndex" />
+///     from the UI thread
+///     in the <see cref="Changed" /> handler.
 /// </summary>
 public sealed class LyricsController : IDisposable
 {
-    private readonly ILyricsPlayback _playback;
-    private readonly LyricsService _service;
-    private readonly Func<bool> _enabled;
-    private readonly Action<Action> _post;
-    private readonly object _gate = new();
+
     private readonly Action? _detach;
+
+    private readonly Func<bool> _enabled;
+
+    private readonly object _gate = new();
+
+    private readonly ILyricsPlayback _playback;
+
+    private readonly Action<Action> _post;
+
     private CancellationTokenSource? _cancel;
-    private MediaItem? _item;
-    private Lyrics? _lyrics;
-    private int _index = -1;
-    private int _generation;
-    private bool _loading;
+
     private bool _disposed;
+
+    private int _generation;
+
+    private int _index = -1;
+
+    private MediaItem? _item;
+
     private TimeSpan? _lastPosition;
+
+    private bool _loading;
+
+    private Lyrics? _lyrics;
+
     private Task _persist = Task.CompletedTask;
 
     /// <param name="playback">The player.</param>
     /// <param name="service">Finds the lyrics.</param>
-    /// <param name="enabled">The "lyrics enabled" switch, read on every track change and <see cref="Refresh"/>.</param>
-    /// <param name="post">Runs an action on the UI thread (Avalonia: <c>Dispatcher.UIThread.Post</c>). Null: runs it where it is called.</param>
-    /// <param name="detach">Called on <see cref="Dispose"/> (to unsubscribe from settings).</param>
-    public LyricsController(ILyricsPlayback playback, LyricsService service, Func<bool>? enabled = null, Action<Action>? post = null, Action? detach = null)
+    /// <param name="enabled">The "lyrics enabled" switch, read on every track change and <see cref="Refresh" />.</param>
+    /// <param name="post">
+    ///     Runs an action on the UI thread (Avalonia: <c>Dispatcher.UIThread.Post</c>). Null: runs it where it
+    ///     is called.
+    /// </param>
+    /// <param name="detach">Called on <see cref="Dispose" /> (to unsubscribe from settings).</param>
+    public LyricsController(ILyricsPlayback playback, LyricsService service, Func<bool>? enabled = null,
+        Action<Action>? post = null, Action? detach = null)
     {
         _playback = playback;
-        _service = service;
+        Service = service;
         _enabled = enabled ?? (() => true);
         _post = post ?? (a => a());
         _detach = detach;
@@ -94,46 +137,7 @@ public sealed class LyricsController : IDisposable
         OnMediaChanged(this, EventArgs.Empty);
     }
 
-    /// <summary>
-    /// The controller the app uses: lyrics from the tags and files next to the tracks, user lyrics in <see cref="AppPaths.DataDirectory"/>/lyrics,
-    /// and (only when <see cref="AppSettings.LyricsOnline"/> is on) LRCLIB. Follows the settings.
-    /// </summary>
-    public static LyricsController Create(MediaPlayer player, AppSettings settings, Action<Action>? post = null)
-    {
-        var handler = new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(8) };
-        var http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(30) };
-        var service = new LyricsService(
-            new LyricsStore(Path.Combine(AppPaths.DataDirectory, "lyrics")),
-            [new TagLyricsSource(), new SidecarLyricsSource()],
-            [new LrcLibProvider(http), new CustomLyricsProvider(http, () => settings.LyricsSources)],
-            () => new LyricsOptions(settings.LyricsEnabled, settings.LyricsOnline, settings.LyricsSaveFetched))
-        {
-            ChordSource = new SidecarLyricsSource.Chords(),
-            TabSource = (item, cancel) => SidecarLyricsSource.ReadTab(item.Source, cancel),
-        };
-
-        LyricsController? controller = null;
-        var last = (settings.LyricsEnabled, settings.LyricsOnline);
-        void OnSettings()
-        {
-            var now = (settings.LyricsEnabled, settings.LyricsOnline);
-            if (now == last)
-                return;
-            last = now;
-            controller?.Refresh();
-        }
-
-        settings.Changed += OnSettings;
-        controller = new LyricsController(new MediaPlayerLyricsPlayback(player), service, () => settings.LyricsEnabled, post,
-            detach: () =>
-            {
-                settings.Changed -= OnSettings;
-                http.Dispose();
-            });
-        return controller;
-    }
-
-    public LyricsService Service => _service;
+    public LyricsService Service { get; }
 
     /// <summary>The lyrics of the playing track, or null (none found, still loading, or lyrics are off).</summary>
     public Lyrics? Current
@@ -141,7 +145,9 @@ public sealed class LyricsController : IDisposable
         get
         {
             lock (_gate)
+            {
                 return _lyrics;
+            }
         }
     }
 
@@ -151,7 +157,9 @@ public sealed class LyricsController : IDisposable
         get
         {
             lock (_gate)
+            {
                 return _index;
+            }
         }
     }
 
@@ -161,7 +169,9 @@ public sealed class LyricsController : IDisposable
         get
         {
             lock (_gate)
+            {
                 return _loading;
+            }
         }
     }
 
@@ -171,31 +181,108 @@ public sealed class LyricsController : IDisposable
         get
         {
             lock (_gate)
+            {
                 return _item;
+            }
         }
     }
 
     /// <summary>The user's timing correction in milliseconds for the current lyrics (0 when there are none).</summary>
     public int OffsetMs => Current?.OffsetMs ?? 0;
 
-    /// <summary>Raised (on the UI thread when <c>post</c> was given) when the lyrics, the highlighted line or the offset change.</summary>
+    /// <summary>The user's own chords text for the playing track, or null.</summary>
+    public string? ChordsText => Item is { } item ? Service.GetChordsText(item) : null;
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _cancel?.Cancel();
+            _cancel?.Dispose();
+            _cancel = null;
+        }
+
+        _playback.CurrentMediaChanged -= OnMediaChanged;
+        _detach?.Invoke();
+    }
+
+    /// <summary>
+    ///     The controller the app uses: lyrics from the tags and files next to the tracks, user lyrics in
+    ///     <see cref="AppPaths.DataDirectory" />/lyrics,
+    ///     and (only when <see cref="AppSettings.LyricsOnline" /> is on) LRCLIB. Follows the settings.
+    /// </summary>
+    public static LyricsController Create(MediaPlayer player, AppSettings settings, Action<Action>? post = null)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            UseCookies = false, AutomaticDecompression = DecompressionMethods.All,
+            ConnectTimeout = TimeSpan.FromSeconds(8)
+        };
+        var http = new HttpClient(handler, true) { Timeout = TimeSpan.FromSeconds(30) };
+        var service = new LyricsService(
+            new LyricsStore(Path.Combine(AppPaths.DataDirectory, "lyrics")),
+            [new TagLyricsSource(), new SidecarLyricsSource()],
+            [new LrcLibProvider(http), new CustomLyricsProvider(http, () => settings.LyricsSources)],
+            () => new LyricsOptions(settings.LyricsEnabled, settings.LyricsOnline, settings.LyricsSaveFetched))
+        {
+            ChordSource = new SidecarLyricsSource.Chords(),
+            TabSource = (item, cancel) => SidecarLyricsSource.ReadTab(item.Source, cancel)
+        };
+
+        LyricsController? controller = null;
+        var last = (settings.LyricsEnabled, settings.LyricsOnline);
+
+        void OnSettings()
+        {
+            var now = (settings.LyricsEnabled, settings.LyricsOnline);
+
+            if (now == last)
+                return;
+            last = now;
+            controller?.Refresh();
+        }
+
+        settings.Changed += OnSettings;
+        controller = new LyricsController(new MediaPlayerLyricsPlayback(player), service, () => settings.LyricsEnabled,
+            post,
+            () =>
+            {
+                settings.Changed -= OnSettings;
+                http.Dispose();
+            });
+
+        return controller;
+    }
+
+    /// <summary>
+    ///     Raised (on the UI thread when <c>post</c> was given) when the lyrics, the highlighted line or the offset
+    ///     change.
+    /// </summary>
     public event EventHandler<LyricsChangedEventArgs>? Changed;
 
-    private void Raise(LyricsChangeKind kind) => _post(() =>
+    private void Raise(LyricsChangeKind kind)
     {
-        if (!_disposed)
-            Changed?.Invoke(this, new LyricsChangedEventArgs(kind));
-    });
+        _post(() =>
+        {
+            if (!_disposed)
+                Changed?.Invoke(this, new LyricsChangedEventArgs(kind));
+        });
+    }
 
-    /// <summary>Call from the UI timer (every frame is fine): moves <see cref="CurrentIndex"/> with the playback position.</summary>
+    /// <summary>Call from the UI timer (every frame is fine): moves <see cref="CurrentIndex" /> with the playback position.</summary>
     public void Tick()
     {
         bool changed;
+
         lock (_gate)
         {
             if (_lyrics is not { Synced: true } lyrics)
                 return;
             var position = _playback.Position;
+
             if (_lastPosition == position)
                 return;
             _lastPosition = position;
@@ -208,10 +295,14 @@ public sealed class LyricsController : IDisposable
             Changed?.Invoke(this, new LyricsChangedEventArgs(LyricsChangeKind.Index));
     }
 
-    /// <summary>Seeks the player to the start of line <paramref name="index"/> (synchronised lyrics only). False when not possible.</summary>
+    /// <summary>
+    ///     Seeks the player to the start of line <paramref name="index" /> (synchronised lyrics only). False when not
+    ///     possible.
+    /// </summary>
     public bool SeekToLine(int index)
     {
         TimeSpan target;
+
         lock (_gate)
         {
             if (_lyrics is not { Synced: true } lyrics || index < 0 || index >= lyrics.Lines.Count)
@@ -222,6 +313,7 @@ public sealed class LyricsController : IDisposable
         }
 
         _playback.Seek(target);
+
         return true;
     }
 
@@ -229,11 +321,13 @@ public sealed class LyricsController : IDisposable
     public void SetOffset(int offsetMs)
     {
         MediaItem? item;
+
         lock (_gate)
         {
             if (_lyrics is not { } lyrics)
                 return;
             offsetMs = Math.Clamp(offsetMs, -600_000, 600_000);
+
             if (lyrics.OffsetMs == offsetMs)
                 return;
             lyrics.OffsetMs = offsetMs;
@@ -242,24 +336,28 @@ public sealed class LyricsController : IDisposable
         }
 
         if (item is not null)
-        {
             // One write at a time, in order, off the UI thread.
             lock (_gate)
-                _persist = _persist.ContinueWith(_ => _service.SetOffset(item, offsetMs), TaskScheduler.Default);
-        }
+            {
+                _persist = _persist.ContinueWith(_ => Service.SetOffset(item, offsetMs), TaskScheduler.Default);
+            }
 
         Tick();
         Raise(LyricsChangeKind.Offset);
     }
 
-    /// <summary>Moves the timing correction by <paramref name="deltaMs"/>.</summary>
-    public void NudgeOffset(int deltaMs) => SetOffset(OffsetMs + deltaMs);
+    /// <summary>Moves the timing correction by <paramref name="deltaMs" />.</summary>
+    public void NudgeOffset(int deltaMs)
+    {
+        SetOffset(OffsetMs + deltaMs);
+    }
 
     /// <summary>Transposes the chords (semitones, wrapped into -11 to +11) and saves that for the track.</summary>
     public void SetTranspose(int semitones)
     {
         semitones %= 12;
         MediaItem? item;
+
         lock (_gate)
         {
             if (_lyrics is not { } lyrics || lyrics.Transpose == semitones)
@@ -267,39 +365,46 @@ public sealed class LyricsController : IDisposable
             lyrics.Transpose = semitones;
             item = _item;
             if (item is not null)
-                _persist = _persist.ContinueWith(_ => _service.SetTranspose(item, semitones), TaskScheduler.Default);
+                _persist = _persist.ContinueWith(_ => Service.SetTranspose(item, semitones), TaskScheduler.Default);
         }
 
         Raise(LyricsChangeKind.Offset);
     }
 
-    /// <summary>The user's own chords text for the playing track, or null.</summary>
-    public string? ChordsText => Item is { } item ? _service.GetChordsText(item) : null;
-
-    /// <summary>Saves the user's own chords for the playing track and shows them (empty text removes them). Throws IOException when they cannot be saved.</summary>
+    /// <summary>
+    ///     Saves the user's own chords for the playing track and shows them (empty text removes them). Throws IOException
+    ///     when they cannot be saved.
+    /// </summary>
     public void SaveChords(string text)
     {
         if (Item is not { } item)
             return;
-        _service.SaveChordsText(item, text);
+        Service.SaveChordsText(item, text);
         Reload();
     }
 
     public void DeleteChords()
     {
-        if (Item is { } item && _service.DeleteChordsText(item))
+        if (Item is { } item && Service.DeleteChordsText(item))
             Reload();
     }
 
-    /// <summary>Saves the user's own lyrics for the playing track and shows them. Throws IOException when they cannot be saved.</summary>
+    /// <summary>
+    ///     Saves the user's own lyrics for the playing track and shows them. Throws IOException when they cannot be
+    ///     saved.
+    /// </summary>
     public void SaveOverride(Lyrics lyrics)
     {
         MediaItem? item;
+
         lock (_gate)
+        {
             item = _item;
+        }
+
         if (item is null)
             return;
-        _service.SaveOverride(item, lyrics);
+        Service.SaveOverride(item, lyrics);
         Reload();
     }
 
@@ -307,9 +412,13 @@ public sealed class LyricsController : IDisposable
     public void DeleteOverride()
     {
         MediaItem? item;
+
         lock (_gate)
+        {
             item = _item;
-        if (item is not null && _service.DeleteOverride(item))
+        }
+
+        if (item is not null && Service.DeleteOverride(item))
             Reload();
     }
 
@@ -317,8 +426,11 @@ public sealed class LyricsController : IDisposable
     public void Refresh()
     {
         lock (_gate)
+        {
             if (_item is { } item)
-                _service.Invalidate(item);
+                Service.Invalidate(item);
+        }
+
         Reload();
     }
 
@@ -326,15 +438,21 @@ public sealed class LyricsController : IDisposable
     public void SearchAgain()
     {
         lock (_gate)
+        {
             if (_item is { } item)
-                _service.ForgetMiss(item);
+                Service.ForgetMiss(item);
+        }
+
         Refresh();
     }
 
     private void Reload()
     {
         lock (_gate)
+        {
             _item = null; // makes OnMediaChanged treat the item as new
+        }
+
         OnMediaChanged(this, EventArgs.Empty);
     }
 
@@ -344,6 +462,7 @@ public sealed class LyricsController : IDisposable
         var token = CancellationToken.None;
         int generation;
         bool hadLyrics;
+
         lock (_gate)
         {
             if (_disposed || (ReferenceEquals(item, _item) && item is not null))
@@ -358,6 +477,7 @@ public sealed class LyricsController : IDisposable
             _lastPosition = null;
             generation = ++_generation;
             _loading = item is not null && _enabled();
+
             if (_loading)
             {
                 _cancel = new CancellationTokenSource();
@@ -374,9 +494,10 @@ public sealed class LyricsController : IDisposable
     private async Task LoadAsync(MediaItem item, int generation, CancellationToken cancel)
     {
         Lyrics? lyrics = null;
+
         try
         {
-            lyrics = await _service.GetAsync(item, cancel).ConfigureAwait(false);
+            lyrics = await Service.GetAsync(item, cancel).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -400,19 +521,4 @@ public sealed class LyricsController : IDisposable
         Raise(LyricsChangeKind.Lyrics);
     }
 
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_disposed)
-                return;
-            _disposed = true;
-            _cancel?.Cancel();
-            _cancel?.Dispose();
-            _cancel = null;
-        }
-
-        _playback.CurrentMediaChanged -= OnMediaChanged;
-        _detach?.Invoke();
-    }
 }

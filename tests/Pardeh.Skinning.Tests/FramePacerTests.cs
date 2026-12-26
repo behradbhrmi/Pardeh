@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: FramePacerTests.cs
+// 
+// ====================================================
+
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Runtime;
 using Pardeh.UI;

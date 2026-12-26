@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: WinampSkinTests.cs
+// 
+// ====================================================
+
 using System.IO.Compression;
 using Avalonia;
 using Pardeh.Core.Playback;

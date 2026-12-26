@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: DownloadTestSupport.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;

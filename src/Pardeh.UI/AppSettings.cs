@@ -1,34 +1,76 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: AppSettings.cs
+// 
+// ====================================================
+
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Pardeh.Core.Library;
+using Pardeh.Core.LyricsKit;
+using Pardeh.Core.Playback;
+using Pardeh.Core.Storage;
 
 namespace Pardeh.UI;
 
 /// <summary>Pardeh's own options (Tools › Options), saved as JSON in the data folder.</summary>
 public sealed class AppSettings
 {
+
+    public const double MinLyricsTextSize = 0.8, MaxLyricsTextSize = 1.6;
+
     private static readonly string FilePath = Path.Combine(AppPaths.DataDirectory, "settings.json");
+
+    public static readonly double[] SkinZooms = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+
+    /// <summary>The full mode pages that can be hidden (Now Playing and Settings always show).</summary>
+    public static readonly (string Key, string Name)[] Pages =
+    [
+        ("library", "Media Library"),
+        ("cdrip", "Copy from CD"),
+        ("burn", "Copy to CD or Device"),
+        ("radio", "Radio Tuner"),
+        ("info", "Info Center")
+    ];
+
+    private double _lyricsTextSize = 1;
+
+    private double _skinZoom =
+        double.TryParse(Environment.GetEnvironmentVariable("PARDEH_SKIN_ZOOM"), CultureInfo.InvariantCulture,
+            out var devZoom)
+            ? Math.Clamp(devZoom, 0.75, 4)
+            : 1; // dev aid for snapshots
 
     /// <summary>Keep the player above other windows.</summary>
     public bool AlwaysOnTop { get; set; }
 
-    /// <summary>The picture's shape (a key of <see cref="Core.Playback.VideoSettings.Aspects"/>): "auto", "16:9", "4:3", "fill", "crop" ...</summary>
+    /// <summary>
+    ///     The picture's shape (a key of <see cref="Core.Playback.VideoSettings.Aspects" />): "auto", "16:9", "4:3",
+    ///     "fill", "crop" ...
+    /// </summary>
     public string VideoAspect { get; set; } = "auto";
 
-    /// <summary>Desktop: how large skins are drawn, as a multiple of their own size (1 = the skin's real pixels, 1.5, 2 ...). View > Skin Size, Ctrl+Plus / Ctrl+Minus.</summary>
+    /// <summary>
+    ///     Desktop: how large skins are drawn, as a multiple of their own size (1 = the skin's real pixels, 1.5, 2 ...).
+    ///     View > Skin Size, Ctrl+Plus / Ctrl+Minus.
+    /// </summary>
     public double SkinZoom
     {
         get => _skinZoom;
+
         set => _skinZoom = double.IsFinite(value) ? Math.Clamp(Math.Round(value * 100) / 100, 0.75, 4) : 1;
     }
-
-    private double _skinZoom = double.TryParse(Environment.GetEnvironmentVariable("PARDEH_SKIN_ZOOM"), System.Globalization.CultureInfo.InvariantCulture, out var devZoom) ? Math.Clamp(devZoom, 0.75, 4) : 1; // dev aid for snapshots
-
-    public static readonly double[] SkinZooms = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 
     // On-screen messages (the short notes over the player after a command).
 
     // Off on Android until turned on. Saved under a new name: earlier builds wrote "on" into every phone's settings
     // without anyone having chosen it.
-    [System.Text.Json.Serialization.JsonPropertyName("ShowOnScreenMessages")]
+    [JsonPropertyName("ShowOnScreenMessages")]
     public bool OnScreenMessages { get; set; } = !OperatingSystem.IsAndroid();
 
     /// <summary>"Top", "TopLeft", "TopRight", "Centre" or "Bottom".</summary>
@@ -37,10 +79,13 @@ public sealed class AppSettings
     /// <summary>"Short", "Normal" or "Long".</summary>
     public string NoticeTime { get; set; } = "Normal";
 
-    /// <summary>The title of a new track: "FullScreenAndVideo", "Always" or "Never" (<see cref="Core.Notices.SongTitleNotices"/>).</summary>
+    /// <summary>
+    ///     The title of a new track: "FullScreenAndVideo", "Always" or "Never" (
+    ///     <see cref="Core.Notices.SongTitleNotices" />).
+    /// </summary>
     public string NoticeSongTitle { get; set; } = "FullScreenAndVideo";
 
-    /// <summary>Groups of messages turned off (<see cref="Core.Notices.NoticeCategory"/> names).</summary>
+    /// <summary>Groups of messages turned off (<see cref="Core.Notices.NoticeCategory" /> names).</summary>
     public List<string> HiddenNotices { get; set; } = [];
 
     /// <summary>A video carries on where it was left.</summary>
@@ -55,7 +100,10 @@ public sealed class AppSettings
     /// <summary>Open files in the running Pardeh instead of starting another one.</summary>
     public bool SingleInstance { get; set; } = true;
 
-    /// <summary>Desktop full mode: while the skin shows its bars, leave out Pardeh's title bar and menu bar (rounded corners instead).</summary>
+    /// <summary>
+    ///     Desktop full mode: while the skin shows its bars, leave out Pardeh's title bar and menu bar (rounded corners
+    ///     instead).
+    /// </summary>
     public bool BarsWithoutTitleBar { get; set; }
 
     /// <summary>Network media: seconds of sound read ahead.</summary>
@@ -65,11 +113,7 @@ public sealed class AppSettings
     public bool NetworkReconnect { get; set; } = true;
 
     /// <summary>Online video that comes in several sizes: the tallest picture to take (more needs a faster connection).</summary>
-    public int NetworkVideoHeight { get; set; } = Pardeh.Core.Playback.NetworkOptions.DefaultVideoHeight;
-
-    /// <summary>The network settings as the player takes them.</summary>
-    public Pardeh.Core.Playback.NetworkOptions ToNetworkOptions() =>
-        new(NetworkBufferSeconds, NetworkReconnect) { MaxVideoHeight = NetworkVideoHeight };
+    public int NetworkVideoHeight { get; set; } = NetworkOptions.DefaultVideoHeight;
 
     /// <summary>Addresses opened lately, newest first (never one that carries a password or token).</summary>
     public List<string> RecentAddresses { get; set; } = [];
@@ -98,23 +142,14 @@ public sealed class AppSettings
     public string StartMode { get; set; } = "last";
 
     /// <summary>
-    /// Full mode's look: "auto" (the original WMP 9 one when imported, else Pardeh Classic), "wmp9", "pardeh"
-    /// (Pardeh Classic), "horizon", "luna", "fluent", "ember" or "aero10" (Pardeh Ten). New default skins are added here, never by changing an existing one.
+    ///     Full mode's look: "auto" (the original WMP 9 one when imported, else Pardeh Classic), "wmp9", "pardeh"
+    ///     (Pardeh Classic), "horizon", "luna", "fluent", "ember" or "aero10" (Pardeh Ten). New default skins are added here,
+    ///     never by changing an existing one.
     /// </summary>
     public string FullModeLook { get; set; } = "auto";
 
-    /// <summary>Full mode pages hidden from the task rail (keys from <see cref="Pages"/>).</summary>
+    /// <summary>Full mode pages hidden from the task rail (keys from <see cref="Pages" />).</summary>
     public List<string> HiddenPages { get; set; } = [];
-
-    /// <summary>The full mode pages that can be hidden (Now Playing and Settings always show).</summary>
-    public static readonly (string Key, string Name)[] Pages =
-    [
-        ("library", "Media Library"),
-        ("cdrip", "Copy from CD"),
-        ("burn", "Copy to CD or Device"),
-        ("radio", "Radio Tuner"),
-        ("info", "Info Center"),
-    ];
 
     // Appearance (Tools › Options › Appearance): each item is classic XP (false, default) or modern Windows 11 (true).
 
@@ -130,7 +165,10 @@ public sealed class AppSettings
     /// <summary>Fluent context menus and popups instead of XP-style ones.</summary>
     public bool ModernMenus { get; set; }
 
-    /// <summary>Fluent dialogs (Options, Prompt, Edit Info) on a light Windows 11 surface instead of XP buttons, fields and tabs.</summary>
+    /// <summary>
+    ///     Fluent dialogs (Options, Prompt, Edit Info) on a light Windows 11 surface instead of XP buttons, fields and
+    ///     tabs.
+    /// </summary>
     public bool ModernDialogs { get; set; }
 
     /// <summary>Fluent scrollbars and tooltips instead of XP Luna ones.</summary>
@@ -160,26 +198,40 @@ public sealed class AppSettings
     /// <summary>Windows 11 rounded corners on the framed window (menu bar shown).</summary>
     public bool RoundedCorners { get; set; }
 
-    /// <summary>The Pardeh Glass look shows the classic branding of the design it is drawn after (a flag logo, "Windows Media Player"), as in the mockups; off: Pardeh's own logo and name.</summary>
+    /// <summary>
+    ///     The Pardeh Glass look shows the classic branding of the design it is drawn after (a flag logo, "Windows Media
+    ///     Player"), as in the mockups; off: Pardeh's own logo and name.
+    /// </summary>
     public bool ClassicBranding { get; set; }
 
     /// <summary>
-    /// The colour of the Pardeh Glass look (Settings > Appearance > Skin color): the hue (degrees) its royal blue (220, the default) is rotated to,
-    /// and saturation / brightness scales (1 = as drawn). The defaults draw Glass exactly as before. See <see cref="Rendering.GlassPalette"/>.
+    ///     The colour of the Pardeh Glass look (Settings > Appearance > Skin color): the hue (degrees) its royal blue (220,
+    ///     the default) is rotated to,
+    ///     and saturation / brightness scales (1 = as drawn). The defaults draw Glass exactly as before. See
+    ///     <see cref="Rendering.GlassPalette" />.
     /// </summary>
     public double GlassTintHue { get; set; } = 220;
 
-    /// <summary>The Pardeh logo takes the skin colour (its teal / blue parts are re-coloured, the yellow dot stays) instead of its own colours.</summary>
+    /// <summary>
+    ///     The Pardeh logo takes the skin colour (its teal / blue parts are re-coloured, the yellow dot stays) instead of
+    ///     its own colours.
+    /// </summary>
     public bool LogoFollowsSkinColor { get; set; }
 
     public double GlassTintSaturation { get; set; } = 1;
 
     public double GlassTintBrightness { get; set; } = 1;
 
-    /// <summary>Pardeh Glass Library: the Music tab shows the Browse Media icon grid instead of the list (the bottom bar's list / grid pill).</summary>
+    /// <summary>
+    ///     Pardeh Glass Library: the Music tab shows the Browse Media icon grid instead of the list (the bottom bar's
+    ///     list / grid pill).
+    /// </summary>
     public bool BrowseGrid { get; set; }
 
-    /// <summary>Android: the shuffle and repeat toggles of the phone looks are remembered across restarts (the desktop keeps them for the session only).</summary>
+    /// <summary>
+    ///     Android: the shuffle and repeat toggles of the phone looks are remembered across restarts (the desktop keeps
+    ///     them for the session only).
+    /// </summary>
     public bool ShuffleOn { get; set; }
 
     public bool RepeatOn { get; set; }
@@ -187,12 +239,13 @@ public sealed class AppSettings
     // Song details from online databases (Fix Info).
 
     /// <summary>
-    /// The user agreed to Fix Info looking songs up on MusicBrainz and the Cover Art Archive. Off by default; a look-up still only
-    /// happens when asked for.
+    ///     The user agreed to Fix Info looking songs up on MusicBrainz and the Cover Art Archive. Off by default; a look-up
+    ///     still only
+    ///     happens when asked for.
     /// </summary>
     public bool FixInfoOnline { get; set; }
 
-    /// <summary>Also look the playing song up by itself, once. Off by default, and only with <see cref="FixInfoOnline"/>.</summary>
+    /// <summary>Also look the playing song up by itself, once. Off by default, and only with <see cref="FixInfoOnline" />.</summary>
     public bool FixInfoCheckPlaying { get; set; }
 
     /// <summary>Keep a history of look-ups on this device (Looked-Up Songs). Turning it off deletes it.</summary>
@@ -219,13 +272,17 @@ public sealed class AppSettings
     public bool LyricsEnabled { get; set; } = true;
 
     /// <summary>
-    /// Also look the track up online (LRCLIB) when it has no lyrics of its own. Off by default: a lookup sends the track's title, artist,
-    /// album and length to lrclib.net.
+    ///     Also look the track up online (LRCLIB) when it has no lyrics of its own. Off by default: a lookup sends the track's
+    ///     title, artist,
+    ///     album and length to lrclib.net.
     /// </summary>
     public bool LyricsOnline { get; set; }
 
-    /// <summary>Extra lyrics services the user added (an address with {title} / {artist} / {album} / {duration}); asked after LRCLIB when online look-up is on.</summary>
-    public List<Core.LyricsKit.LyricsEndpoint> LyricsSources { get; set; } = [];
+    /// <summary>
+    ///     Extra lyrics services the user added (an address with {title} / {artist} / {album} / {duration}); asked after
+    ///     LRCLIB when online look-up is on.
+    /// </summary>
+    public List<LyricsEndpoint> LyricsSources { get; set; } = [];
 
     /// <summary>Keep lyrics fetched online in Pardeh's data folder, so they show again offline and are not fetched twice.</summary>
     public bool LyricsSaveFetched { get; set; } = true;
@@ -234,12 +291,9 @@ public sealed class AppSettings
     public double LyricsTextSize
     {
         get => _lyricsTextSize;
+
         set => _lyricsTextSize = double.IsFinite(value) ? Math.Clamp(value, MinLyricsTextSize, MaxLyricsTextSize) : 1;
     }
-
-    public const double MinLyricsTextSize = 0.8, MaxLyricsTextSize = 1.6;
-
-    private double _lyricsTextSize = 1;
 
     /// <summary>Synchronised lyrics scroll to keep the current line in view (a skin applies it).</summary>
     public bool LyricsFollow { get; set; } = true;
@@ -250,10 +304,16 @@ public sealed class AppSettings
     /// <summary>How transposed chords are spelled: "Auto" (as the sheet is), "Sharps" or "Flats".</summary>
     public string ChordSpelling { get; set; } = "Auto";
 
-    /// <summary>Android notification / lock-screen card colour: false = taken from the cover (the system default), true = the skin colour (Glass tint).</summary>
+    /// <summary>
+    ///     Android notification / lock-screen card colour: false = taken from the cover (the system default), true = the
+    ///     skin colour (Glass tint).
+    /// </summary>
     public bool NotificationUsesAccent { get; set; }
 
-    /// <summary>Android: the expanded notification uses Pardeh's own card (blurred cover, shuffle / repeat row) instead of the system media card.</summary>
+    /// <summary>
+    ///     Android: the expanded notification uses Pardeh's own card (blurred cover, shuffle / repeat row) instead of the
+    ///     system media card.
+    /// </summary>
     public bool NotificationCustomCard { get; set; }
 
     // Windows desktop widget (a small always-on-top mini player; Pardeh.App/Platform/MiniWidget.cs). Android has its own widgets.
@@ -269,10 +329,15 @@ public sealed class AppSettings
     public int MiniWidgetOpacity { get; set; } = 100;
 
     public bool MiniWidgetSeek { get; set; } = true;
+
     public bool MiniWidgetSkip { get; set; } = true;
+
     public bool MiniWidgetShuffle { get; set; } = true;
+
     public bool MiniWidgetRepeat { get; set; } = true;
+
     public bool MiniWidgetFavorite { get; set; } = true;
+
     public bool MiniWidgetTopmost { get; set; } = true;
 
     /// <summary>Last position of the widget on screen (-1: not placed yet).</summary>
@@ -280,37 +345,55 @@ public sealed class AppSettings
 
     public double MiniWidgetY { get; set; } = -1;
 
-    /// <summary>Phone Library: the sort choice of each level ("songs", "videos", "favorites", "artists" ...), as "Title:asc" / "Year:desc" (see <see cref="Core.Library.SortSpec"/>).</summary>
+    /// <summary>
+    ///     Phone Library: the sort choice of each level ("songs", "videos", "favorites", "artists" ...), as "Title:asc" /
+    ///     "Year:desc" (see <see cref="Core.Library.SortSpec" />).
+    /// </summary>
     public Dictionary<string, string> LibrarySorts { get; set; } = [];
 
-    /// <summary>The remembered sort of a Library level, or <paramref name="fallback"/>.</summary>
-    public Core.Library.SortSpec SortOf(string level, Core.Library.SortSpec fallback) =>
-        LibrarySorts.TryGetValue(level, out var text) ? Core.Library.SortSpec.Parse(text, fallback) : fallback;
-
-    public void RememberSort(string level, Core.Library.SortSpec sort)
-    {
-        LibrarySorts[level] = sort.ToString();
-        Save();
-    }
-
-    /// <summary>Phone looks: the visualization style of Pardeh Glass ("bars", "mirror", "circular", "ribbon", "particles", "rings", "aurora", "led"); see <see cref="Rendering.VizStyles"/>.</summary>
+    /// <summary>
+    ///     Phone looks: the visualization style of Pardeh Glass ("bars", "mirror", "circular", "ribbon", "particles",
+    ///     "rings", "aurora", "led"); see <see cref="Rendering.VizStyles" />.
+    /// </summary>
     public string GlassVizStyle { get; set; } = "bars";
 
-    /// <summary>Phone looks other than Glass: the classic visualization ("Ambience : Water" ...) the stage shows; empty = the player's default.</summary>
+    /// <summary>
+    ///     Phone looks other than Glass: the classic visualization ("Ambience : Water" ...) the stage shows; empty = the
+    ///     player's default.
+    /// </summary>
     public string PhoneVizPreset { get; set; } = string.Empty;
 
     /// <summary>Phone looks: "off", "track" (another style on every new track) or "cycle" (another style every 15 seconds).</summary>
     public string VizAuto { get; set; } = "off";
 
-    public event Action? Changed;
-
     public static AppSettings Current { get; } = Load();
+
+    /// <summary>The network settings as the player takes them.</summary>
+    public NetworkOptions ToNetworkOptions()
+    {
+        return new NetworkOptions(NetworkBufferSeconds, NetworkReconnect) { MaxVideoHeight = NetworkVideoHeight };
+    }
+
+    /// <summary>The remembered sort of a Library level, or <paramref name="fallback" />.</summary>
+    public SortSpec SortOf(string level, SortSpec fallback)
+    {
+        return LibrarySorts.TryGetValue(level, out var text) ? SortSpec.Parse(text, fallback) : fallback;
+    }
+
+    public void RememberSort(string level, SortSpec sort)
+    {
+        LibrarySorts[level] = sort.ToString();
+        Save();
+    }
+
+    public event Action? Changed;
 
     private static AppSettings Load()
     {
         try
         {
-            if (File.Exists(FilePath) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) is { } loaded)
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) is
+                    { } loaded)
                 return loaded;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -324,7 +407,8 @@ public sealed class AppSettings
     {
         try
         {
-            Pardeh.Core.Storage.DataFiles.Write(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            DataFiles.Write(FilePath,
+                JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -332,4 +416,5 @@ public sealed class AppSettings
 
         Changed?.Invoke();
     }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: GaplessTests.cs
+// 
+// ====================================================
+
 using Pardeh.Engine;
 using NAudio.Wave;
 using Pardeh.Core.Playback;

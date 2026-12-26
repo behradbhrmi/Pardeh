@@ -1,114 +1,72 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning
+// 
+// > FileName: ScriptHost.cs
+// 
+// ====================================================
+
+using System.Diagnostics;
+using System.Text.Json;
+using Acornima.Ast;
 using Jint;
 using Jint.Native;
+using Jint.Native.Function;
 
 namespace Pardeh.Skinning.Runtime.Scripting;
 
 /// <summary>
-/// Sandboxed JavaScript engine for one skin view. Host objects are exposed through JS Proxies so member
-/// lookup is case-insensitive (COM semantics) and works inside <c>with</c> scopes for event handlers.
-/// Scripts get no CLR, file, network or process access: only the objects registered here.
+///     Sandboxed JavaScript engine for one skin view. Host objects are exposed through JS Proxies so member
+///     lookup is case-insensitive (COM semantics) and works inside <c>with</c> scopes for event handlers.
+///     Scripts get no CLR, file, network or process access: only the objects registered here.
 /// </summary>
 public sealed class ScriptHost
 {
-    private const string Bootstrap = """
-        var __wrap = function (id) {
-            return new Proxy({}, {
-                get: function (t, k) {
-                    if (typeof k !== 'string') return undefined;
-                    var kind = __hk(id, k);
-                    if (kind === 2) return function () { return __hc(id, k, Array.prototype.slice.call(arguments)); };
-                    if (kind === 1) return __hg(id, k);
-                    return undefined;
-                },
-                set: function (t, k, v) { if (typeof k === 'string') __hs(id, k, v); return true; },
-                has: function (t, k) { return typeof k === 'string' && __hk(id, k) !== 0; }
-            });
-        };
-        var __emptyScope = {};
-        """;
 
-    private readonly Engine _engine;
-    private readonly Action<string> _log;
-    private readonly List<IScriptable> _objects = [];
-    private readonly Dictionary<IScriptable, JsValue> _proxies = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<JsValue, IScriptable> _reverse = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, JsValue> _handlerCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Prepared<Acornima.Ast.Script>> _expressionCache = new(StringComparer.Ordinal);
+    private const string Bootstrap = """
+                                     var __wrap = function (id) {
+                                         return new Proxy({}, {
+                                             get: function (t, k) {
+                                                 if (typeof k !== 'string') return undefined;
+                                                 var kind = __hk(id, k);
+                                                 if (kind === 2) return function () { return __hc(id, k, Array.prototype.slice.call(arguments)); };
+                                                 if (kind === 1) return __hg(id, k);
+                                                 return undefined;
+                                             },
+                                             set: function (t, k, v) { if (typeof k === 'string') __hs(id, k, v); return true; },
+                                             has: function (t, k) { return typeof k === 'string' && __hk(id, k) !== 0; }
+                                         });
+                                     };
+                                     var __emptyScope = {};
+                                     """;
+
     private readonly Dictionary<string, JsValue> _attributeCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, FastExpression?> _fast = new(StringComparer.Ordinal);
-    private readonly JsValue _wrap;
-    private readonly JsValue _emptyScope;
+
     private readonly SuspendableDeadline _deadline = new(TimeSpan.FromSeconds(3));
 
-    /// <summary>
-    /// Pauses the script time limit while the host shows something modal (a file dialog, a message box)
-    /// on behalf of a script, so a user taking their time doesn't abort the script.
-    /// </summary>
-    public IDisposable SuspendLimits() => _deadline.Suspend();
+    private readonly JsValue _emptyScope;
 
-    /// <summary>Stops runaway scripts (infinite loops) while letting modal host calls take as long as they need.</summary>
-    private sealed class SuspendableDeadline(TimeSpan limit) : Constraint
-    {
-        private long _start = System.Diagnostics.Stopwatch.GetTimestamp();
-        private long _pausedTicks;
-        private long _pauseStart;
-        private int _depth;
+    private readonly Engine _engine;
 
-        public override void Reset()
-        {
-            if (_depth > 0)
-                return; // a nested call during a modal operation must not restart the outer clock
-            _start = System.Diagnostics.Stopwatch.GetTimestamp();
-            _pausedTicks = 0;
-        }
+    private readonly Dictionary<string, Prepared<Script>> _expressionCache = new(StringComparer.Ordinal);
 
-        public override void Check()
-        {
-            if (_depth > 0)
-                return;
-            var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - _start - _pausedTicks;
-            if (elapsed > limit.TotalSeconds * System.Diagnostics.Stopwatch.Frequency)
-                throw new TimeoutException($"Script ran longer than {limit.TotalSeconds:0} seconds.");
-        }
+    private readonly Dictionary<string, FastExpression?> _fast = new(StringComparer.Ordinal);
 
-        public IDisposable Suspend()
-        {
-            if (_depth++ == 0)
-                _pauseStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            return new Resume(this);
-        }
+    private readonly Dictionary<string, JsValue> _handlerCache = new(StringComparer.Ordinal);
 
-        private sealed class Resume(SuspendableDeadline owner) : IDisposable
-        {
-            private bool _done;
+    private readonly Action<string> _log;
 
-            public void Dispose()
-            {
-                if (_done)
-                    return;
-                _done = true;
-                if (--owner._depth == 0)
-                    owner._pausedTicks += System.Diagnostics.Stopwatch.GetTimestamp() - owner._pauseStart;
-            }
-        }
-    }
+    private readonly Dictionary<string, JsString> _names = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Builds and runs a throw-away script engine on a worker thread so the (slow, JIT-bound) first engine start overlaps
-    /// the rest of the application start-up instead of delaying the first skin.
-    /// </summary>
-    public static Task Prewarm() => Task.Run(() =>
-    {
-        try
-        {
-            // (the warm-up is left out of the trace)
-            new ScriptHost(_ => { }).Execute("var warm = [1, 2, 3].map(function (x) { return x * 2; }).join(',') + 'a'.length;", "warm-up");
-        }
-        catch (Exception)
-        {
-            // Only a warm-up.
-        }
-    });
+    private readonly List<IScriptable> _objects = [];
+
+    private readonly Dictionary<IScriptable, JsValue> _proxies = new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<JsValue, IScriptable> _reverse = new(ReferenceEqualityComparer.Instance);
+
+    private readonly JsValue _wrap;
 
     public ScriptHost(Action<string> log)
     {
@@ -119,7 +77,7 @@ public sealed class ScriptHost
             if (reported.Count < 500 && reported.Add(message))
                 log(message);
         };
-        Pardeh.Skinning.Runtime.SkinView.Trace?.Invoke("engine: creating");
+        SkinView.Trace?.Invoke("engine: creating");
         _engine = new Engine(options =>
         {
             options.Strict = false;
@@ -129,18 +87,50 @@ public sealed class ScriptHost
 
         _engine.SetValue("__hk", new Func<int, string, int>((id, name) => (int)_objects[id].GetMemberKind(name)));
         _engine.SetValue("__hg", new Func<int, string, JsValue>((id, name) => ToJs(_objects[id].GetMember(name))));
-        _engine.SetValue("__hs", new Action<int, string, JsValue>((id, name, value) => _objects[id].SetMember(name, FromJs(value))));
+        _engine.SetValue("__hs",
+            new Action<int, string, JsValue>((id, name, value) => _objects[id].SetMember(name, FromJs(value))));
         _engine.SetValue("__hc", new Func<int, string, JsValue, JsValue>((id, name, args) =>
         {
             var list = FromJs(args) as object?[] ?? [];
+
             return ToJs(_objects[id].InvokeMember(name, list));
         }));
 
-        Pardeh.Skinning.Runtime.SkinView.Trace?.Invoke("engine: created, host objects set");
+        SkinView.Trace?.Invoke("engine: created, host objects set");
         _engine.Execute(Bootstrap);
-        Pardeh.Skinning.Runtime.SkinView.Trace?.Invoke("engine: bootstrap done");
+        SkinView.Trace?.Invoke("engine: bootstrap done");
         _wrap = _engine.GetValue("__wrap");
         _emptyScope = _engine.GetValue("__emptyScope");
+    }
+
+    /// <summary>
+    ///     Pauses the script time limit while the host shows something modal (a file dialog, a message box)
+    ///     on behalf of a script, so a user taking their time doesn't abort the script.
+    /// </summary>
+    public IDisposable SuspendLimits()
+    {
+        return _deadline.Suspend();
+    }
+
+    /// <summary>
+    ///     Builds and runs a throw-away script engine on a worker thread so the (slow, JIT-bound) first engine start overlaps
+    ///     the rest of the application start-up instead of delaying the first skin.
+    /// </summary>
+    public static Task Prewarm()
+    {
+        return Task.Run(() =>
+        {
+            try
+            {
+                // (the warm-up is left out of the trace)
+                new ScriptHost(_ => { }).Execute(
+                    "var warm = [1, 2, 3].map(function (x) { return x * 2; }).join(',') + 'a'.length;", "warm-up");
+            }
+            catch (Exception)
+            {
+                // Only a warm-up.
+            }
+        });
     }
 
     /// <summary>Defines a global variable.</summary>
@@ -185,13 +175,14 @@ public sealed class ScriptHost
         catch (Exception ex)
         {
             _log($"Expression error in '{expression}': {ex.Message}");
+
             return null;
         }
     }
 
     /// <summary>
-    /// Evaluates an attribute expression with <paramref name="self"/>'s members in scope
-    /// (so <c>width="JScript:parent.width-left"</c> sees the element's own <c>left</c>).
+    ///     Evaluates an attribute expression with <paramref name="self" />'s members in scope
+    ///     (so <c>width="JScript:parent.width-left"</c> sees the element's own <c>left</c>).
     /// </summary>
     public object? EvaluateIn(IScriptable self, string expression)
     {
@@ -200,12 +191,15 @@ public sealed class ScriptHost
         {
             if (!_fast.TryGetValue(expression, out var fast))
                 _fast[expression] = fast = FastExpression.TryCompile(expression);
+
             if (fast is not null)
             {
                 var value = fast.Evaluate(this, self);
+
                 if (value is FastExpression.Failure failure)
                 {
                     _log($"Expression error in '{Shorten(expression)}': {failure.Message}");
+
                     return null;
                 }
 
@@ -217,6 +211,7 @@ public sealed class ScriptHost
         catch (Exception ex)
         {
             _log($"Expression error in '{Shorten(expression)}': {ex.Message}");
+
             return null;
         }
 
@@ -224,9 +219,12 @@ public sealed class ScriptHost
     }
 
     /// <summary>Whether the expression is still being worked out without the engine (tests and measurements).</summary>
-    internal bool IsCompiled(string expression) => _fast.GetValueOrDefault(expression) is not null;
+    internal bool IsCompiled(string expression)
+    {
+        return _fast.GetValueOrDefault(expression) is not null;
+    }
 
-    /// <summary><see cref="EvaluateIn"/> by the engine alone: the fallback, and what the compiled form is checked against.</summary>
+    /// <summary><see cref="EvaluateIn" /> by the engine alone: the fallback, and what the compiled form is checked against.</summary>
     internal object? EvaluateWithEngine(IScriptable self, string expression)
     {
         try
@@ -235,13 +233,16 @@ public sealed class ScriptHost
             {
                 try
                 {
-                    function = _engine.Evaluate($"(function (__self) {{ with (__self) {{ return (\n{expression}\n); }} }})");
+                    function = _engine.Evaluate(
+                        $"(function (__self) {{ with (__self) {{ return (\n{expression}\n); }} }})");
                 }
-                catch (Exception ex) when (ex.GetType().Name.Contains("Parse", StringComparison.Ordinal) || ex.Message.Contains("Unexpected", StringComparison.Ordinal))
+                catch (Exception ex) when (ex.GetType().Name.Contains("Parse", StringComparison.Ordinal) ||
+                                           ex.Message.Contains("Unexpected", StringComparison.Ordinal))
                 {
                     // Old JScript skins use statements as values ("if(a){1}else{2}"): take the completion value, as eval does.
                     var literal = JsonEncode(expression);
-                    function = _engine.Evaluate($"(function (__self) {{ with (__self) {{ return eval({literal}); }} }})");
+                    function = _engine.Evaluate(
+                        $"(function (__self) {{ with (__self) {{ return eval({literal}); }} }})");
                 }
 
                 _attributeCache[expression] = function;
@@ -252,17 +253,19 @@ public sealed class ScriptHost
         catch (Exception ex)
         {
             _log($"Expression error in '{Shorten(expression)}': {ex.Message}");
+
             return null;
         }
     }
 
     /// <summary>
-    /// Runs event handler code with <paramref name="self"/>'s members in scope (so <c>value</c>, <c>down</c> … work)
-    /// and the named event arguments (e.g. <c>NewState</c>) defined.
+    ///     Runs event handler code with <paramref name="self" />'s members in scope (so <c>value</c>, <c>down</c> … work)
+    ///     and the named event arguments (e.g. <c>NewState</c>) defined.
     /// </summary>
     public void RunHandler(IScriptable? self, string code, IReadOnlyList<(string Name, object? Value)> args)
     {
         var key = args.Count == 0 ? code : code + "\u0001" + string.Join(",", args.Select(a => a.Name));
+
         try
         {
             if (!_handlerCache.TryGetValue(key, out var function))
@@ -285,12 +288,11 @@ public sealed class ScriptHost
         }
     }
 
-    private readonly Dictionary<string, JsString> _names = new(StringComparer.Ordinal);
-
     private JsValue? ReadGlobalValue(string name)
     {
         if (!_names.TryGetValue(name, out var key))
             _names[name] = key = new JsString(name);
+
         // "Not there" (a ReferenceError, or a let / const that only the engine can see) is for the engine to report.
         return _engine.Global.HasProperty(key) ? _engine.Global.Get(key) : null;
     }
@@ -299,6 +301,7 @@ public sealed class ScriptHost
     internal bool TryReadGlobal(string name, out object? value)
     {
         value = null;
+
         if (ReadGlobalValue(name) is not { } js || js.IsUndefined())
             return false;
         if (js.IsNull())
@@ -308,6 +311,7 @@ public sealed class ScriptHost
             : js.IsString() ? js.AsString()
             : _reverse.TryGetValue(js, out var scriptable) ? scriptable
             : js;
+
         return true;
     }
 
@@ -315,12 +319,14 @@ public sealed class ScriptHost
     internal bool TryCallGlobal(string name, object?[] args, out object? result)
     {
         result = null;
-        if (ReadGlobalValue(name) is not Jint.Native.Function.Function function)
+
+        if (ReadGlobalValue(name) is not Function function)
             return false;
         var values = new JsValue[args.Length];
         for (var i = 0; i < args.Length; i++)
             values[i] = ToJs(args[i]);
         result = FromJs(_engine.Invoke(function, JsValue.Undefined, values));
+
         return true;
     }
 
@@ -355,10 +361,11 @@ public sealed class ScriptHost
             case float f:
                 return new JsNumber(f);
             case object?[] array:
-                {
-                    var items = array.Select(ToJs).ToArray();
-                    return new Jint.Native.JsArray(_engine, items);
-                }
+            {
+                var items = array.Select(ToJs).ToArray();
+
+                return new JsArray(_engine, items);
+            }
 
             default:
                 return new JsString(value.ToString() ?? string.Empty);
@@ -377,6 +384,7 @@ public sealed class ScriptHost
             return value.AsString();
         if (_reverse.TryGetValue(value, out var scriptable))
             return scriptable;
+
         if (value.IsArray())
         {
             var array = value.AsArray();
@@ -384,17 +392,79 @@ public sealed class ScriptHost
             var result = new object?[length];
             for (var i = 0; i < length; i++)
                 result[i] = FromJs(array[(uint)i]);
+
             return result;
         }
 
         return value.ToString();
     }
 
-    private static string JsonEncode(string text) => System.Text.Json.JsonSerializer.Serialize(text);
+    private static string JsonEncode(string text)
+    {
+        return JsonSerializer.Serialize(text);
+    }
 
     private static string Shorten(string code)
     {
         code = code.Replace('\n', ' ').Replace('\r', ' ').Trim();
+
         return code.Length > 60 ? code[..60] + "…" : code;
     }
+
+    /// <summary>Stops runaway scripts (infinite loops) while letting modal host calls take as long as they need.</summary>
+    private sealed class SuspendableDeadline(TimeSpan limit) : Constraint
+    {
+
+        private int _depth;
+
+        private long _pauseStart;
+
+        private long _pausedTicks;
+
+        private long _start = Stopwatch.GetTimestamp();
+
+        public override void Reset()
+        {
+            if (_depth > 0)
+                return; // a nested call during a modal operation must not restart the outer clock
+            _start = Stopwatch.GetTimestamp();
+            _pausedTicks = 0;
+        }
+
+        public override void Check()
+        {
+            if (_depth > 0)
+                return;
+            var elapsed = Stopwatch.GetTimestamp() - _start - _pausedTicks;
+
+            if (elapsed > limit.TotalSeconds * Stopwatch.Frequency)
+                throw new TimeoutException($"Script ran longer than {limit.TotalSeconds:0} seconds.");
+        }
+
+        public IDisposable Suspend()
+        {
+            if (_depth++ == 0)
+                _pauseStart = Stopwatch.GetTimestamp();
+
+            return new Resume(this);
+        }
+
+        private sealed class Resume(SuspendableDeadline owner) : IDisposable
+        {
+
+            private bool _done;
+
+            public void Dispose()
+            {
+                if (_done)
+                    return;
+                _done = true;
+                if (--owner._depth == 0)
+                    owner._pausedTicks += Stopwatch.GetTimestamp() - owner._pauseStart;
+            }
+
+        }
+
+    }
+
 }

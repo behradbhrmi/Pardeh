@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LyricsViewTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Avalonia;
 using Avalonia.Media.Imaging;

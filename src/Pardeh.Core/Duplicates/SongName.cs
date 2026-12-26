@@ -1,5 +1,16 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: SongName.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;
 using Pardeh.Core.OnlineInfo;
 
@@ -8,6 +19,7 @@ namespace Pardeh.Core.Duplicates;
 /// <summary>How two songs that are not byte for byte the same stand to each other, by their names and lengths.</summary>
 public enum NameRelation
 {
+
     None,
 
     /// <summary>The same title, artists and version, and the same length: probably the same recording.</summary>
@@ -17,18 +29,20 @@ public enum NameRelation
     OtherVersion,
 
     /// <summary>Names close enough to look at, with nothing to say they are one song.</summary>
-    Similar,
+    Similar
+
 }
 
 /// <param name="Reason">Why, for the user.</param>
 public sealed record NameVerdict(NameRelation Relation, string Reason);
 
 /// <summary>
-/// A song's names, cleaned for comparing: junk taken out, and the file name used where the tags say nothing. A wrong
-/// "duplicate" is the worst mistake here, so whatever can't be compared counts against it.
+///     A song's names, cleaned for comparing: junk taken out, and the file name used where the tags say nothing. A wrong
+///     "duplicate" is the worst mistake here, so whatever can't be compared counts against it.
 /// </summary>
 public sealed partial class SongName
 {
+
     /// <summary>Probable copies differ by no more than this many seconds.</summary>
     public const double SameLength = 2;
 
@@ -70,6 +84,7 @@ public sealed partial class SongName
     private static string Cleaned(string? value, JunkRules rules)
     {
         var text = JunkText.Clean(value ?? string.Empty, rules).Text.Trim();
+
         return FileNameReader.IsPlaceholder(text) ? string.Empty : text;
     }
 
@@ -77,11 +92,14 @@ public sealed partial class SongName
     {
         var result = PaddedNumber().Replace(title, string.Empty);
         if (track > 0 && result == title)
-            result = Regex.Replace(title, "^\\s*" + track.ToString(CultureInfo.InvariantCulture) + @"(?:\s*[\-._)]\s+|\s+-\s*)(?=\p{L})", string.Empty);
+            result = Regex.Replace(title,
+                "^\\s*" + track.ToString(CultureInfo.InvariantCulture) + @"(?:\s*[\-._)]\s+|\s+-\s*)(?=\p{L})",
+                string.Empty);
+
         return result.Trim().Length > 0 ? result.Trim() : title;
     }
 
-    public static SongName Read(string fileName, Changes.TagFields tags, JunkRules rules)
+    public static SongName Read(string fileName, TagFields tags, JunkRules rules)
     {
         var stem = CopyMark().Replace(Path.GetFileNameWithoutExtension(fileName), string.Empty);
         var guess = FileNameReader.Read(stem + Path.GetExtension(fileName), rules);
@@ -107,6 +125,7 @@ public sealed partial class SongName
         every.UnionWith(MetadataMatcher.VersionsIn(cleanStem));
         every.UnionWith(MetadataMatcher.VersionsIn(album));
         var key = MetadataMatcher.Compact(bare);
+
         return new SongName
         {
             Title = title,
@@ -115,18 +134,25 @@ public sealed partial class SongName
             Versions = every,
             VersionText = MetadataMatcher.VersionText(title),
             Album = MetadataMatcher.Compact(album),
-            Stem = MetadataMatcher.Compact(cleanStem),
+            Stem = MetadataMatcher.Compact(cleanStem)
         };
     }
 
     // Tags may be a site's words, the same on every song it gave out. Two file names that both say something else, neither
     // mentioning the title, speak against trusting them.
-    private bool FileNamesDisagree(SongName other) =>
-        Stem.Length >= 6 && other.Stem.Length >= 6 && !Stem.Contains(Base, StringComparison.Ordinal) && !other.Stem.Contains(other.Base, StringComparison.Ordinal)
-        && !Stem.Contains(other.Stem, StringComparison.Ordinal) && !other.Stem.Contains(Stem, StringComparison.Ordinal)
-        && MetadataMatcher.Compare(Stem, other.Stem) == Likeness.No;
+    private bool FileNamesDisagree(SongName other)
+    {
+        return Stem.Length >= 6 && other.Stem.Length >= 6 && !Stem.Contains(Base, StringComparison.Ordinal) &&
+               !other.Stem.Contains(other.Base, StringComparison.Ordinal)
+               && !Stem.Contains(other.Stem, StringComparison.Ordinal) &&
+               !other.Stem.Contains(Stem, StringComparison.Ordinal)
+               && MetadataMatcher.Compare(Stem, other.Stem) == Likeness.No;
+    }
 
-    private static string Seconds(double difference) => Math.Max(1, Math.Round(difference)).ToString(CultureInfo.InvariantCulture) + " s";
+    private static string Seconds(double difference)
+    {
+        return Math.Max(1, Math.Round(difference)).ToString(CultureInfo.InvariantCulture) + " s";
+    }
 
     /// <param name="seconds">This song's length, or 0 when unknown.</param>
     public NameVerdict Compare(SongName other, double seconds, double otherSeconds)
@@ -135,19 +161,26 @@ public sealed partial class SongName
             return new NameVerdict(NameRelation.None, string.Empty);
         var sharedArtist = Artists.Overlaps(other.Artists);
         double? difference = seconds > 0 && otherSeconds > 0 ? Math.Abs(seconds - otherSeconds) : null;
+
         if (Base != other.Base)
-        {
             return sharedArtist && MetadataMatcher.Compare(Base, other.Base) == Likeness.Close
                 ? new NameVerdict(NameRelation.Similar, "Close title, same artist")
                 : new NameVerdict(NameRelation.None, string.Empty);
-        }
 
         if (!sharedArtist)
-            return new NameVerdict(NameRelation.Similar, Artists.Count == 0 || other.Artists.Count == 0 ? "Same title, no artist to compare" : "Same title, another artist");
+            return new NameVerdict(NameRelation.Similar,
+                Artists.Count == 0 || other.Artists.Count == 0
+                    ? "Same title, no artist to compare"
+                    : "Same title, another artist");
+
         if (!Versions.SetEquals(other.Versions) || VersionText != other.VersionText)
         {
             var named = Versions.Union(other.Versions).Except(Versions.Intersect(other.Versions)).Order().ToList();
-            return new NameVerdict(NameRelation.OtherVersion, named.Count > 0 ? "Another version (" + string.Join(", ", named) + ")" : "Another version, by its title");
+
+            return new NameVerdict(NameRelation.OtherVersion,
+                named.Count > 0
+                    ? "Another version (" + string.Join(", ", named) + ")"
+                    : "Another version, by its title");
         }
 
         if (!Artists.SetEquals(other.Artists))
@@ -162,6 +195,11 @@ public sealed partial class SongName
             return new NameVerdict(NameRelation.Similar, "Many albums have a track with this title");
         if (FileNamesDisagree(other))
             return new NameVerdict(NameRelation.Similar, "Same tags, but the file names say different things");
-        return new NameVerdict(NameRelation.Probable, apart < 0.5 ? "Same title and artist, same length" : "Same title and artist, length within " + Seconds(apart));
+
+        return new NameVerdict(NameRelation.Probable,
+            apart < 0.5
+                ? "Same title and artist, same length"
+                : "Same title and artist, length within " + Seconds(apart));
     }
+
 }

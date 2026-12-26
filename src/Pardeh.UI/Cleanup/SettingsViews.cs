@@ -1,5 +1,16 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: SettingsViews.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Pardeh.Core.Changes;
 using Pardeh.Core.Cleanup;
@@ -9,22 +20,30 @@ namespace Pardeh.UI.CleanupViews;
 /// <summary>File name patterns: presets or one's own, typed or built with the field buttons, previewed on real songs.</summary>
 internal sealed class PatternView : UserControl
 {
+
     private static readonly (string Field, string Name)[] Buttons =
     [
-        ("title", "Title"), ("artist", "Artist"), ("albumartist", "Album artist"), ("album", "Album"), ("track", "Track"), ("year", "Year"), ("genre", "Genre"),
+        ("title", "Title"), ("artist", "Artist"), ("albumartist", "Album artist"), ("album", "Album"),
+        ("track", "Track"), ("year", "Year"), ("genre", "Genre")
     ];
 
     /// <param name="samples">Real songs to preview on: their tags and file names.</param>
-    public PatternView(CleanupInk ink, CleanupStore store, IReadOnlyList<(TagFields Tags, string FileName)> samples, Action close)
+    public PatternView(CleanupInk ink, CleanupStore store, IReadOnlyList<(TagFields Tags, string FileName)> samples,
+        Action close)
     {
-        var box = new TextBox { Text = store.DefaultPattern, MinHeight = ink.Narrow ? 42 : 26, VerticalContentAlignment = VerticalAlignment.Center };
+        var box = new TextBox
+        {
+            Text = store.DefaultPattern, MinHeight = ink.Narrow ? 42 : 26,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
         var error = ink.Label(string.Empty, colour: ink.Bad);
         var preview = new StackPanel { Spacing = 4 };
         var rename = ink.Tick("Tick \"Rename the file\" by default", store.RenameFiles);
 
         var saved = new ListBox { MaxHeight = ink.Narrow ? 150 : 130 };
         if (ink.Narrow)
-            ScrollViewer.SetVerticalScrollBarVisibility(saved, Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden);
+            ScrollViewer.SetVerticalScrollBarVisibility(saved, ScrollBarVisibility.Hidden);
+
         void FillSaved()
         {
             saved.ItemsSource = store.AllPatterns.ToList();
@@ -45,7 +64,7 @@ internal sealed class PatternView : UserControl
                 store.SetNaming(box.Text!, rename.IsChecked == true);
                 close();
             }
-        }, primary: true);
+        }, true);
 
         void Update()
         {
@@ -57,6 +76,7 @@ internal sealed class PatternView : UserControl
             preview.Children.Clear();
             if (samples.Count == 0)
                 preview.Children.Add(ink.Label("No songs to preview on.", colour: ink.Sub));
+
             foreach (var (tags, name) in samples)
             {
                 var result = problem is null ? NamePattern.Apply(pattern, tags, Path.GetExtension(name)) : null;
@@ -79,6 +99,7 @@ internal sealed class PatternView : UserControl
         };
 
         var fields = new WrapPanel();
+
         foreach (var (field, name) in Buttons)
         {
             var button = ink.Button(name, () =>
@@ -93,7 +114,11 @@ internal sealed class PatternView : UserControl
         }
 
         var cancel = ink.Cancels(ink.Button("Cancel", close));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } };
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { cancel, save }
+        };
 
         var content = new StackPanel
         {
@@ -103,8 +128,9 @@ internal sealed class PatternView : UserControl
                 ink.Label("Saved patterns", bold: true), saved, remove,
                 ink.Label("Pattern", bold: true), box, fields, error,
                 ink.Label("Preview", bold: true), preview, rename,
-                ink.Label("Renaming never moves a file to another folder, and never overwrites one.", 12, colour: ink.Sub),
-            },
+                ink.Label("Renaming never moves a file to another folder, and never overwrites one.", 12,
+                    colour: ink.Sub)
+            }
         };
         var page = new DockPanel();
         actions.Margin = new Thickness(0, 10, 0, 0);
@@ -115,19 +141,26 @@ internal sealed class PatternView : UserControl
         FillSaved();
         Update();
     }
+
 }
 
 /// <summary>The user's junk words and the words to keep, and what else cleanup remembers.</summary>
 internal sealed class RulesView : UserControl
 {
+
     public RulesView(CleanupInk ink, CleanupStore store, Action close)
     {
         var rules = store.Rules;
-        TextBox Lines(IReadOnlyList<string> values) => new()
+
+        TextBox Lines(IReadOnlyList<string> values)
         {
-            Text = string.Join(Environment.NewLine, values), AcceptsReturn = true, Height = ink.Narrow ? 96 : 110,
-            VerticalContentAlignment = VerticalAlignment.Top,
-        };
+            return new TextBox
+            {
+                Text = string.Join(Environment.NewLine, values), AcceptsReturn = true, Height = ink.Narrow ? 96 : 110,
+                VerticalContentAlignment = VerticalAlignment.Top
+            };
+        }
+
         var junk = Lines(rules.Junk);
         var keep = Lines(rules.Keep);
         var badges = ink.Tick("Show \"Needs cleanup\" and \"Match found\" marks in the library", store.ShowBadges);
@@ -140,7 +173,12 @@ internal sealed class RulesView : UserControl
             forget.IsEnabled = false;
         };
 
-        static string[] Split(TextBox box) => (box.Text ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        static string[] Split(TextBox box)
+        {
+            return (box.Text ?? string.Empty).Split(['\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+
         var save = ink.Button("Save", () =>
         {
             var (newJunk, newKeep) = (Split(junk), Split(keep));
@@ -149,9 +187,13 @@ internal sealed class RulesView : UserControl
             if (!newJunk.SequenceEqual(rules.Junk) || !newKeep.SequenceEqual(rules.Keep))
                 store.SetRules(newJunk, newKeep);
             close();
-        }, primary: true);
+        }, true);
         var cancel = ink.Cancels(ink.Button("Cancel", close));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } };
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { cancel, save }
+        };
 
         var content = new StackPanel
         {
@@ -159,13 +201,15 @@ internal sealed class RulesView : UserControl
             Children =
             {
                 ink.Label("Always remove these (one per line)", bold: true),
-                ink.Label("For example the name of a site or channel. Web addresses and bitrate labels are found without this.", 12, colour: ink.Sub),
+                ink.Label(
+                    "For example the name of a site or channel. Web addresses and bitrate labels are found without this.",
+                    12, colour: ink.Sub),
                 junk,
                 ink.Label("Never touch these (one per line)", bold: true),
                 ink.Label("For example a band whose name looks like a web address.", 12, colour: ink.Sub),
                 keep, badges, forget,
-                ink.Label("All of these checks happen on this device. Nothing is sent anywhere.", 12, colour: ink.Sub),
-            },
+                ink.Label("All of these checks happen on this device. Nothing is sent anywhere.", 12, colour: ink.Sub)
+            }
         };
         var page = new DockPanel();
         actions.Margin = new Thickness(0, 10, 0, 0);
@@ -174,4 +218,5 @@ internal sealed class RulesView : UserControl
         page.Children.Add(ink.Scroller(content));
         Content = page;
     }
+
 }

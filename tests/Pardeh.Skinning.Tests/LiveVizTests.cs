@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LiveVizTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Text.Json;
 using Avalonia;

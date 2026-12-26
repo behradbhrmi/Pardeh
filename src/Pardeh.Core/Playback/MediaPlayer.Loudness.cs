@@ -1,14 +1,28 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: MediaPlayer.Loudness.cs
+// 
+// ====================================================
+
+using Pardeh.Core.Library;
+
 namespace Pardeh.Core.Playback;
 
 /// <summary>Volume levelling for files without ReplayGain tags: their loudness is measured in the background.</summary>
 public sealed partial class MediaPlayer
 {
+
     private LoudnessService? _loudness;
 
     /// <summary>Measures untagged tracks while volume levelling is on (null: only the tags are used). The head sets it.</summary>
     public LoudnessService? Loudness
     {
         get => _loudness;
+
         set
         {
             if (_loudness is not null)
@@ -19,18 +33,25 @@ public sealed partial class MediaPlayer
         }
     }
 
-    private static bool HasGainTag(MediaItem item, ReplayGainMode mode) =>
-        !double.IsNaN(Playback.ReplayGain.ParseDb(item.GetAttribute(Playback.ReplayGain.TrackGain)))
-        || (mode == ReplayGainMode.Album && !double.IsNaN(Playback.ReplayGain.ParseDb(item.GetAttribute(Playback.ReplayGain.AlbumGain))));
+    private static bool HasGainTag(MediaItem item, ReplayGainMode mode)
+    {
+        return !double.IsNaN(Playback.ReplayGain.ParseDb(item.GetAttribute(Playback.ReplayGain.TrackGain)))
+               || (mode == ReplayGainMode.Album &&
+                   !double.IsNaN(Playback.ReplayGain.ParseDb(item.GetAttribute(Playback.ReplayGain.AlbumGain))));
+    }
 
     // Streams have no whole to measure, and reading a film through just for its sound would cost too much.
-    private static bool CanMeasure(MediaItem item) =>
-        !Library.MediaLibrary.VideoExtensions.Contains(Path.GetExtension(item.Source))
-        && (Library.MediaSources.IsContent(item.Source) || !item.Source.Contains("://", StringComparison.Ordinal));
+    private static bool CanMeasure(MediaItem item)
+    {
+        return !MediaLibrary.VideoExtensions.Contains(Path.GetExtension(item.Source))
+               && (MediaSources.IsContent(item.Source) ||
+                   !item.Source.Contains("://", StringComparison.Ordinal));
+    }
 
     /// <summary>
-    /// The volume factor of an item under the current levelling: from its tags, else from its measured loudness (the track's own,
-    /// also in album mode). 1 while it is still to be measured.
+    ///     The volume factor of an item under the current levelling: from its tags, else from its measured loudness (the
+    ///     track's own,
+    ///     also in album mode). 1 while it is still to be measured.
     /// </summary>
     public double LevelFactorFor(MediaItem? item)
     {
@@ -38,6 +59,7 @@ public sealed partial class MediaPlayer
             return 1;
         if (HasGainTag(item, _replayGain) || _loudness is null || !CanMeasure(item))
             return Playback.ReplayGain.FactorFor(item, _replayGain);
+
         return _loudness.Find(item.Source)?.Factor ?? 1;
     }
 
@@ -47,7 +69,7 @@ public sealed partial class MediaPlayer
         if (_loudness is null || _replayGain == ReplayGainMode.Off)
             return;
         if (CurrentMedia is { } current && !HasGainTag(current, _replayGain) && CanMeasure(current))
-            _loudness.Request(current.Source, first: true);
+            _loudness.Request(current.Source, true);
         if (CurrentPlaylist.PeekNext() is { } next && !HasGainTag(next, _replayGain) && CanMeasure(next))
             _loudness.Request(next.Source);
     }
@@ -58,7 +80,7 @@ public sealed partial class MediaPlayer
         {
             if (CurrentMedia?.Source == source)
                 ApplyReplayGain();
-            if (_prepared?.Source == source)
+            if (PreparedNext?.Source == source)
                 DropPrepared(); // prepared before its loudness was known; it is prepared again on the next tick
         }
 
@@ -67,4 +89,5 @@ public sealed partial class MediaPlayer
         else
             _context.Post(_ => Apply(), null);
     }
+
 }

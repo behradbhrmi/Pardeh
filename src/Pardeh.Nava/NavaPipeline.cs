@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nava
+// 
+// > FileName: NavaPipeline.cs
+// 
+// ====================================================
+
 using NAudio.Dsp;
 using NAudio.Wave;
 using Pardeh.Core.Playback;
@@ -7,15 +17,23 @@ namespace Pardeh.Nava;
 /// <summary>Stereo float DSP chain: equalizer → enhancements → spectrum tap → balance/volume/mute.</summary>
 internal sealed class NavaPipeline : ISampleProvider
 {
+
     private const float BandQ = 1.2f;
 
-    private readonly ISampleProvider _source;
-    private readonly EqualizerSettings _equalizer;
-    private readonly Lock _sync;
-    private readonly BiQuadFilter[,] _filters;
     private readonly int[] _activeBands = new int[EqualizerSettings.BandCount]; // the bands that change the sound
+
+    private readonly EqualizerSettings _equalizer;
+
+    private readonly BiQuadFilter[,] _filters;
+
+    private readonly ISampleProvider _source;
+
+    private readonly Lock _sync;
+
     private int _activeCount;
+
     private int _builtVersion = -1;
+
     private bool _bypass = true;
 
     public NavaPipeline(ISampleProvider source, EqualizerSettings equalizer, Lock sync)
@@ -27,8 +45,6 @@ internal sealed class NavaPipeline : ISampleProvider
         Spectrum = new SpectrumAnalyzer(source.WaveFormat.SampleRate);
         Effects = new AudioEffects(equalizer, source.WaveFormat.Channels, source.WaveFormat.SampleRate);
     }
-
-    public WaveFormat WaveFormat => _source.WaveFormat;
 
     public SpectrumAnalyzer Spectrum { get; }
 
@@ -44,16 +60,22 @@ internal sealed class NavaPipeline : ISampleProvider
 
     public bool Muted { get; set; }
 
+    public WaveFormat WaveFormat => _source.WaveFormat;
+
     public int Read(float[] buffer, int offset, int count)
     {
         int read;
+
         lock (_sync)
+        {
             read = _source.Read(buffer, offset, count);
+        }
 
         if (read == 0)
             return 0;
 
         var version = _equalizer.Version;
+
         if (version != _builtVersion)
         {
             _builtVersion = version; // read first: a change made while the filters are built is picked up next time
@@ -61,8 +83,8 @@ internal sealed class NavaPipeline : ISampleProvider
         }
 
         var channels = WaveFormat.Channels;
+
         if (!_bypass && _activeCount > 0)
-        {
             for (var i = 0; i < read; i++)
             {
                 var channel = i % channels;
@@ -71,7 +93,6 @@ internal sealed class NavaPipeline : ISampleProvider
                     sample = _filters[channel, _activeBands[n]].Transform(sample);
                 buffer[offset + i] = sample;
             }
-        }
 
         Effects.Process(buffer, offset, read);
         Spectrum.Write(buffer.AsSpan(offset, read), channels);
@@ -80,6 +101,7 @@ internal sealed class NavaPipeline : ISampleProvider
         var gain = Muted ? 0f : Volume * Volume * Level; // perceptual curve, then the track loudness
         var left = gain * (Balance > 0 ? 1f - Balance : 1f);
         var right = gain * (Balance < 0 ? 1f + Balance : 1f);
+
         for (var i = 0; i < read; i += channels)
         {
             buffer[offset + i] = Math.Clamp(buffer[offset + i] * left, -1f, 1f);
@@ -96,29 +118,31 @@ internal sealed class NavaPipeline : ISampleProvider
         var sampleRate = WaveFormat.SampleRate;
         var channels = _filters.GetLength(0);
         var count = 0;
+
         for (var band = 0; band < EqualizerSettings.BandCount; band++)
         {
             var gain = (float)_equalizer.GetGain(band);
+
             if (Math.Abs(gain) < 0.01f)
             {
                 // A band at 0 dB leaves the sound as it is: it is skipped, and made again (with no stale history) when moved.
                 for (var channel = 0; channel < channels; channel++)
                     _filters[channel, band] = null!;
+
                 continue;
             }
 
             var frequency = (float)Math.Min(EqualizerSettings.BandFrequencies[band], sampleRate * 0.45);
             for (var channel = 0; channel < channels; channel++)
-            {
                 if (_filters[channel, band] is null)
                     _filters[channel, band] = BiQuadFilter.PeakingEQ(sampleRate, frequency, BandQ, gain);
                 else
                     _filters[channel, band].SetPeakingEq(sampleRate, frequency, BandQ, gain);
-            }
 
             _activeBands[count++] = band;
         }
 
         _activeCount = count;
     }
+
 }

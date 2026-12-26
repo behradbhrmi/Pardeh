@@ -1,7 +1,18 @@
-using Pardeh.Core.Input;
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.DesktopLyrics.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Pardeh.Skinning.Runtime;
 using Pardeh.Skinning.Runtime.Elements;
 using Pardeh.UI.FullMode;
@@ -10,52 +21,72 @@ using Pardeh.UI.Rendering;
 namespace Pardeh.UI;
 
 /// <summary>
-/// Lyrics and chords on the desktop: over the stage of a full mode (the video / visualization area), or in a window of
-/// their own, which also serves skin mode. The phone looks keep their own lyrics view.
+///     Lyrics and chords on the desktop: over the stage of a full mode (the video / visualization area), or in a window of
+///     their own, which also serves skin mode. The phone looks keep their own lyrics view.
 /// </summary>
 internal sealed partial class PlayerView
 {
-    private LyricsPanel? _stageLyrics;
-    private SkinSession? _stageLyricsFor;
+
     private Window? _lyricsWindow;
-    private LyricsPanel? _windowLyrics;
+
     private bool _shuttingDown;
+
+    private LyricsPanel? _stageLyrics;
+
+    private SkinSession? _stageLyricsFor;
+
+    private LyricsPanel? _windowLyrics;
 
     private bool PhoneLookShowing => IsFullMode && PhoneSkin.IsPhoneKey(CurrentFullModeKey());
 
     /// <summary>Whether the lyrics show over the stage (full modes) or their window is open.</summary>
-    internal bool DesktopLyricsShown => _lyricsWindow is not null || IsFullMode && !PhoneLookShowing && AppSettings.Current.LyricsOnStage;
+    internal bool DesktopLyricsShown => _lyricsWindow is not null ||
+                                        (IsFullMode && !PhoneLookShowing && AppSettings.Current.LyricsOnStage);
 
-    private LyricsPanelTheme PanelTheme() => (IsFullMode ? CurrentFullModeKey() : string.Empty) switch
+    private LyricsPanelTheme PanelTheme()
     {
-        "ember" => new("#141414", "#222222", "#FFFFFF", "#E5801F", true, "Segoe UI"),
-        "fluent" => new("#1C1C1C", "#2B2B2B", "#FFFFFF", "#60CDFF", true, "Segoe UI"),
-        "aero10" => new("#0D1C57", "#2E55C4", "#FFFFFF", "#9FE870", false, "Segoe UI"),
-        var key when RetroDesktopLyricsTheme(key) is { } retro => retro,
-        _ => new("#1D2554", "#3A4A8C", "#FFFFFF", "#7FFF00", false, "Tahoma"),
-    };
+        return (IsFullMode ? CurrentFullModeKey() : string.Empty) switch
+        {
+            "ember" => new LyricsPanelTheme("#141414", "#222222", "#FFFFFF", "#E5801F", true, "Segoe UI"),
+            "fluent" => new LyricsPanelTheme("#1C1C1C", "#2B2B2B", "#FFFFFF", "#60CDFF", true, "Segoe UI"),
+            "aero10" => new LyricsPanelTheme("#0D1C57", "#2E55C4", "#FFFFFF", "#9FE870", false, "Segoe UI"),
+            var key when RetroDesktopLyricsTheme(key) is { } retro => retro,
+            _ => new LyricsPanelTheme("#1D2554", "#3A4A8C", "#FFFFFF", "#7FFF00", false, "Tahoma")
+        };
+    }
 
     /// <summary>The panel colours of the retro PC looks, or null for other looks.</summary>
-    private static LyricsPanelTheme? RetroDesktopLyricsTheme(string key) => PhoneSkin.DesktopLyricsTheme(key);
+    private static LyricsPanelTheme? RetroDesktopLyricsTheme(string key)
+    {
+        return PhoneSkin.DesktopLyricsTheme(key);
+    }
 
-    /// <summary>Ctrl+L and View > Lyrics and Chords: the lyrics on the stage, in their window (skin mode), or the phone look's view.</summary>
+    /// <summary>
+    ///     Ctrl+L and View > Lyrics and Chords: the lyrics on the stage, in their window (skin mode), or the phone look's
+    ///     view.
+    /// </summary>
     internal void ToggleLyricsView()
     {
         if (OperatingSystem.IsAndroid() || PhoneLookShowing)
         {
-            _session?.CurrentView?.Script.Execute("if (typeof ShowPane == 'function') ShowPane('now'); if (typeof ToggleLyrics == 'function') ToggleLyrics();", "lyrics");
+            _session?.CurrentView?.Script.Execute(
+                "if (typeof ShowPane == 'function') ShowPane('now'); if (typeof ToggleLyrics == 'function') ToggleLyrics();",
+                "lyrics");
+
             return;
         }
 
         if (_lyricsWindow is not null)
         {
             CloseLyricsWindow();
+
             return;
         }
 
         if (!IsFullMode)
         {
             ShowLyricsWindow();
+
             return;
         }
 
@@ -68,7 +99,7 @@ internal sealed partial class PlayerView
 
     private void OnLyricsPanelCommand(string action)
     {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() =>
         {
             if (action == "window")
             {
@@ -91,38 +122,33 @@ internal sealed partial class PlayerView
         if (_session?.CurrentView is not { } view)
             return null;
         Rect? best = null;
+
         void Consider(SkinElement element)
         {
-            for (SkinElement? e = element; e is not null; e = e.Parent)
-            {
+            for (var e = element; e is not null; e = e.Parent)
                 if (!e.Visible)
                     return;
-            }
 
             var (x, y) = element.AbsolutePosition;
             var area = new Rect(x, y, element.Width, element.Height)
                 .Intersect(new Rect(0, 0, view.Root.Width, view.Root.Height));
-            if (area.Width >= 160 && area.Height >= 100 && (best is not { } b || area.Width * area.Height > b.Width * b.Height))
+            if (area.Width >= 160 && area.Height >= 100 &&
+                (best is not { } b || area.Width * area.Height > b.Width * b.Height))
                 best = area;
         }
 
         foreach (var element in view.Elements)
-        {
             if (element is EffectsElement or VideoElement)
-            {
                 Consider(element);
-            }
             else if (element is HostAreaElement { Visible: true, Embedded: { } pane })
-            {
                 // The original full mode keeps Now Playing in an embedded pane (its elements report window positions).
                 foreach (var inner in pane.Elements.Where(i => i is EffectsElement or VideoElement))
                     Consider(inner);
-            }
-        }
 
         // Ember shows neither while it is idle or showing the cover: its stage box is the place.
         if (best is null && view.FindById("svStage") is { } stage)
             Consider(stage);
+
         return best;
     }
 
@@ -132,20 +158,24 @@ internal sealed partial class PlayerView
             return;
         _windowLyrics?.Tick(elapsed);
 
-        var wanted = AppSettings.Current.LyricsOnStage && _lyricsWindow is null && IsFullMode && !PhoneLookShowing && !_fullScreen;
+        var wanted = AppSettings.Current.LyricsOnStage && _lyricsWindow is null && IsFullMode && !PhoneLookShowing &&
+                     !_fullScreen;
+
         if (!wanted || StageArea() is not { } area)
         {
             if (_stageLyrics is not null)
                 _stageLyrics.IsVisible = false;
             if (!wanted)
                 RemoveStageLyrics();
+
             return;
         }
 
         if (_stageLyrics is null || !ReferenceEquals(_stageLyricsFor, _session) || _stageLyrics.Colors != PanelTheme())
         {
             RemoveStageLyrics();
-            _stageLyrics = new LyricsPanel(_player, this, _lyricsFeed, PanelTheme(), inWindow: false, area.Width, area.Height, OnLyricsPanelCommand);
+            _stageLyrics = new LyricsPanel(_player, this, _lyricsFeed, PanelTheme(), false, area.Width, area.Height,
+                OnLyricsPanelCommand);
             _stageLyricsFor = _session;
             _overlay.Children.Insert(0, _stageLyrics); // popups and sheets stay above it
         }
@@ -175,9 +205,11 @@ internal sealed partial class PlayerView
     {
         if (Shell is null)
             return;
+
         if (_lyricsWindow is { } open)
         {
             open.Activate();
+
             return;
         }
 
@@ -186,7 +218,8 @@ internal sealed partial class PlayerView
         var theme = PanelTheme();
         var width = Math.Clamp(settings.LyricsWindowWidth, 240, 2000);
         var height = Math.Clamp(settings.LyricsWindowHeight, 220, 2000);
-        var panel = new LyricsPanel(_player, this, _lyricsFeed, theme, inWindow: true, width / zoom, height / zoom, OnLyricsPanelCommand);
+        var panel = new LyricsPanel(_player, this, _lyricsFeed, theme, true, width / zoom, height / zoom,
+            OnLyricsPanelCommand);
         var window = new Window
         {
             Title = "Pardeh Lyrics",
@@ -197,10 +230,12 @@ internal sealed partial class PlayerView
             Background = new SolidColorBrush(Color.Parse(theme.Back)),
             Content = new LayoutTransformControl { LayoutTransform = new ScaleTransform(zoom, zoom), Child = panel },
             Icon = Shell.Icon,
-            Topmost = settings.AlwaysOnTop,
+            Topmost = settings.AlwaysOnTop
         };
+
         if (settings.LyricsWindowX is { } left && settings.LyricsWindowY is { } top
-            && Shell.Screens.All.Any(s => s.WorkingArea.Contains(new PixelPoint(left + 40, top + 20))))
+                                               && Shell.Screens.All.Any(s =>
+                                                   s.WorkingArea.Contains(new PixelPoint(left + 40, top + 20))))
         {
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Position = new PixelPoint(left, top);
@@ -231,7 +266,10 @@ internal sealed partial class PlayerView
         window.Show();
     }
 
-    private void CloseLyricsWindow() => _lyricsWindow?.Close();
+    private void CloseLyricsWindow()
+    {
+        _lyricsWindow?.Close();
+    }
 
     /// <summary>At start: the lyrics window comes back if it was open. PARDEH_LYRICS=stage|window is a development aid.</summary>
     private void RestoreDesktopLyrics()
@@ -241,8 +279,8 @@ internal sealed partial class PlayerView
         var forced = Environment.GetEnvironmentVariable("PARDEH_LYRICS");
         if (forced == "stage")
             AppSettings.Current.LyricsOnStage = true;
-        if (forced == "window" || forced is null && AppSettings.Current.LyricsWindowOpen)
-            Avalonia.Threading.Dispatcher.UIThread.Post(ShowLyricsWindow, Avalonia.Threading.DispatcherPriority.Background);
+        if (forced == "window" || (forced is null && AppSettings.Current.LyricsWindowOpen))
+            Dispatcher.UIThread.Post(ShowLyricsWindow, DispatcherPriority.Background);
     }
 
     private void ShutdownDesktopLyrics()
@@ -258,10 +296,11 @@ internal sealed partial class PlayerView
         if (_lyricsWindow is not { } window)
             return;
         var size = new PixelSize((int)window.ClientSize.Width, (int)window.ClientSize.Height);
-        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96, 96));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
         bitmap.Render(window);
-        var file = Path.Combine(Path.GetDirectoryName(path) ?? ".", Path.GetFileNameWithoutExtension(path) + "-lyrics.png");
-        bitmap.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        var file = Path.Combine(Path.GetDirectoryName(path) ?? ".",
+            Path.GetFileNameWithoutExtension(path) + "-lyrics.png");
+        bitmap.Save(file, PngBitmapEncoderOptions.Default);
         Log($"Lyrics window snapshot {size} saved to {file}");
     }
 
@@ -271,10 +310,12 @@ internal sealed partial class PlayerView
         if (_lyricsWindow is not null)
         {
             CloseLyricsWindow();
+
             return;
         }
 
         AppSettings.Current.LyricsOnStage = false;
         ShowLyricsWindow();
     }
+
 }

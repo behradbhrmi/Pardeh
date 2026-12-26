@@ -1,21 +1,34 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: VideoPositionStore.cs
+// 
+// ====================================================
+
 using System.Text.Json;
+using Pardeh.Core.Storage;
 
 namespace Pardeh.Core.Library;
 
 /// <summary>Where each video was left (seconds), in one JSON file; the oldest entries go first when there are too many.</summary>
 public sealed class VideoPositionStore
 {
+
     private const int MaxEntries = 500;
 
-    private sealed record Entry(string Source, double Seconds);
+    private readonly List<Entry> _entries = []; // oldest first
+
+    private readonly object _lock = new();
 
     private readonly string _path;
-    private readonly List<Entry> _entries = []; // oldest first
-    private readonly object _lock = new();
 
     public VideoPositionStore(string path)
     {
         _path = path;
+
         try
         {
             if (File.Exists(path) && JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) is { } loaded)
@@ -27,23 +40,33 @@ public sealed class VideoPositionStore
         }
     }
 
-    private static string KeyOf(string source) => MediaSources.IdentityKey?.Invoke(source) ?? source;
+    private static string KeyOf(string source)
+    {
+        return MediaSources.IdentityKey?.Invoke(source) ?? source;
+    }
 
-    private int IndexOf(string key) => _entries.FindIndex(e => string.Equals(e.Source, key, StringComparison.OrdinalIgnoreCase));
+    private int IndexOf(string key)
+    {
+        return _entries.FindIndex(e => string.Equals(e.Source, key, StringComparison.OrdinalIgnoreCase));
+    }
 
     public double? Get(string source)
     {
         lock (_lock)
+        {
             return IndexOf(KeyOf(source)) is >= 0 and var at ? _entries[at].Seconds : null;
+        }
     }
 
     /// <summary>Remembers a place, or forgets the video's place (null).</summary>
     public void Set(string source, double? seconds)
     {
         var key = KeyOf(source);
+
         lock (_lock)
         {
             var at = IndexOf(key);
+
             if (seconds is not { } value)
             {
                 if (at < 0)
@@ -72,6 +95,7 @@ public sealed class VideoPositionStore
         {
             var at = IndexOf(KeyOf(from));
             var key = KeyOf(to);
+
             if (at < 0 || _entries[at].Source == key)
                 return;
             var entry = _entries[at] with { Source = key };
@@ -88,10 +112,13 @@ public sealed class VideoPositionStore
         try
         {
             // Written every few seconds while a video plays: swapped in whole, without waiting for the disk.
-            Storage.DataFiles.Write(_path, JsonSerializer.Serialize(_entries), toDisk: false);
+            DataFiles.Write(_path, JsonSerializer.Serialize(_entries), false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
+
+    private sealed record Entry(string Source, double Seconds);
+
 }

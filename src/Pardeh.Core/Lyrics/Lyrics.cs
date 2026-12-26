@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: Lyrics.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Text;
 
@@ -6,18 +16,21 @@ namespace Pardeh.Core.LyricsKit;
 /// <summary>Reading direction of a lyric line, from its first strong character.</summary>
 public enum LyricsTextDirection
 {
+
     /// <summary>No strong character (a blank line, digits, punctuation): follow the surrounding lines.</summary>
     Neutral,
 
     LeftToRight,
 
     /// <summary>Arabic, Persian, Hebrew and the other right-to-left scripts.</summary>
-    RightToLeft,
+    RightToLeft
+
 }
 
 /// <summary>Limits that keep a damaged or hostile lyrics file from costing memory or time.</summary>
 public static class LyricsLimits
 {
+
     /// <summary>Largest lyrics file or tag we read (bytes).</summary>
     public const int MaxBytes = 1024 * 1024;
 
@@ -26,15 +39,21 @@ public static class LyricsLimits
 
     /// <summary>Longest single line kept (characters).</summary>
     public const int MaxLineLength = 1000;
+
 }
 
-/// <summary>Where a <see cref="Lyrics"/> came from (the value of <see cref="Lyrics.Source"/>).</summary>
+/// <summary>Where a <see cref="Lyrics" /> came from (the value of <see cref="Lyrics.Source" />).</summary>
 public static class LyricsSources
 {
+
     public const string Override = "override";
+
     public const string Embedded = "embedded";
+
     public const string Sidecar = "sidecar";
+
     public const string OnlineCache = "online-cache";
+
     public const string Online = "online";
 
     /// <summary>A chord sheet next to the track (.cho, .chordpro, .crd, .txt with [Am] marks).</summary>
@@ -45,15 +64,18 @@ public static class LyricsSources
 
     /// <summary>A tab only: no words were found, just a guitar tab.</summary>
     public const string TabFile = "tab-file";
+
 }
 
 /// <summary>One word of an enhanced LRC line (<c>&lt;00:12.30&gt;word</c>). The text keeps the spacing of the source.</summary>
 public sealed record LyricWord(TimeSpan Time, string Text);
 
-/// <summary>One line of lyrics. <see cref="Time"/> is <see cref="TimeSpan.Zero"/> for unsynchronised text.</summary>
+/// <summary>One line of lyrics. <see cref="Time" /> is <see cref="TimeSpan.Zero" /> for unsynchronised text.</summary>
 public sealed class LyricLine
 {
-    public LyricLine(TimeSpan time, string text, IReadOnlyList<LyricWord>? words = null, IReadOnlyList<LyricChord>? chords = null)
+
+    public LyricLine(TimeSpan time, string text, IReadOnlyList<LyricWord>? words = null,
+        IReadOnlyList<LyricChord>? chords = null)
     {
         Time = time;
         Text = text;
@@ -84,35 +106,48 @@ public sealed class LyricLine
         foreach (var rune in text.EnumerateRunes())
         {
             var value = rune.Value;
+
             if (value == 0x200F || value == 0x061C)
                 return LyricsTextDirection.RightToLeft;
             if (value == 0x200E)
                 return LyricsTextDirection.LeftToRight;
+
             if (!Rune.IsLetter(rune))
                 continue;
+
             return IsRightToLeftCode(value) ? LyricsTextDirection.RightToLeft : LyricsTextDirection.LeftToRight;
         }
 
         return LyricsTextDirection.Neutral;
     }
 
-    private static bool IsRightToLeftCode(int value) =>
-        value is >= 0x0590 and <= 0x08FF       // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, Arabic Extended-A
-            or >= 0xFB1D and <= 0xFDFF         // presentation forms A
-            or >= 0xFE70 and <= 0xFEFF         // presentation forms B
+    private static bool IsRightToLeftCode(int value)
+    {
+        return value is
+            >= 0x0590 and <= 0x08FF // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, Arabic Extended-A
+            or >= 0xFB1D and <= 0xFDFF // presentation forms A
+            or >= 0xFE70 and <= 0xFEFF // presentation forms B
             or >= 0x10800 and <= 0x10FFF
             or >= 0x1E800 and <= 0x1EFFF;
+    }
 
-    public override string ToString() => Text;
+    public override string ToString()
+    {
+        return Text;
+    }
+
 }
 
 /// <summary>
-/// The lyrics of one track: timed lines (<see cref="Synced"/>) or plain text lines (all at time zero).
-/// The lines never change after creation; <see cref="OffsetMs"/> is the user's timing correction.
+///     The lyrics of one track: timed lines (<see cref="Synced" />) or plain text lines (all at time zero).
+///     The lines never change after creation; <see cref="OffsetMs" /> is the user's timing correction.
 /// </summary>
 public sealed class Lyrics
 {
+
     private readonly LyricLine[] _lines;
+
+    private bool? _usesFlats;
 
     public Lyrics(IEnumerable<LyricLine> lines, bool synced)
     {
@@ -137,13 +172,15 @@ public sealed class Lyrics
     /// <summary>The track length from an LRC <c>[length:]</c> tag, if any.</summary>
     public TimeSpan? Length { get; init; }
 
-    /// <summary>Where the lyrics came from, see <see cref="LyricsSources"/>.</summary>
+    /// <summary>Where the lyrics came from, see <see cref="LyricsSources" />.</summary>
     public string? Source { get; set; }
 
     /// <summary>
-    /// The user's timing correction in milliseconds: a line shows when the position reaches <c>line.Time + OffsetMs</c>, so a
-    /// positive value delays the lyrics and a negative one shows them sooner. A file's own <c>[offset:]</c> is already applied to
-    /// the line times and is not repeated here.
+    ///     The user's timing correction in milliseconds: a line shows when the position reaches <c>line.Time + OffsetMs</c>,
+    ///     so a
+    ///     positive value delays the lyrics and a negative one shows them sooner. A file's own <c>[offset:]</c> is already
+    ///     applied to
+    ///     the line times and is not repeated here.
     /// </summary>
     public int OffsetMs { get; set; }
 
@@ -156,15 +193,19 @@ public sealed class Lyrics
     /// <summary>Whether the sheet is written with flats (for the automatic spelling).</summary>
     public bool ChordsUseFlats => _usesFlats ??= ChordNotation.UsesFlats(this);
 
-    private bool? _usesFlats;
-
     /// <summary>The user's transposition of the chords, in semitones (-11 to +11).</summary>
     public int Transpose { get; set; }
 
-    /// <summary>The track's guitar tab as monospaced text (see <see cref="TabNotation"/>), else null. Tab-only tracks have no lines.</summary>
+    /// <summary>
+    ///     The track's guitar tab as monospaced text (see <see cref="TabNotation" />), else null. Tab-only tracks have no
+    ///     lines.
+    /// </summary>
     public string? Tab { get; set; }
 
-    /// <summary>Where the chords came from when that differs from <see cref="Source"/> (see <see cref="LyricsSources"/>), else null.</summary>
+    /// <summary>
+    ///     Where the chords came from when that differs from <see cref="Source" /> (see <see cref="LyricsSources" />),
+    ///     else null.
+    /// </summary>
     public string? ChordSource { get; set; }
 
     /// <summary>The majority direction of the lines that have one, for laying out the whole block.</summary>
@@ -174,25 +215,35 @@ public sealed class Lyrics
         {
             var rtl = _lines.Count(l => l.Direction == LyricsTextDirection.RightToLeft);
             var ltr = _lines.Count(l => l.Direction == LyricsTextDirection.LeftToRight);
-            return rtl == 0 && ltr == 0 ? LyricsTextDirection.Neutral : rtl > ltr ? LyricsTextDirection.RightToLeft : LyricsTextDirection.LeftToRight;
+
+            return rtl == 0 && ltr == 0 ? LyricsTextDirection.Neutral :
+                rtl > ltr ? LyricsTextDirection.RightToLeft : LyricsTextDirection.LeftToRight;
         }
     }
 
     /// <summary>The same lines with other descriptive fields (Source and OffsetMs are copied).</summary>
-    public Lyrics WithInfo(string? title, string? artist, string? album) =>
-        new(_lines, Synced) { Title = title, Artist = artist, Album = album, Author = Author, Length = Length, Source = Source, OffsetMs = OffsetMs, Transpose = Transpose, ChordSource = ChordSource, Tab = Tab };
+    public Lyrics WithInfo(string? title, string? artist, string? album)
+    {
+        return new Lyrics(_lines, Synced)
+        {
+            Title = title, Artist = artist, Album = album, Author = Author, Length = Length, Source = Source,
+            OffsetMs = OffsetMs, Transpose = Transpose, ChordSource = ChordSource, Tab = Tab
+        };
+    }
 
     /// <summary>The time a line is shown at, with the user's offset (never negative).</summary>
     public TimeSpan TimeOf(int index)
     {
         var shown = _lines[index].Time + TimeSpan.FromMilliseconds(OffsetMs);
+
         return shown < TimeSpan.Zero ? TimeSpan.Zero : shown;
     }
 
     /// <summary>
-    /// The index of the line to show at <paramref name="position"/>: the last line whose time has been reached (with
-    /// <see cref="OffsetMs"/>), or -1 before the first line and for unsynchronised lyrics. Lines sharing one time (a text and its
-    /// translation) give the first of the group.
+    ///     The index of the line to show at <paramref name="position" />: the last line whose time has been reached (with
+    ///     <see cref="OffsetMs" />), or -1 before the first line and for unsynchronised lyrics. Lines sharing one time (a text
+    ///     and its
+    ///     translation) give the first of the group.
     /// </summary>
     public int IndexAt(TimeSpan position)
     {
@@ -200,9 +251,11 @@ public sealed class Lyrics
             return -1;
         var target = position - TimeSpan.FromMilliseconds(OffsetMs);
         int lo = 0, hi = _lines.Length - 1, found = -1;
+
         while (lo <= hi)
         {
             var mid = lo + (hi - lo) / 2;
+
             if (_lines[mid].Time <= target)
             {
                 found = mid;
@@ -216,6 +269,7 @@ public sealed class Lyrics
 
         while (found > 0 && _lines[found - 1].Time == _lines[found].Time)
             found--;
+
         return found;
     }
 
@@ -223,6 +277,7 @@ public sealed class Lyrics
     public static Lyrics FromPlainText(string text, string? source = null)
     {
         var lines = new List<LyricLine>();
+
         foreach (var raw in SplitLines(text))
         {
             if (lines.Count >= LyricsLimits.MaxLines)
@@ -236,10 +291,14 @@ public sealed class Lyrics
         var skip = 0;
         while (skip < lines.Count && lines[skip].IsBlank)
             skip++;
-        return new Lyrics(lines.Skip(skip), synced: false) { Source = source };
+
+        return new Lyrics(lines.Skip(skip), false) { Source = source };
     }
 
-    /// <summary>The lyrics as LRC text (header tags, then one <c>[mm:ss.xx]</c> line each); unsynchronised lyrics as header tags and text. The user's offset is written into the times.</summary>
+    /// <summary>
+    ///     The lyrics as LRC text (header tags, then one <c>[mm:ss.xx]</c> line each); unsynchronised lyrics as header
+    ///     tags and text. The user's offset is written into the times.
+    /// </summary>
     public string ToLrc(bool applyOffset = true)
     {
         var text = new StringBuilder();
@@ -248,23 +307,27 @@ public sealed class Lyrics
         AppendTag(text, "al", Album);
         AppendTag(text, "by", Author);
         if (Length is { } length)
-            AppendTag(text, "length", FormatStamp(length, brackets: false, forceMillis: false));
+            AppendTag(text, "length", FormatStamp(length, false, false));
+
         for (var i = 0; i < _lines.Length; i++)
         {
             var line = _lines[i];
+
             if (!Synced)
             {
                 text.Append(ChordNotation.Inline(line.Text, line.Chords)).Append('\n');
+
                 continue;
             }
 
             var time = applyOffset ? TimeOf(i) : line.Time;
-            text.Append(FormatStamp(time, brackets: true, forceMillis: false));
+            text.Append(FormatStamp(time, true, false));
+
             if (line.Words is { } words)
             {
                 var shift = time - line.Time;
                 foreach (var word in words)
-                    text.Append('<').Append(FormatStamp(word.Time + shift, brackets: false, forceMillis: false)).Append('>').Append(word.Text);
+                    text.Append('<').Append(FormatStamp(word.Time + shift, false, false)).Append('>').Append(word.Text);
             }
             else
             {
@@ -278,7 +341,10 @@ public sealed class Lyrics
     }
 
     /// <summary>The text of all lines, one per line, without time stamps.</summary>
-    public string ToPlainText() => string.Join("\n", _lines.Select(l => ChordNotation.Inline(l.Text, l.Chords)));
+    public string ToPlainText()
+    {
+        return string.Join("\n", _lines.Select(l => ChordNotation.Inline(l.Text, l.Chords)));
+    }
 
     /// <summary>Time as <c>mm:ss.xx</c> (centiseconds), or <c>mm:ss.xxx</c> when the time is not a whole centisecond.</summary>
     internal static string FormatStamp(TimeSpan time, bool brackets, bool forceMillis)
@@ -291,22 +357,26 @@ public sealed class Lyrics
             ? ms.ToString("000", CultureInfo.InvariantCulture)
             : (ms / 10).ToString("00", CultureInfo.InvariantCulture);
         var stamp = string.Create(CultureInfo.InvariantCulture, $"{minutes:00}:{seconds:00}.{fraction}");
+
         return brackets ? "[" + stamp + "]" : stamp;
     }
 
     private static void AppendTag(StringBuilder text, string key, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))
-            text.Append('[').Append(key).Append(':').Append(value.Replace('\r', ' ').Replace('\n', ' ').Trim()).Append("]\n");
+            text.Append('[').Append(key).Append(':').Append(value.Replace('\r', ' ').Replace('\n', ' ').Trim())
+                .Append("]\n");
     }
 
     internal static IEnumerable<string> SplitLines(string text)
     {
         var start = 0;
+
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] is not ('\r' or '\n'))
                 continue;
+
             yield return text[start..i];
             if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
                 i++;
@@ -325,6 +395,8 @@ public sealed class Lyrics
             text = text[..LyricsLimits.MaxLineLength];
         if (text.Any(char.IsControl))
             text = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+
         return text;
     }
+
 }

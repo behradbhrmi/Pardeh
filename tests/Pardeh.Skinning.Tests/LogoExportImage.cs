@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LogoExportImage.cs
+// 
+// ====================================================
+
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia;

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: TagEditorDialog.cs
+// 
+// ====================================================
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -6,9 +16,13 @@ using Pardeh.Core.Changes;
 
 namespace Pardeh.UI.Rendering;
 
-/// <summary>Library › Edit Info: title, artist, album, genre, year and track number. It only asks; the change service writes.</summary>
+/// <summary>
+///     Library › Edit Info: title, artist, album, genre, year and track number. It only asks; the change service
+///     writes.
+/// </summary>
 internal static class TagEditorDialog
 {
+
     /// <summary>Shows the editor; returns what the user changed, or null when cancelled.</summary>
     public static async Task<TagFields?> Ask(Window owner, string fileName, TagFields current)
     {
@@ -16,10 +30,15 @@ internal static class TagEditorDialog
         var boxes = shown.Select(value => new TextBox { Text = value, Width = 320 }).ToArray();
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 6, ColumnSpacing = 10 };
+
         for (var i = 0; i < boxes.Length; i++)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var label = new TextBlock { Text = TagForm.Labels[i] + ":", VerticalAlignment = VerticalAlignment.Center, FontFamily = UiTheme.Family, Foreground = Brushes.Black };
+            var label = new TextBlock
+            {
+                Text = TagForm.Labels[i] + ":", VerticalAlignment = VerticalAlignment.Center,
+                FontFamily = UiTheme.Family, Foreground = Brushes.Black
+            };
             Grid.SetRow(label, i);
             Grid.SetRow(boxes[i], i);
             Grid.SetColumn(boxes[i], 1);
@@ -28,9 +47,17 @@ internal static class TagEditorDialog
         }
 
         TagFields? result = null;
-        var error = new TextBlock { Foreground = Brushes.DarkRed, FontFamily = UiTheme.Family, TextWrapping = TextWrapping.Wrap, IsVisible = false };
-        var ok = new Button { Content = "OK", Width = 75, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
-        var cancel = new Button { Content = "Cancel", Width = 75, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var error = new TextBlock
+        {
+            Foreground = Brushes.DarkRed, FontFamily = UiTheme.Family, TextWrapping = TextWrapping.Wrap,
+            IsVisible = false
+        };
+        var ok = new Button
+            { Content = "OK", Width = 75, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var cancel = new Button
+        {
+            Content = "Cancel", Width = 75, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center
+        };
         var dialog = new Window
         {
             Title = "Edit Info - " + fileName,
@@ -46,18 +73,24 @@ internal static class TagEditorDialog
                 {
                     grid,
                     error,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } },
-                },
-            },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 8,
+                        HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel }
+                    }
+                }
+            }
         };
 
         ok.Click += (_, _) =>
         {
             var (change, problem) = TagForm.Read(shown, boxes.Select(b => b.Text ?? string.Empty).ToArray());
+
             if (change is null)
             {
                 error.Text = problem;
                 error.IsVisible = true;
+
                 return;
             }
 
@@ -67,6 +100,8 @@ internal static class TagEditorDialog
         cancel.Click += (_, _) => dialog.Close();
         UiTheme.Dialog(dialog);
         await dialog.ShowDialog(owner);
+
         return result;
     }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: CultureTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Avalonia;
 using Pardeh.UI;

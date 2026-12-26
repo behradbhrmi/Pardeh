@@ -1,28 +1,53 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nava
+// 
+// > FileName: ReadAheadSource.cs
+// 
+// ====================================================
+
 using NAudio.Wave;
 
 namespace Pardeh.Nava;
 
 /// <summary>
-/// Reads a network source ahead on its own thread into a ring of samples, so that neither the audio thread nor the
-/// interface ever waits for the network. When the ring runs dry it gives silence and reports <see cref="IsBuffering"/>
-/// until enough has arrived again. Seeking is done on the reading thread too. The inner source is only ever used there.
+///     Reads a network source ahead on its own thread into a ring of samples, so that neither the audio thread nor the
+///     interface ever waits for the network. When the ring runs dry it gives silence and reports
+///     <see cref="IsBuffering" />
+///     until enough has arrived again. Seeking is done on the reading thread too. The inner source is only ever used
+///     there.
 /// </summary>
 internal sealed class ReadAheadSource : IAudioSource
 {
+
     private const int Chunk = 8192;
 
-    private readonly IAudioSource _inner;
-    private readonly Action _interrupt;
     private readonly object _gate = new();
-    private readonly float[] _ring;
-    private readonly int _resumeAt;
+
+    private readonly IAudioSource _inner;
+
+    private readonly Action _interrupt;
+
     private readonly int _rate;
-    private int _start;
-    private int _count;
-    private long _frames; // position of the next sample Read returns, in sample frames
-    private TimeSpan? _seek;
+
+    private readonly int _resumeAt;
+
+    private readonly float[] _ring;
+
     private bool _buffering = true;
+
+    private int _count;
+
     private bool _ended;
+
+    private long _frames; // position of the next sample Read returns, in sample frames
+
+    private TimeSpan? _seek;
+
+    private int _start;
+
     private bool _stop;
 
     /// <param name="inner">The decoder; this object disposes it.</param>
@@ -41,18 +66,14 @@ internal sealed class ReadAheadSource : IAudioSource
         new Thread(Fill) { IsBackground = true, Name = "Pardeh network read-ahead" }.Start();
     }
 
-    public WaveFormat WaveFormat { get; }
-
-    public TimeSpan TotalTime { get; }
-
-    public string DecoderName { get; }
-
     public bool IsBuffering
     {
         get
         {
             lock (_gate)
+            {
                 return _buffering && !_ended;
+            }
         }
     }
 
@@ -61,39 +82,33 @@ internal sealed class ReadAheadSource : IAudioSource
         get
         {
             lock (_gate)
-                return _ended ? 100 : (int)Math.Min(99, 100L * _count / Math.Max(1, _resumeAt));
-        }
-    }
-
-    /// <summary>Waits until there is enough to start playing (or the source ended). False when cancelled or too slow.</summary>
-    public bool WaitUntilReady(TimeSpan timeout, CancellationToken cancel)
-    {
-        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
-        lock (_gate)
-        {
-            while (!_ended && _count < _resumeAt)
             {
-                if (cancel.IsCancellationRequested || Environment.TickCount64 > deadline)
-                    return false;
-                Monitor.Wait(_gate, 50);
+                return _ended ? 100 : (int)Math.Min(99, 100L * _count / Math.Max(1, _resumeAt));
             }
-
-            _buffering = false;
-            return true;
         }
     }
+
+    public WaveFormat WaveFormat { get; }
+
+    public TimeSpan TotalTime { get; }
+
+    public string DecoderName { get; }
 
     public TimeSpan CurrentTime
     {
         get
         {
             lock (_gate)
+            {
                 return _seek ?? TimeSpan.FromSeconds((double)_frames / _rate);
+            }
         }
+
         set
         {
             if (TotalTime <= TimeSpan.Zero)
                 return; // a live stream has nowhere to go
+
             lock (_gate)
             {
                 _seek = value < TimeSpan.Zero ? TimeSpan.Zero : value;
@@ -131,28 +146,66 @@ internal sealed class ReadAheadSource : IAudioSource
             _buffering = true;
             for (var i = take; i < count; i++)
                 buffer[offset + i] = 0f;
+
             return count;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_stop)
+                return;
+            _stop = true;
+            Monitor.PulseAll(_gate);
+        }
+
+        _interrupt();
+    }
+
+    /// <summary>Waits until there is enough to start playing (or the source ended). False when cancelled or too slow.</summary>
+    public bool WaitUntilReady(TimeSpan timeout, CancellationToken cancel)
+    {
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+
+        lock (_gate)
+        {
+            while (!_ended && _count < _resumeAt)
+            {
+                if (cancel.IsCancellationRequested || Environment.TickCount64 > deadline)
+                    return false;
+                Monitor.Wait(_gate, 50);
+            }
+
+            _buffering = false;
+
+            return true;
         }
     }
 
     private void Fill()
     {
         var chunk = new float[Chunk];
+
         try
         {
             while (true)
             {
                 TimeSpan? seek;
+
                 lock (_gate)
                 {
                     while (!_stop && _seek is null && (_ended || _ring.Length - _count < Chunk))
                         Monitor.Wait(_gate, 200);
+
                     if (_stop)
                         return;
                     seek = _seek;
                 }
 
                 var read = 0;
+
                 try
                 {
                     if (seek is { } target)
@@ -168,6 +221,7 @@ internal sealed class ReadAheadSource : IAudioSource
                 {
                     if (_stop)
                         return;
+
                     if (_seek != seek)
                         continue; // another seek arrived: what was just read belongs to the old place
                     _seek = null;
@@ -186,16 +240,4 @@ internal sealed class ReadAheadSource : IAudioSource
         }
     }
 
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_stop)
-                return;
-            _stop = true;
-            Monitor.PulseAll(_gate);
-        }
-
-        _interrupt();
-    }
 }

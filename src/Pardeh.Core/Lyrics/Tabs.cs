@@ -1,13 +1,25 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: Tabs.cs
+// 
+// ====================================================
+
 using System.Text.RegularExpressions;
 
 namespace Pardeh.Core.LyricsKit;
 
 /// <summary>
-/// Guitar (and bass, ukulele ...) tabs: plain monospaced text. They come from the <c>{start_of_tab}</c> ... <c>{end_of_tab}</c>
-/// sections of a ChordPro sheet, or from a <c>.tab</c> file next to the track. Nothing is looked up online.
+///     Guitar (and bass, ukulele ...) tabs: plain monospaced text. They come from the <c>{start_of_tab}</c> ...
+///     <c>{end_of_tab}</c>
+///     sections of a ChordPro sheet, or from a <c>.tab</c> file next to the track. Nothing is looked up online.
 /// </summary>
 public static partial class TabNotation
 {
+
     /// <summary>The file extension of a tab file next to a track.</summary>
     public const string Extension = ".tab";
 
@@ -16,7 +28,8 @@ public static partial class TabNotation
 
     private const int MaxLineLength = 400;
 
-    [GeneratedRegex(@"^\s*\{\s*(start_of_tab|sot|end_of_tab|eot)\s*(?:[:\s]\s*(.*?))?\s*\}\s*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*\{\s*(start_of_tab|sot|end_of_tab|eot)\s*(?:[:\s]\s*(.*?))?\s*\}\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex TabDirective();
 
     // A string of a tab: an optional note name, then a bar line ("e|---", "Bb |-3-").
@@ -28,11 +41,13 @@ public static partial class TabNotation
     {
         var output = new List<string>();
         var inTab = false;
+
         foreach (var line in Lyrics.SplitLines(text))
         {
             if (TabDirective().Match(line) is { Success: true } match)
             {
                 var start = match.Groups[1].Value.StartsWith('s') || match.Groups[1].Value.StartsWith('S');
+
                 if (start && !inTab)
                 {
                     if (output.Count > 0)
@@ -45,6 +60,7 @@ public static partial class TabNotation
                 }
 
                 inTab = start;
+
                 continue;
             }
 
@@ -55,9 +71,14 @@ public static partial class TabNotation
         return Join(output);
     }
 
-    /// <summary>The text of a <c>.tab</c> file: its ChordPro tab sections when it has any, else the whole file. Null when empty.</summary>
-    public static string? FromTabFile(string text) =>
-        FromChordPro(text) ?? Join(Lyrics.SplitLines(text).Take(MaxLines).Select(CleanLine).ToList());
+    /// <summary>
+    ///     The text of a <c>.tab</c> file: its ChordPro tab sections when it has any, else the whole file. Null when
+    ///     empty.
+    /// </summary>
+    public static string? FromTabFile(string text)
+    {
+        return FromChordPro(text) ?? Join(Lyrics.SplitLines(text).Take(MaxLines).Select(CleanLine).ToList());
+    }
 
     private static string CleanLine(string line)
     {
@@ -65,6 +86,7 @@ public static partial class TabNotation
         var text = line.Replace("\t", "    ").Trim('﻿', '\u0000').TrimEnd();
         if (text.Length > MaxLineLength)
             text = text[..MaxLineLength];
+
         return text.Any(char.IsControl) ? new string(text.Where(c => !char.IsControl(c)).ToArray()) : text;
     }
 
@@ -74,13 +96,15 @@ public static partial class TabNotation
             lines.RemoveAt(lines.Count - 1);
         while (lines.Count > 0 && lines[0].Length == 0)
             lines.RemoveAt(0);
+
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
     /// <summary>
-    /// Lines no wider than <paramref name="columns"/> characters. The lines of one system (a block without blank lines) are cut
-    /// at the same column, so that the strings stay lined up; the cut is made after a bar line when one is near, and each
-    /// following piece starts with the strings' names again.
+    ///     Lines no wider than <paramref name="columns" /> characters. The lines of one system (a block without blank lines)
+    ///     are cut
+    ///     at the same column, so that the strings stay lined up; the cut is made after a bar line when one is near, and each
+    ///     following piece starts with the strings' names again.
     /// </summary>
     public static IReadOnlyList<string> Wrap(string tab, int columns)
     {
@@ -96,7 +120,6 @@ public static partial class TabNotation
         }
 
         foreach (var line in tab.Split('\n'))
-        {
             if (line.Length == 0)
             {
                 Flush();
@@ -106,18 +129,20 @@ public static partial class TabNotation
             {
                 block.Add(line);
             }
-        }
 
         Flush();
+
         return result;
     }
 
     private static void WrapBlock(List<string> block, int columns, List<string> result)
     {
         var length = block.Max(l => l.Length);
+
         if (length <= columns)
         {
             result.AddRange(block);
+
             return;
         }
 
@@ -129,25 +154,25 @@ public static partial class TabNotation
 
         var from = 0;
         var first = true;
+
         while (from < length)
         {
             var room = first ? columns : columns - headWidth;
             var to = Math.Min(length, from + room);
+
             if (to < length && strings.Count > 0)
-            {
                 // The last bar line (shared by every string) in the second half of the room.
                 for (var at = to - 1; at > from + room / 2; at--)
-                {
                     if (strings.All(i => at < block[i].Length && block[i][at] == '|'))
                     {
                         to = at + 1;
+
                         break;
                     }
-                }
-            }
 
             if (!first)
                 result.Add(string.Empty);
+
             for (var i = 0; i < block.Count; i++)
             {
                 var piece = from < block[i].Length ? block[i][from..Math.Min(to, block[i].Length)] : string.Empty;
@@ -159,4 +184,5 @@ public static partial class TabNotation
             first = false;
         }
     }
+
 }

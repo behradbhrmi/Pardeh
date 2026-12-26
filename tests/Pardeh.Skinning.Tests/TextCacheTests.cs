@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: TextCacheTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Avalonia;

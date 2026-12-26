@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: LyricsTestSupport.cs
+// 
+// ====================================================
+
 using System.Diagnostics;
 using System.IO.Compression;
 using Pardeh.Core.LyricsKit;

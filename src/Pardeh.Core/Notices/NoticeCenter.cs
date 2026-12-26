@@ -1,11 +1,23 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Core
+// 
+// > FileName: NoticeCenter.cs
+// 
+// ====================================================
+
 namespace Pardeh.Core.Notices;
 
 /// <summary>
-/// Holds the one message showing and the rules for it: the newest replaces the one before, the same key updates in place,
-/// a fresh problem is not wiped by what happens by itself, and each leaves after its time. Used from one thread.
+///     Holds the one message showing and the rules for it: the newest replaces the one before, the same key updates in
+///     place,
+///     a fresh problem is not wiped by what happens by itself, and each leaves after its time. Used from one thread.
 /// </summary>
 public sealed class NoticeCenter
 {
+
     /// <summary>How long a problem is protected from messages that nobody asked for.</summary>
     public const long ProblemProtectedMs = 2500;
 
@@ -14,11 +26,19 @@ public sealed class NoticeCenter
     public const long FadeOutMs = 220;
 
     private readonly Func<long> _clock;
-    private long _shownAt;
+
+    private Notice? _current;
+
     private long _postedAt;
+
+    private long _shownAt;
+
     private long _until;
 
-    public NoticeCenter(Func<long>? clock = null) => _clock = clock ?? (static () => Environment.TickCount64);
+    public NoticeCenter(Func<long>? clock = null)
+    {
+        _clock = clock ?? (static () => Environment.TickCount64);
+    }
 
     /// <summary>Whether a group is to be shown at all (the user's settings).</summary>
     public Func<NoticeCategory, bool> Allowed { get; set; } = static _ => true;
@@ -33,11 +53,10 @@ public sealed class NoticeCenter
         {
             if (_current is not null && !_current.Held && _clock() >= _until)
                 _current = null;
+
             return _current;
         }
     }
-
-    private Notice? _current;
 
     /// <summary>Changes whenever there is something new to draw.</summary>
     public int Version { get; private set; }
@@ -52,6 +71,7 @@ public sealed class NoticeCenter
             var now = _clock();
             var appearing = Math.Clamp((now - _shownAt) / (double)FadeInMs, 0, 1);
             var leaving = notice.Held ? 1 : Math.Clamp((_until - now) / (double)FadeOutMs, 0, 1);
+
             return Math.Min(appearing, leaving);
         }
     }
@@ -63,7 +83,9 @@ public sealed class NoticeCenter
             return false;
         var now = _clock();
         var showing = Current;
-        if (showing is { Category: NoticeCategory.Problem } && notice.Category != NoticeCategory.Problem && notice.Automatic
+
+        if (showing is { Category: NoticeCategory.Problem } && notice.Category != NoticeCategory.Problem &&
+            notice.Automatic
             && now - _postedAt < ProblemProtectedMs)
             return false;
         // One that updates what is showing does not fade in again.
@@ -73,6 +95,7 @@ public sealed class NoticeCenter
         _postedAt = now;
         _until = now + (long)(Math.Max(0.1, notice.Seconds) * 1000 * Math.Max(0.1, DurationScale));
         Version++;
+
         return true;
     }
 
@@ -103,6 +126,10 @@ public sealed class NoticeCenter
         Version++;
     }
 
-    /// <summary>The message showing, if it is about <paramref name="key"/>.</summary>
-    public Notice? Showing(string key) => Current is { } notice && notice.Key == key ? notice : null;
+    /// <summary>The message showing, if it is about <paramref name="key" />.</summary>
+    public Notice? Showing(string key)
+    {
+        return Current is { } notice && notice.Key == key ? notice : null;
+    }
+
 }

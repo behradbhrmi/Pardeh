@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: DownloadRuleTests.cs
+// 
+// ====================================================
+
 using System.Net;
 using System.Text;
 using Pardeh.Core.Cleanup;

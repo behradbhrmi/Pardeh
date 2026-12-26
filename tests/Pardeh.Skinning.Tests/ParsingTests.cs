@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: ParsingTests.cs
+// 
+// ====================================================
+
 using Pardeh.Skinning.Imaging;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime;

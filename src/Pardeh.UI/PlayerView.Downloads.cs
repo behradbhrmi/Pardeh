@@ -1,6 +1,20 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.UI
+// 
+// > FileName: PlayerView.Downloads.cs
+// 
+// ====================================================
+
+using System.Net;
 using Avalonia.Threading;
 using Pardeh.Core.Downloads;
 using Pardeh.Core.Library;
+using Pardeh.Core.OnlineInfo;
+using Pardeh.Core.Playback;
+using Pardeh.Nava;
 using Pardeh.UI.OnlineViews;
 
 namespace Pardeh.UI;
@@ -8,6 +22,7 @@ namespace Pardeh.UI;
 /// <summary>Downloads: their own switch, the engine, the screen, and adding what came to the library.</summary>
 internal sealed partial class PlayerView
 {
+
     /// <summary>What Pardeh says downloads send, wherever it asks or offers the switch.</summary>
     internal const string DownloadPrivacy =
         "Pardeh downloads only what you choose, and checks that it is a complete audio file before adding it."
@@ -19,17 +34,35 @@ internal sealed partial class PlayerView
 #endif
         + " Like any request, it shows that host your network address. No cookies, sign-ins, files or personal details are sent.";
 
+    private IDownloadCatalog? _catalog;
+
+    private bool _catalogShown;
+
     private DownloadManager? _downloads;
-    private DownloadsView? _downloadsView;
+
     private bool _downloadsRefreshPosted;
+
+    private DownloadsView? _downloadsView;
+
+    // One for the app: it keeps to its pace.
+    private IDownloadCatalog Catalog => _catalog ??= new CommonsCatalog(
+        new HttpClient(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10),
+            AutomaticDecompression = DecompressionMethods.All
+        }) { Timeout = Timeout.InfiniteTimeSpan }, // the catalog times each request
+        ContactAgent);
+
+    private static string ContactAgent => $"Pardeh/{AppInfo.Version} ({AppInfo.SourcePage})";
 
     private void StartDownloads()
     {
         var rules = new DownloadRules();
         var engine = new DownloadEngine(rules.CreateClient(), rules,
-            new AudioCheck(() => Pardeh.Nava.AudioDigest.IsAvailable, (path, cancel) => Pardeh.Nava.AudioDigest.Scan(path, 0, cancel)),
-            new Pardeh.Nava.TagEditor(), ContactAgent);
-        var store = new DownloadStore(Path.Combine(AppPaths.DataDirectory, "downloads"), Path.Combine(AppPaths.DataDirectory, "downloads.json"));
+            new AudioCheck(() => AudioDigest.IsAvailable, (path, cancel) => AudioDigest.Scan(path, 0, cancel)),
+            new TagEditor(), ContactAgent);
+        var store = new DownloadStore(Path.Combine(AppPaths.DataDirectory, "downloads"),
+            Path.Combine(AppPaths.DataDirectory, "downloads.json"));
         _downloads = new DownloadManager(engine, store, Platform.CreateDownloadTarget());
         _downloads.Changed += (_, _) =>
         {
@@ -58,7 +91,10 @@ internal sealed partial class PlayerView
     private void AddDownload(DownloadRecord record)
     {
         var source = record.Source;
-        var watched = _library.Folders.Any(folder => source.StartsWith(folder.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        var watched = _library.Folders.Any(folder =>
+            source.StartsWith(folder.TrimEnd('/', '\\') + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase));
+
         if (watched)
         {
             // A file of this name may have been removed from the library before.
@@ -77,39 +113,34 @@ internal sealed partial class PlayerView
     private async Task<bool> AllowDownloads()
     {
         var settings = AppSettings.Current;
+
         if (settings.Downloads)
             return true;
-        if (!await ConfirmAsync("Turn on downloads?", DownloadPrivacy + (Shell is null ? string.Empty : "\n\nTurn them on?"), "Turn on", "Not now"))
+        if (!await ConfirmAsync("Turn on downloads?",
+                DownloadPrivacy + (Shell is null ? string.Empty : "\n\nTurn them on?"), "Turn on", "Not now"))
             return false;
         settings.Downloads = true;
         settings.Save();
+
         return true;
     }
 
-    private DownloadsContext DownloadsContext() => new(_downloads!)
+    private DownloadsContext DownloadsContext()
     {
-        IsOn = () => AppSettings.Current.Downloads,
-        Allow = AllowDownloads,
-        OpenPage = OpenWebPage,
-        ReadClipboard = ReadClipboard,
-        Play = record => _player.OpenItems([_library.Find(record.Source)?.ToMediaItem() ?? new Core.Playback.MediaItem(record.Source)], 0),
-        Reveal = Shell is null ? null : record => Platform.RevealInFileManager(record.Source),
-        IsThere = record => MediaSources.Exists(record.Source),
-        SearchCatalog = ShowCatalog,
-    };
-
-    private IDownloadCatalog? _catalog;
-    private bool _catalogShown;
-
-    // One for the app: it keeps to its pace.
-    private IDownloadCatalog Catalog => _catalog ??= new CommonsCatalog(
-        new HttpClient(new SocketsHttpHandler
+        return new DownloadsContext(_downloads!)
         {
-            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10), AutomaticDecompression = System.Net.DecompressionMethods.All,
-        }) { Timeout = Timeout.InfiniteTimeSpan }, // the catalog times each request
-        ContactAgent);
-
-    private static string ContactAgent => $"Pardeh/{AppInfo.Version} ({AppInfo.SourcePage})";
+            IsOn = () => AppSettings.Current.Downloads,
+            Allow = AllowDownloads,
+            OpenPage = OpenWebPage,
+            ReadClipboard = ReadClipboard,
+            Play = record =>
+                _player.OpenItems(
+                    [_library.Find(record.Source)?.ToMediaItem() ?? new MediaItem(record.Source)], 0),
+            Reveal = Shell is null ? null : record => Platform.RevealInFileManager(record.Source),
+            IsThere = record => MediaSources.Exists(record.Source),
+            SearchCatalog = ShowCatalog
+        };
+    }
 
     private async Task ShowCatalog()
     {
@@ -117,6 +148,7 @@ internal sealed partial class PlayerView
             return;
         _catalogShown = true;
         var started = false;
+
         try
         {
             await ShowPanel("Free files", close => new CatalogView(Ink, new CatalogContext(Catalog, downloads)
@@ -128,7 +160,7 @@ internal sealed partial class PlayerView
                 {
                     started = true;
                     close();
-                },
+                }
             }, close));
         }
         finally
@@ -149,8 +181,9 @@ internal sealed partial class PlayerView
             return;
         history.AddSearch(Catalog.Name, words, null,
         [
-            .. files.Where(f => f.SourcePage is not null).Take(Core.OnlineInfo.LookupHistory.KeptMatches)
-                .Select(f => new Core.OnlineInfo.HistoryMatch(f.SourcePage!.AbsoluteUri, f.Title, f.Creator, f.LicenseName, 0, (int)Math.Min(f.Seconds * 1000, int.MaxValue))),
+            .. files.Where(f => f.SourcePage is not null).Take(LookupHistory.KeptMatches)
+                .Select(f => new HistoryMatch(f.SourcePage!.AbsoluteUri, f.Title, f.Creator, f.LicenseName, 0,
+                    (int)Math.Min(f.Seconds * 1000, int.MaxValue)))
         ]);
         history.Flush();
     }
@@ -163,5 +196,9 @@ internal sealed partial class PlayerView
         _downloadsView = null;
     }
 
-    private string DownloadsHeader() => _downloads?.Status is { IsRunning: true } ? "Downloads (downloading)..." : "Downloads...";
+    private string DownloadsHeader()
+    {
+        return _downloads?.Status is { IsRunning: true } ? "Downloads (downloading)..." : "Downloads...";
+    }
+
 }

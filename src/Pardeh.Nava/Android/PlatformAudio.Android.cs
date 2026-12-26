@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Nava
+// 
+// > FileName: PlatformAudio.Android.cs
+// 
+// ====================================================
+
 using Android.Media;
 using NAudio.Wave;
 
@@ -6,6 +16,7 @@ namespace Pardeh.Nava;
 /// <summary>Android choices: AudioTrack output. No platform decoder fallback yet (see the TODO below).</summary>
 internal static partial class PlatformAudio
 {
+
     public static IAudioOutput CreateOutput() => new AndroidAudioOutput();
 
     // TODO(android): fall back to MediaExtractor + MediaCodec when the FFmpeg libraries are missing.
@@ -14,26 +25,35 @@ internal static partial class PlatformAudio
         throw new PlatformNotSupportedException(
             "No decoder: the FFmpeg libraries (libav*.so) are not packaged in this build. " +
             "Place them in src/Pardeh.Android/lib/<abi>/ (see docs/android-build.md).");
+
 }
 
 /// <summary>
-/// Streams float PCM into an <see cref="AudioTrack"/> from a background write loop. The blocking write is the
-/// audio clock: the loop reads the next chunk from the pipeline only when the track has room.
+///     Streams float PCM into an <see cref="AudioTrack" /> from a background write loop. The blocking write is the
+///     audio clock: the loop reads the next chunk from the pipeline only when the track has room.
 /// </summary>
 internal sealed class AndroidAudioOutput : IAudioOutput
 {
+
     private readonly Lock _gate = new();
+
     private readonly ManualResetEventSlim _running = new(false);
-    private AudioTrack? _track;
-    private ISampleProvider? _source;
-    private Thread? _thread;
-    private volatile bool _cancel;
-    private volatile PlaybackState _state = PlaybackState.Stopped;
+
     private double _bufferSeconds;
 
-    public event EventHandler<StoppedEventArgs>? PlaybackStopped;
+    private volatile bool _cancel;
+
+    private ISampleProvider? _source;
+
+    private volatile PlaybackState _state = PlaybackState.Stopped;
+
+    private Thread? _thread;
+
+    private AudioTrack? _track;
 
     public PlaybackState PlaybackState => _state;
+
+    public event EventHandler<StoppedEventArgs>? PlaybackStopped;
 
     public void Init(ISampleProvider source)
     {
@@ -70,6 +90,7 @@ internal sealed class AndroidAudioOutput : IAudioOutput
             _track.Play();
             _state = PlaybackState.Playing;
             _running.Set();
+
             if (_thread is null)
             {
                 _cancel = false;
@@ -94,6 +115,7 @@ internal sealed class AndroidAudioOutput : IAudioOutput
     public void Stop()
     {
         Thread? thread;
+
         lock (_gate)
         {
             if (_thread is null && _state == PlaybackState.Stopped)
@@ -115,25 +137,31 @@ internal sealed class AndroidAudioOutput : IAudioOutput
         var buffer = new float[4096];
         Exception? error = null;
         var ended = false;
+
         try
         {
             while (!_cancel)
             {
                 _running.Wait();
+
                 if (_cancel)
                     break;
                 var count = _source!.Read(buffer, 0, buffer.Length);
+
                 if (count <= 0)
                 {
                     ended = true;
+
                     break;
                 }
 
                 // Blocking write: returns when the data is queued; a short write only happens on stop/release.
                 var written = 0;
+
                 while (written < count && !_cancel)
                 {
                     var n = _track!.Write(buffer, written, count - written, WriteMode.Blocking);
+
                     if (n < 0)
                         throw new InvalidOperationException("AudioTrack write failed: " + n);
                     written += n;
@@ -168,4 +196,5 @@ internal sealed class AndroidAudioOutput : IAudioOutput
         _track = null;
         _running.Dispose();
     }
+
 }

@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: DuplicateGuardTests.cs
+// 
+// ====================================================
+
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Pardeh.Core.Changes;

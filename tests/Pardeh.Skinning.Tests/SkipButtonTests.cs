@@ -1,3 +1,13 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: SkipButtonTests.cs
+// 
+// ====================================================
+
 using System.Globalization;
 using Avalonia;
 using Pardeh.Skinning.Runtime.Elements;
