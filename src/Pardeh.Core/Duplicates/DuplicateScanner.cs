@@ -206,12 +206,21 @@ public sealed class DuplicateScanner : IDisposable
     /// <summary>Files were changed by the app: what was read from them is forgotten.</summary>
     public void Forget(IEnumerable<string> sources)
     {
+        var changed = false;
         lock (_gate)
         {
             foreach (var source in sources)
                 if (_cache.Remove(source))
+                {
                     _unsaved++;
+                    changed = true;
+                }
         }
+
+        // A file change may be followed by an app exit before another duplicate scan.
+        // Persist invalidations now so a same-size/same-timestamp replacement cannot reuse stale audio facts.
+        if (changed)
+            Save();
     }
 
     // ---- what is known ------------------------------------------------------------------------------
