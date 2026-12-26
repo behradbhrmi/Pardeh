@@ -478,6 +478,33 @@ internal sealed partial class PlayerView
             : Task.CompletedTask;
     }
 
+    /// <summary>Refreshes the watched media folders and reports what was discovered.</summary>
+    private async Task RefreshLibrary()
+    {
+        if (_library.IsScanning)
+        {
+            ShowMessage("The library is already being refreshed.");
+            return;
+        }
+
+        var before = _library.Items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            await _library.ScanAsync();
+            var items = _library.Items;
+            var added = items.Count(i => !before.Contains(i.Path));
+            var audio = items.Count(i => !i.IsVideo);
+            var video = items.Count(i => i.IsVideo);
+            ShowMessage(added == 0
+                ? $"Library refreshed. No new files found. {audio} songs and {video} videos."
+                : $"Library refreshed. Found {added} new files. {audio} songs and {video} videos.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage("The library could not be refreshed. " + ex.Message);
+        }
+    }
+
     /// <summary>The cleanup, check and duplicate rows of the Library menu.</summary>
     private List<LibraryJob> CleanupJobs()
     {
@@ -487,6 +514,7 @@ internal sealed partial class PlayerView
 
         return
         [
+            new LibraryJob("library.refresh", "Refresh Library", () => _ = RefreshLibrary()),
             new LibraryJob("library.cleanUp", waiting > 0 ? $"Clean Up Library ({waiting})..." : "Clean Up Library...",
                 () => _ = CleanUpLibrary()),
             new LibraryJob("library.checkOnline", CheckLibraryHeader(), () => _ = CheckLibraryOnline()),
