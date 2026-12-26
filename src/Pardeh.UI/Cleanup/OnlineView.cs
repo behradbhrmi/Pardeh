@@ -357,7 +357,8 @@ internal sealed class OnlineView : UserControl
         }
 
         var matches = result.Matches.Take(ListedMatches).ToList();
-        var level = _ink.Label(string.Empty, 15, true);
+        var assessment = _ink.Label("MATCH ASSESSMENT", 11, true, _ink.Sub);
+        var level = _ink.Label(string.Empty, 17, true);
         var reason = _ink.Label(string.Empty, colour: _ink.Sub);
         var matchBox = Choice(matches.Select(Describe));
         var releaseBox = _ink.Combo();
@@ -398,15 +399,15 @@ internal sealed class OnlineView : UserControl
                 ChooseRelease();
         };
 
-        var shown = new List<Control> { level, reason };
+        var shown = new List<Control> { assessment, level, reason };
         if (saved is not null)
             shown.Add(_ink.Label(saved, 12, colour: _ink.Sub));
         if (searched is not null)
             shown.Add(searched);
         shown.AddRange(
         [
-            _ink.Label(matches.Count > 1 ? $"Other matches ({matches.Count})" : "The only match", bold: true), matchBox,
-            _ink.Label("Album and cover from", bold: true), releaseBox, cover, Buttons(ActionsWithLinks()),
+            _ink.Label(matches.Count > 1 ? $"Choose a recording ({matches.Count})" : "Recording", bold: true), matchBox,
+            _ink.Label("Release and cover", bold: true), releaseBox, cover, Buttons(ActionsWithLinks()),
             _ink.Label("Information from MusicBrainz. Covers from the Cover Art Archive belong to their owners.", 11,
                 colour: _ink.Sub)
         ]);
