@@ -77,7 +77,7 @@ internal sealed class ReviewView : UserControl
         _current = current;
         _store = store;
 
-        var spacing = ink.Narrow ? 8 : 4;
+        var spacing = ink.Narrow ? 6 : 4;
         var list = new StackPanel
             { Spacing = spacing, Margin = new Thickness(0, 0, ink.Narrow ? 0 : 18, 0) }; // clear of the scroll bar
         _fields = new StackPanel { Spacing = spacing };
@@ -110,7 +110,15 @@ internal sealed class ReviewView : UserControl
         Grid.SetColumn(edit, 1);
         list.Children.Add(ink.Boxed(new StackPanel
         {
-            Spacing = 6, Children = { _rename, ink.Label("Now: " + proposal.FileName, colour: ink.Sub), _newName, pick }
+            Spacing = 5,
+            Children =
+            {
+                ink.Label("FILE NAME", 11, true, ink.Sub),
+                _rename,
+                ink.Label("Current: " + proposal.FileName, colour: ink.Sub),
+                _newName,
+                pick
+            }
         }));
 
         var level = proposal.Level switch
@@ -133,7 +141,15 @@ internal sealed class ReviewView : UserControl
         var buttons = new Grid
             { ColumnDefinitions = new ColumnDefinitions(ink.Narrow ? "*,*,*" : "Auto,*,Auto,Auto"), ColumnSpacing = 8 };
         var ignore = ink.Button("Ignore song", () => done(new ReviewResult(ReviewAnswer.Ignore)));
+        ignore.Background = Brushes.Transparent;
+        ignore.Foreground = ink.Sub;
+        ignore.BorderBrush = ink.Line;
+        ignore.BorderThickness = new Thickness(1);
         var cancel = ink.Cancels(ink.Button("Cancel", () => done(new ReviewResult(ReviewAnswer.Cancel))));
+        cancel.Background = ink.Card;
+        cancel.Foreground = ink.Text;
+        cancel.BorderBrush = ink.Line;
+        cancel.BorderThickness = new Thickness(1);
         var apply = ink.Button(ink.Narrow ? "Apply" : "Apply selected", () =>
         {
             // A year or number that is none would be left out without a word.
@@ -167,11 +183,19 @@ internal sealed class ReviewView : UserControl
         buttons.Margin = new Thickness(0, 10, 0, 0);
         _problem = ink.Label(string.Empty, colour: ink.Bad);
         _problem.IsVisible = false;
-        var bottom = new StackPanel { Children = { _problem, buttons } };
+        var bottom = new StackPanel { Spacing = 4, Children = { _problem, buttons } };
+        var actionBar = new Border
+        {
+            Background = ink.Card,
+            BorderBrush = ink.Line,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(8, 8, 8, 0),
+            Child = bottom
+        };
         DockPanel.SetDock(header, Dock.Top);
-        DockPanel.SetDock(bottom, Dock.Bottom);
+        DockPanel.SetDock(actionBar, Dock.Bottom);
         page.Children.Add(header);
-        page.Children.Add(bottom);
+        page.Children.Add(actionBar);
         page.Children.Add(ink.Scroller(list));
         Content = page;
         Show(proposal);
@@ -209,15 +233,22 @@ internal sealed class ReviewView : UserControl
                     new CleanupSuggestion(field, null, value, string.Empty, CleanupReason.FromFileName, false));
 
         var plain = suggestions.Where(s => s.Field is not (CleanupField.Text or CleanupField.Cover)).ToList();
-        if (!_ink.Narrow && plain.Count > 0)
-            _fields.Children.Add(Table(null, _ink.Label("Field", bold: true), _ink.Label("Now", bold: true),
-                _ink.Label("Suggested (you can edit it)", bold: true)));
+        if (plain.Count > 0)
+        {
+            _fields.Children.Add(_ink.Label("TRACK DETAILS", 11, true, _ink.Sub));
+            if (!_ink.Narrow)
+                _fields.Children.Add(Table(null, _ink.Label("Field", bold: true), _ink.Label("Now", bold: true),
+                    _ink.Label("Suggested (you can edit it)", bold: true)));
+        }
         foreach (var suggestion in plain)
             _fields.Children.Add(Field(suggestion));
         FillCovers(suggestions);
         var texts = suggestions.Where(s => s.Field == CleanupField.Text).ToList();
         if (texts.Count > 0)
+        {
+            _textFields.Children.Add(_ink.Label("OTHER TEXT FIELDS", 11, true, _ink.Sub));
             _textFields.Children.Add(OtherTexts(texts));
+        }
         if (suggestions.Count == 0)
             _fields.Children.Add(_ink.Label("No website text was found in this song. You can still rename the file.",
                 colour: _ink.Sub));
@@ -234,7 +265,10 @@ internal sealed class ReviewView : UserControl
     {
         _rows.RemoveAll(r => r.Suggestion.Field == CleanupField.Cover);
         _coverFields.Children.Clear();
-        foreach (var cover in suggestions.Where(s => s.Field == CleanupField.Cover))
+        var covers = suggestions.Where(s => s.Field == CleanupField.Cover).ToList();
+        if (covers.Count > 0)
+            _coverFields.Children.Add(_ink.Label("COVER ART", 11, true, _ink.Sub));
+        foreach (var cover in covers)
             _coverFields.Children.Add(cover.NewCover is { } added ? NewCover(cover, added) : Cover(cover));
     }
 
