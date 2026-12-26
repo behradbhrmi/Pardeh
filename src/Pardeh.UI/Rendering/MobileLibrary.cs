@@ -67,6 +67,7 @@ internal sealed partial class MobileLibraryView : UserControl
     private readonly TextBlock _title;
     private readonly Border _back;
     private readonly Border _searchButton;
+    private readonly Border _refreshButton;
     private readonly TextBox _searchBox;
     private readonly Border _mini;
     private readonly TextBlock _miniTitle, _miniSub;
@@ -117,6 +118,8 @@ internal sealed partial class MobileLibraryView : UserControl
         _back.Tapped += (_, _) => GoBack();
         _searchButton = new Border { Width = 52, Height = 52, Background = Brushes.Transparent, Child = _t.PictorialIcons ? _t.RowIcon("@search", 30) : Icon("M 9,9 m -5.5,0 a 5.5,5.5 0 1,0 11,0 a 5.5,5.5 0 1,0 -11,0 M 13,13 L 18,18", _t.HeadText, 24, 2.2, 24) };
         _searchButton.Tapped += (_, _) => SetSearching(true);
+        _refreshButton = new Border { Width = 48, Height = 52, Background = Brushes.Transparent, Child = Icon("M 20,7 L 20,2 L 15,2 M 20,2 A 8,8 0 1,0 21,12", _t.HeadText, 23, 2.1, 24) };
+        _refreshButton.Tapped += (_, _) => RefreshLibrary();
         _searchBox = new TextBox
         {
             PlaceholderText = "Search music and videos", FontSize = 16, MinHeight = 40, VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
@@ -139,13 +142,22 @@ internal sealed partial class MobileLibraryView : UserControl
         }
 
         _searchBox.TextChanged += (_, _) => { if (_searching) OnSearchText(); };
-        var headGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        AttachedToVisualTree += (_, _) =>
+        {
+            _library.Changed -= OnLibraryChanged;
+            _library.Changed += OnLibraryChanged;
+            UpdateRefreshButton();
+        };
+        DetachedFromVisualTree += (_, _) => _library.Changed -= OnLibraryChanged;
+        var headGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
         var titleHolder = new Grid { Children = { _title, _searchBox } };
         Grid.SetColumn(titleHolder, 1);
         Grid.SetColumn(_searchButton, 2);
+        Grid.SetColumn(_refreshButton, 3);
         headGrid.Children.Add(_back);
         headGrid.Children.Add(titleHolder);
         headGrid.Children.Add(_searchButton);
+        headGrid.Children.Add(_refreshButton);
         _head = new Border { Height = 52, Background = _t.HeadBrush, Child = headGrid, BorderBrush = Brush(_t.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
 
         _miniTitle = new TextBlock { FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brush(_t.Ink), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -506,12 +518,36 @@ internal sealed partial class MobileLibraryView : UserControl
         UpdateMini();
     }
 
+    private void OnLibraryChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        UpdateRefreshButton();
+        if (!_library.IsScanning && _levels.Count > 0)
+            Render(_scroll.Offset.Y);
+    });
+
+    private void UpdateRefreshButton()
+    {
+        _refreshButton.IsEnabled = !_library.IsScanning;
+        _refreshButton.Opacity = _library.IsScanning ? 0.45 : 1;
+    }
+
+    private void RefreshLibrary()
+    {
+        if (_library.IsScanning)
+            return;
+        UpdateRefreshButton();
+        _refreshButton.IsEnabled = false;
+        _refreshButton.Opacity = 0.45;
+        _ = _library.ScanAsync();
+    }
+
     private void SetSearching(bool on)
     {
         _searching = on;
         _searchBox.IsVisible = on;
         _title.IsVisible = !on;
         _searchButton.IsVisible = !on;
+        _refreshButton.IsVisible = !on;
         _back.IsVisible = on || _levels.Count > 1;
         UpdateGlassChrome();
         if (on)
