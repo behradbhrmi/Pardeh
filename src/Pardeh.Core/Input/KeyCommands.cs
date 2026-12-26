@@ -195,9 +195,9 @@ public static class KeyCmd
 public static class KeyCommandCatalog
 {
 
-    private static readonly Dictionary<string, KeyCommand> ById = All.ToDictionary(c => c.Id);
-
     public static IReadOnlyList<KeyCommand> All { get; } = Build();
+
+    private static readonly Dictionary<string, KeyCommand> ById = All.ToDictionary(c => c.Id);
 
     public static KeyCommand? Find(string id)
     {
