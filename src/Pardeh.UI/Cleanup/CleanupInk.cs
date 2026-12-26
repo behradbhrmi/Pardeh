@@ -37,9 +37,18 @@ internal sealed record CleanupInk(IBrush Text, IBrush Sub, IBrush Line, IBrush B
     {
         var button = new Button
         {
-            Content = text, MinWidth = Narrow ? 0 : 84, MinHeight = Narrow ? 42 : 26, IsDefault = primary && !Narrow,
+            Content = text, MinWidth = Narrow ? 0 : 84, MinHeight = Narrow ? (primary ? 48 : 42) : 26, IsDefault = primary && !Narrow,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(Narrow ? 12 : 8, Narrow ? 8 : 4)
         };
+        if (primary)
+        {
+            // A clear, accessible accent for the action that commits the selected changes.
+            button.Background = Brush("#0F766E");
+            button.Foreground = Brushes.White;
+            button.BorderBrush = Brush("#0F766E");
+            button.BorderThickness = new Thickness(1);
+        }
         button.Click += (_, _) => click();
         return button;
     }
@@ -93,8 +102,8 @@ internal sealed record CleanupInk(IBrush Text, IBrush Sub, IBrush Line, IBrush B
 
     public Border Boxed(Control child) => new()
     {
-        Background = Card, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Narrow ? 8 : 2),
-        Padding = new Thickness(Narrow ? 10 : 8), Child = child,
+        Background = Card, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Narrow ? 10 : 3),
+        Padding = new Thickness(Narrow ? 8 : 8), Child = child,
     };
 
     public ScrollViewer Scroller(Control content) => new()
