@@ -37,27 +37,58 @@ internal sealed class SkinPreview(
 
     private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The preview if ready; otherwise schedules it (on the UI thread, after this frame) and returns null.</summary>
+    /// <summary>
+    ///     Returns a cached preview or schedules its creation. External skin archives are parsed away from the UI
+    ///     thread; Avalonia session creation and rasterization remain on the UI thread.
+    /// </summary>
     public SkinBitmap? Get(string path)
     {
         if (_cache.TryGetValue(path, out var preview))
             return preview;
         if (_pending.Add(path))
-            Dispatcher.UIThread.Post(() =>
-            {
-                _cache[path] = Render(path);
-                _pending.Remove(path);
-            }, DispatcherPriority.Background);
+        {
+            if (SkinLoaders.Find(path) is not null)
+                _ = LoadExternalAsync(path);
+            else
+                Dispatcher.UIThread.Post(() => Complete(path, builtIn?.Invoke(path)),
+                    DispatcherPriority.Background);
+        }
 
         return null;
     }
 
-    private SkinBitmap? Render(string path)
+    private async Task LoadExternalAsync(string path)
+    {
+        SkinPackage? package = null;
+        try
+        {
+            // ZIP decompression, loose-file reads and XML parsing do not touch Avalonia objects.
+            package = await Task.Run(() => SkinLoaders.Load(path));
+        }
+        catch (Exception ex)
+        {
+            log($"Skin preview load failed for {path}: {ex.Message}");
+        }
+
+        Dispatcher.UIThread.Post(() => Complete(path, package), DispatcherPriority.Background);
+    }
+
+    private void Complete(string path, SkinPackage? package)
     {
         try
         {
-            // "fullmode:<look>": one of Pardeh's built-in full modes, generated rather than loaded from a file.
-            var package = builtIn?.Invoke(path) ?? SkinLoaders.Load(path);
+            _cache[path] = package is null ? null : Render(path, package);
+        }
+        finally
+        {
+            _pending.Remove(path);
+        }
+    }
+
+    private SkinBitmap? Render(string path, SkinPackage package)
+    {
+        try
+        {
             using var player = new MediaPlayer(new SilentEngine(), new NameOnlyReader());
             using var session = new SkinSession(package, player, new PreviewHost(), decoder, new MemoryPreferences())
                 { Resources = resources() };
