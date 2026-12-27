@@ -63,11 +63,20 @@ internal sealed class SkinPreview(
             for (var i = 0; i < 3; i++)
                 session.Tick(TimeSpan.FromMilliseconds(30));
 
-            var size = new PixelSize(Math.Clamp((int)view.Root.Width, 1, 2000),
-                Math.Clamp((int)view.Root.Height, 1, 2000));
+            // The chooser displays previews at roughly 34x66 or 72x46 DIPs. Rendering the entire
+            // skin at its native 1,000-2,000px dimensions wastes most of the UI-thread time and
+            // memory bandwidth. Keep the aspect ratio, but cap the rasterized preview to 360px.
+            // The skin layout and element coordinates remain unchanged; only the offscreen target
+            // and its drawing transform are scaled down.
+            var width = Math.Clamp((int)view.Root.Width, 1, 2000);
+            var height = Math.Clamp((int)view.Root.Height, 1, 2000);
+            var scale = Math.Min(1d, 360d / Math.Max(width, height));
+            var size = new PixelSize(Math.Max(1, (int)Math.Ceiling(width * scale)),
+                Math.Max(1, (int)Math.Ceiling(height * scale)));
             using var target = new RenderTargetBitmap(size, new Vector(96, 96));
 
             using (var context = target.CreateDrawingContext())
+            using (context.PushTransform(Matrix.CreateScale(scale)))
             {
                 new SkinRenderer().Render(context, view);
             }
