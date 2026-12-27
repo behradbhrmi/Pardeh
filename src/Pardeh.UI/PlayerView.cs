@@ -449,7 +449,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
 
     private SkinPreview SkinPreviews => _skinPreview ??= new SkinPreview(_decoder, () => _wmpResources, Log, path =>
         path.StartsWith(FullModePrefix, StringComparison.OrdinalIgnoreCase)
-            ? BuildFullMode(path[FullModePrefix.Length..])
+            ? BuildFullMode(path[FullModePrefix.Length..], forPreview: true)
             : null);
 
     private static IWmpImportService WmpImport => Platform.WmpImport!;
@@ -1284,7 +1284,7 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
             : FullModeDesign.All.FirstOrDefault(d => d.SourcePath == _session?.Package.SourcePath)?.Key ?? "pardeh";
     }
 
-    private SkinPackage BuildFullMode(string look)
+    private SkinPackage BuildFullMode(string look, bool forPreview = false)
     {
         if (look == "auto" && OperatingSystem.IsAndroid())
             look = "fluent-phone"; // the default on a phone
@@ -1298,13 +1298,17 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
         {
             // The art is drawn at the screen's whole-number density (PixelScale: 3 on a 1080 px wide phone) but laid out in the
             // same skin units. PARDEH_ART_SCALE=1..4 overrides it (a development aid, e.g. to compare with the old 1x art).
-            PhoneSkin.ArtScale = int.TryParse(Environment.GetEnvironmentVariable("PARDEH_ART_SCALE"), out var forced) &&
-                                 forced is >= 1 and <= 4
-                ? forced
-                : (int)Math.Clamp(
-                    Platform.DisplayDensity is > 0 and var density
-                        ? Math.Round(density, MidpointRounding.AwayFromZero)
-                        : PixelScale, 1, 4);
+            // The chooser only needs a small thumbnail. Building all phone artwork at the device's
+            // 3x/4x density before shrinking it to a few hundred pixels wastes substantial CPU and
+            // memory; keep preview art at 1x. Real playback still uses the display density.
+            PhoneSkin.ArtScale = forPreview ? 1 :
+                int.TryParse(Environment.GetEnvironmentVariable("PARDEH_ART_SCALE"), out var forced) &&
+                forced is >= 1 and <= 4
+                    ? forced
+                    : (int)Math.Clamp(
+                        Platform.DisplayDensity is > 0 and var density
+                            ? Math.Round(density, MidpointRounding.AwayFromZero)
+                            : PixelScale, 1, 4);
             StartupMarks.Mark($"phone skin art building at {PhoneSkin.ArtScale}x");
             var phoneSkin = PhoneSkin.Build(look); // the portrait-first phone layouts
             StartupMarks.Mark($"phone skin art built at {PhoneSkin.ArtScale}x");
