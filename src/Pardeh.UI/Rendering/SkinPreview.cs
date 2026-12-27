@@ -79,6 +79,11 @@ internal sealed class SkinPreview(
         {
             _cache[path] = package is null ? null : Render(path, package);
         }
+        catch (Exception ex)
+        {
+            log($"Skin preview failed for {path}: {ex.Message}");
+            _cache[path] = null;
+        }
         finally
         {
             _pending.Remove(path);
