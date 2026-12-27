@@ -76,7 +76,7 @@ internal sealed class SkinPreview(
             using var target = new RenderTargetBitmap(size, new Vector(96, 96));
 
             using (var context = target.CreateDrawingContext())
-            using (context.PushTransform(Matrix.CreateScale(scale)))
+            using (context.PushTransform(Matrix.CreateScale(new Vector(scale, scale))))
             {
                 new SkinRenderer().Render(context, view);
             }
