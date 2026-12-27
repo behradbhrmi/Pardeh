@@ -10,6 +10,8 @@
 
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using System.Runtime.InteropServices;
 using Avalonia.Threading;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Imaging;
@@ -81,10 +83,22 @@ internal sealed class SkinPreview(
                 new SkinRenderer().Render(context, view);
             }
 
-            using var png = new MemoryStream();
-            target.Save(png, PngBitmapEncoderOptions.Default);
+            // Copy pixels directly from the render target. Encoding PNG and immediately decoding it
+            // again used to allocate a compressed stream plus another full pixel buffer for every skin.
+            var pixels = new byte[size.Width * size.Height * 4];
+            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            try
+            {
+                target.CopyPixels(new PixelRect(0, 0, size.Width, size.Height), handle.AddrOfPinnedObject(),
+                    pixels.Length, size.Width * 4);
+            }
+            finally
+            {
+                handle.Free();
+            }
+            BitmapBridge.ToBgra(pixels, target.Format);
 
-            return decoder.Decode(png.ToArray()) is { } picture ? Trim(picture) : null;
+            return Trim(new SkinBitmap(size.Width, size.Height, pixels));
         }
         catch (Exception ex)
         {
