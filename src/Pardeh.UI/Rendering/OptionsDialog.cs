@@ -613,13 +613,12 @@ internal static partial class OptionsDialog
                     return;
                 var key = entries[list.SelectedIndex].Key;
                 caption.Text = entries[list.SelectedIndex].Name;
-                picture.Source = host.SkinPicture(key);
-                if (picture.Source is null) // still being drawn: look again shortly
-                    DispatcherTimer.RunOnce(() =>
-                    {
-                        if (list.SelectedIndex >= 0 && entries[list.SelectedIndex].Key == key)
-                            picture.Source = host.SkinPicture(key);
-                    }, TimeSpan.FromMilliseconds(400));
+                picture.Source = null;
+                host.RequestSkinPicture(key, bitmap =>
+                {
+                    if (list.SelectedIndex >= 0 && entries[list.SelectedIndex].Key == key)
+                        picture.Source = bitmap;
+                });
             }
 
             void Apply()
