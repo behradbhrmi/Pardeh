@@ -541,6 +541,12 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
         return SkinPreviews.Get(key) is { } picture ? BitmapBridge.ToAvalonia(picture) : null;
     }
 
+    void ISettingsHost.RequestSkinPicture(string key, Action<Bitmap?> completed)
+    {
+        SkinPreviews.Request(key,
+            picture => completed(picture is null ? null : BitmapBridge.ToAvalonia(picture)));
+    }
+
     WindowStyle ISettingsHost.WindowStyle => CurrentWindowStyle;
 
     bool ISettingsHost.DarkSurface => (IsFullMode && CurrentFullModeKey() is "fluent" or "ember" or "fluent-phone"
