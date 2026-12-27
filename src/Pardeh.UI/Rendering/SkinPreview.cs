@@ -11,6 +11,7 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -87,7 +88,9 @@ internal sealed class SkinPreview(
             if (SkinLoaders.Find(path) is not null)
             {
                 // ZIP decompression, loose-file reads and XML parsing do not touch Avalonia objects.
+                var loadTimer = Stopwatch.StartNew();
                 var package = await Task.Run(() => SkinLoaders.Load(path));
+                log($"Skin preview package loaded for {Path.GetFileName(path)} in {loadTimer.ElapsedMilliseconds} ms.");
                 Dispatcher.UIThread.Post(() => Complete(path, package), DispatcherPriority.Background);
             }
             else
@@ -212,12 +215,15 @@ internal sealed class SkinPreview(
     {
         try
         {
+            var totalTimer = Stopwatch.StartNew();
+            var phaseTimer = Stopwatch.StartNew();
             using var player = new MediaPlayer(new SilentEngine(), new NameOnlyReader());
             using var session = new SkinSession(package, player, new PreviewHost(), decoder, new MemoryPreferences())
                 { Resources = resources() };
             var view = session.Start();
             for (var i = 0; i < 3; i++)
                 session.Tick(TimeSpan.FromMilliseconds(30));
+            var sessionMs = phaseTimer.ElapsedMilliseconds;
 
             // The chooser displays previews at roughly 34x66 or 72x46 DIPs. Rendering the entire
             // skin at its native 1,000-2,000px dimensions wastes most of the UI-thread time and
@@ -229,6 +235,7 @@ internal sealed class SkinPreview(
             var scale = Math.Min(1d, 360d / Math.Max(width, height));
             var size = new PixelSize(Math.Max(1, (int)Math.Ceiling(width * scale)),
                 Math.Max(1, (int)Math.Ceiling(height * scale)));
+            phaseTimer.Restart();
             using var target = new RenderTargetBitmap(size, new Vector(96, 96));
 
             using (var context = target.CreateDrawingContext())
@@ -236,6 +243,7 @@ internal sealed class SkinPreview(
             {
                 new SkinRenderer().Render(context, view);
             }
+            var drawMs = phaseTimer.ElapsedMilliseconds;
 
             // Copy pixels directly from the render target. Encoding PNG and immediately decoding it
             // again used to allocate a compressed stream plus another full pixel buffer for every skin.
@@ -251,8 +259,16 @@ internal sealed class SkinPreview(
                 handle.Free();
             }
             BitmapBridge.ToBgra(pixels, target.Format);
+            var copyMs = phaseTimer.ElapsedMilliseconds - drawMs;
 
-            return Trim(new SkinBitmap(size.Width, size.Height, pixels));
+            phaseTimer.Restart();
+            var trimmed = Trim(new SkinBitmap(size.Width, size.Height, pixels));
+            var trimMs = phaseTimer.ElapsedMilliseconds;
+            log($"Skin preview rendered for {Path.GetFileName(path)}: {totalTimer.ElapsedMilliseconds} ms " +
+                $"(session {sessionMs}, draw {drawMs}, pixels {copyMs}, trim {trimMs}); " +
+                $"{trimmed.Width}x{trimmed.Height}.");
+
+            return trimmed;
         }
         catch (Exception ex)
         {
