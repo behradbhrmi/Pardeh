@@ -1002,6 +1002,10 @@ internal sealed partial class MobileSettingsView : UserControl
 
         panel.Children.Add(Card(ButtonRow("Add a skin...", _host.AddSkin, true)));
 
+        // Show the active look first; its preview is the one the user is most likely to need immediately.
+        thumbs.Sort((a, b) =>
+            (a.Key == current ? 0 : 1).CompareTo(b.Key == current ? 0 : 1));
+
         // Render one thumbnail at a time. Completion drives the next request: no timer or repeated polling.
         var nextThumb = 0;
         void LoadNextThumb()
