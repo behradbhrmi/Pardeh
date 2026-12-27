@@ -12,8 +12,11 @@ using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Avalonia.Threading;
 using Pardeh.Core.Playback;
+using Pardeh.Core.Storage;
 using Pardeh.Skinning.Imaging;
 using Pardeh.Skinning.Model;
 using Pardeh.Skinning.Runtime;
@@ -49,13 +52,7 @@ internal sealed class SkinPreview(
         if (_cache.TryGetValue(path, out var preview))
             return preview;
         if (_pending.Add(path))
-        {
-            if (SkinLoaders.Find(path) is not null)
-                _ = LoadExternalAsync(path);
-            else
-                Dispatcher.UIThread.Post(() => Complete(path, builtIn?.Invoke(path)),
-                    DispatcherPriority.Background);
-        }
+            _ = LoadOrBuildAsync(path);
 
         return null;
     }
@@ -75,46 +72,139 @@ internal sealed class SkinPreview(
         Get(path);
     }
 
-    private async Task LoadExternalAsync(string path)
+    private async Task LoadOrBuildAsync(string path)
     {
-        SkinPackage? package = null;
         try
         {
-            // ZIP decompression, loose-file reads and XML parsing do not touch Avalonia objects.
-            package = await Task.Run(() => SkinLoaders.Load(path));
+            // A small raw-pixel cache avoids both archive parsing and offscreen rendering on later launches.
+            var cached = await Task.Run(() => ReadCache(path));
+            if (cached is not null)
+            {
+                Dispatcher.UIThread.Post(() => Finish(path, cached), DispatcherPriority.Background);
+                return;
+            }
+
+            if (SkinLoaders.Find(path) is not null)
+            {
+                // ZIP decompression, loose-file reads and XML parsing do not touch Avalonia objects.
+                var package = await Task.Run(() => SkinLoaders.Load(path));
+                Dispatcher.UIThread.Post(() => Complete(path, package), DispatcherPriority.Background);
+            }
+            else
+                Dispatcher.UIThread.Post(() =>
+                {
+                    try
+                    {
+                        Complete(path, builtIn?.Invoke(path));
+                    }
+                    catch (Exception ex)
+                    {
+                        log($"Skin preview build failed for {path}: {ex.Message}");
+                        Finish(path, null);
+                    }
+                }, DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
             log($"Skin preview load failed for {path}: {ex.Message}");
+            Dispatcher.UIThread.Post(() => Finish(path, null), DispatcherPriority.Background);
         }
-
-        Dispatcher.UIThread.Post(() => Complete(path, package), DispatcherPriority.Background);
     }
 
     private void Complete(string path, SkinPackage? package)
     {
+        SkinBitmap? preview = null;
         try
         {
-            _cache[path] = package is null ? null : Render(path, package);
+            preview = package is null ? null : Render(path, package);
         }
         catch (Exception ex)
         {
             log($"Skin preview failed for {path}: {ex.Message}");
-            _cache[path] = null;
         }
-        finally
+
+        Finish(path, preview);
+    }
+
+    private void Finish(string path, SkinBitmap? preview)
+    {
+        _cache[path] = preview;
+        _pending.Remove(path);
+        if (preview is not null)
+            _ = Task.Run(() => WriteCache(path, preview));
+        if (_waiters.Remove(path, out var waiters))
+            foreach (var waiter in waiters)
+                try
+                {
+                    waiter(preview);
+                }
+                catch (Exception ex)
+                {
+                    log($"Skin preview callback failed for {path}: {ex.Message}");
+                }
+    }
+
+    private static string CacheFile(string path)
+    {
+        var identity = new StringBuilder().Append(AppInfo.Version).Append('\n').Append(path);
+        try
         {
-            _pending.Remove(path);
-            if (_waiters.Remove(path, out var waiters))
-                foreach (var waiter in waiters)
-                    try
-                    {
-                        waiter(_cache[path]);
-                    }
-                    catch (Exception ex)
-                    {
-                        log($"Skin preview callback failed for {path}: {ex.Message}");
-                    }
+            if (!path.StartsWith("fullmode:", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+            {
+                var info = new FileInfo(path);
+                identity.Append('\n').Append(info.Length).Append(':').Append(info.LastWriteTimeUtc.Ticks);
+                if (Path.GetExtension(path).Equals(".wms", StringComparison.OrdinalIgnoreCase))
+                    identity.Append(':').Append(Directory.GetLastWriteTimeUtc(info.DirectoryName!).Ticks);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            identity.Append(":unstatable");
+        }
+
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())));
+        return Path.Combine(AppPaths.DataDirectory, "skin-previews", hash + ".bin");
+    }
+
+    private static SkinBitmap? ReadCache(string path)
+    {
+        try
+        {
+            var file = CacheFile(path);
+            if (!File.Exists(file))
+                return null;
+            using var stream = File.OpenRead(file);
+            using var reader = new BinaryReader(stream);
+            var width = reader.ReadInt32();
+            var height = reader.ReadInt32();
+            if (width is < 1 or > 360 || height is < 1 or > 360 ||
+                stream.Length - stream.Position != (long)width * height * 4)
+                return null;
+            var pixels = reader.ReadBytes(width * height * 4);
+            return pixels.Length == width * height * 4 ? new SkinBitmap(width, height, pixels) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteCache(string path, SkinBitmap preview)
+    {
+        try
+        {
+            using var stream = new MemoryStream(8 + preview.Pixels.Length);
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+            {
+                writer.Write(preview.Width);
+                writer.Write(preview.Height);
+                writer.Write(preview.Pixels);
+            }
+            DataFiles.Write(CacheFile(path), stream.ToArray(), toDisk: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Preview caching is an optimization; a full cache must never interrupt playback or skin selection.
         }
     }
 
