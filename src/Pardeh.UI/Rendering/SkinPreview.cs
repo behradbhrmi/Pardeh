@@ -183,7 +183,7 @@ internal sealed class SkinPreview(
             var pixels = reader.ReadBytes(width * height * 4);
             return pixels.Length == width * height * 4 ? new SkinBitmap(width, height, pixels) : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
