@@ -63,7 +63,15 @@ internal sealed class SkinPreview(
     {
         if (_cache.TryGetValue(path, out var cached))
         {
-            completed(cached);
+            try
+            {
+                completed(cached);
+            }
+            catch (Exception ex)
+            {
+                log($"Skin preview callback failed for {path}: {ex.Message}");
+            }
+
             return;
         }
 
@@ -131,7 +139,12 @@ internal sealed class SkinPreview(
 
     private void Finish(string path, SkinBitmap? preview)
     {
-        _cache[path] = preview;
+        // Only successful previews are memoized. A transient failure must be retryable when the
+        // chooser is reopened or the same entry is requested again.
+        if (preview is not null)
+            _cache[path] = preview;
+        else
+            _cache.Remove(path);
         _pending.Remove(path);
         if (preview is not null)
             _ = Task.Run(() => WriteCache(path, preview));
@@ -186,8 +199,9 @@ internal sealed class SkinPreview(
             var pixels = reader.ReadBytes(width * height * 4);
             return pixels.Length == width * height * 4 ? new SkinBitmap(width, height, pixels) : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
+            // The cache is optional. A corrupt or inaccessible cache must fall through to normal skin loading.
             return null;
         }
     }
@@ -205,9 +219,9 @@ internal sealed class SkinPreview(
             }
             DataFiles.Write(CacheFile(path), stream.ToArray(), toDisk: false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
-            // Preview caching is an optimization; a full cache must never interrupt playback or skin selection.
+            // Preview caching is an optimization; any cache failure must never interrupt skin selection.
         }
     }
 
