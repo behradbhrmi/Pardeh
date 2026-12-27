@@ -37,6 +37,9 @@ internal sealed class SkinPreview(
 
     private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, List<Action<SkinBitmap?>>> _waiters =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     ///     Returns a cached preview or schedules its creation. External skin archives are parsed away from the UI
     ///     thread; Avalonia session creation and rasterization remain on the UI thread.
@@ -55,6 +58,21 @@ internal sealed class SkinPreview(
         }
 
         return null;
+    }
+
+    /// <summary>Delivers the preview when ready; multiple views share one in-flight render.</summary>
+    public void Request(string path, Action<SkinBitmap?> completed)
+    {
+        if (_cache.TryGetValue(path, out var cached))
+        {
+            completed(cached);
+            return;
+        }
+
+        if (!_waiters.TryGetValue(path, out var waiters))
+            _waiters[path] = waiters = [];
+        waiters.Add(completed);
+        Get(path);
     }
 
     private async Task LoadExternalAsync(string path)
@@ -87,6 +105,16 @@ internal sealed class SkinPreview(
         finally
         {
             _pending.Remove(path);
+            if (_waiters.Remove(path, out var waiters))
+                foreach (var waiter in waiters)
+                    try
+                    {
+                        waiter(_cache[path]);
+                    }
+                    catch (Exception ex)
+                    {
+                        log($"Skin preview callback failed for {path}: {ex.Message}");
+                    }
         }
     }
 
