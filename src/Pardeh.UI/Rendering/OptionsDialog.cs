@@ -53,8 +53,14 @@ internal interface ISettingsHost
 
     void OpenSkinsFolder();
 
-    /// <summary>A picture of the skin, or null while it is being drawn (ask again later).</summary>
+    /// <summary>A picture of the skin, or null while it is being drawn.</summary>
     Bitmap? SkinPicture(string key);
+
+    /// <summary>Requests a picture and calls back on the UI thread when its preview is ready.</summary>
+    void RequestSkinPicture(string key, Action<Bitmap?> completed)
+    {
+        completed(SkinPicture(key));
+    }
 
     void SetWindowStyle(WindowStyle style);
 
