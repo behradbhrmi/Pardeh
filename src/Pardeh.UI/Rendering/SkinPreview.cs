@@ -48,20 +48,26 @@ internal sealed class SkinPreview(
     ///     Returns a cached preview or schedules its creation. External skin archives are parsed away from the UI
     ///     thread; Avalonia session creation and rasterization remain on the UI thread.
     /// </summary>
-    public SkinBitmap? Get(string path)
+    public SkinBitmap? Get(string path, int maxDimension = 360)
     {
-        if (_cache.TryGetValue(path, out var preview))
+        maxDimension = Math.Clamp(maxDimension, 64, 360);
+        var key = PreviewKey(path, maxDimension);
+        if (_cache.TryGetValue(key, out var preview))
             return preview;
-        if (_pending.Add(path))
-            _ = LoadOrBuildAsync(path);
+        if (_pending.Add(key))
+            _ = LoadOrBuildAsync(path, maxDimension, key);
 
         return null;
     }
 
+    private static string PreviewKey(string path, int maxDimension) => path + "\0" + maxDimension;
+
     /// <summary>Delivers the preview when ready; multiple views share one in-flight render.</summary>
-    public void Request(string path, Action<SkinBitmap?> completed)
+    public void Request(string path, Action<SkinBitmap?> completed, int maxDimension = 360)
     {
-        if (_cache.TryGetValue(path, out var cached))
+        maxDimension = Math.Clamp(maxDimension, 64, 360);
+        var key = PreviewKey(path, maxDimension);
+        if (_cache.TryGetValue(key, out var cached))
         {
             try
             {
@@ -75,21 +81,21 @@ internal sealed class SkinPreview(
             return;
         }
 
-        if (!_waiters.TryGetValue(path, out var waiters))
-            _waiters[path] = waiters = [];
+        if (!_waiters.TryGetValue(key, out var waiters))
+            _waiters[key] = waiters = [];
         waiters.Add(completed);
-        Get(path);
+        Get(path, maxDimension);
     }
 
-    private async Task LoadOrBuildAsync(string path)
+    private async Task LoadOrBuildAsync(string path, int maxDimension, string key)
     {
         try
         {
             // A small raw-pixel cache avoids both archive parsing and offscreen rendering on later launches.
-            var cached = await Task.Run(() => ReadCache(path));
+            var cached = await Task.Run(() => ReadCache(path, maxDimension));
             if (cached is not null)
             {
-                Dispatcher.UIThread.Post(() => Finish(path, cached), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => Finish(key, path, maxDimension, cached), DispatcherPriority.Background);
                 return;
             }
 
@@ -99,56 +105,56 @@ internal sealed class SkinPreview(
                 var loadTimer = Stopwatch.StartNew();
                 var package = await Task.Run(() => SkinLoaders.Load(path));
                 log($"Skin preview package loaded for {Path.GetFileName(path)} in {loadTimer.ElapsedMilliseconds} ms.");
-                Dispatcher.UIThread.Post(() => Complete(path, package), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => Complete(key, path, maxDimension, package), DispatcherPriority.Background);
             }
             else
                 Dispatcher.UIThread.Post(() =>
                 {
                     try
                     {
-                        Complete(path, builtIn?.Invoke(path));
+                        Complete(key, path, maxDimension, builtIn?.Invoke(path));
                     }
                     catch (Exception ex)
                     {
                         log($"Skin preview build failed for {path}: {ex.Message}");
-                        Finish(path, null);
+                        Finish(key, path, maxDimension, null);
                     }
                 }, DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
             log($"Skin preview load failed for {path}: {ex.Message}");
-            Dispatcher.UIThread.Post(() => Finish(path, null), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => Finish(key, path, maxDimension, null), DispatcherPriority.Background);
         }
     }
 
-    private void Complete(string path, SkinPackage? package)
+    private void Complete(string key, string path, int maxDimension, SkinPackage? package)
     {
         SkinBitmap? preview = null;
         try
         {
-            preview = package is null ? null : Render(path, package);
+            preview = package is null ? null : Render(path, package, maxDimension);
         }
         catch (Exception ex)
         {
             log($"Skin preview failed for {path}: {ex.Message}");
         }
 
-        Finish(path, preview);
+        Finish(key, path, maxDimension, preview);
     }
 
-    private void Finish(string path, SkinBitmap? preview)
+    private void Finish(string key, string path, int maxDimension, SkinBitmap? preview)
     {
         // Only successful previews are memoized. A transient failure must be retryable when the
         // chooser is reopened or the same entry is requested again.
         if (preview is not null)
-            _cache[path] = preview;
+            _cache[key] = preview;
         else
-            _cache.Remove(path);
-        _pending.Remove(path);
+            _cache.Remove(key);
+        _pending.Remove(key);
         if (preview is not null)
-            _ = Task.Run(() => WriteCache(path, preview));
-        if (_waiters.Remove(path, out var waiters))
+            _ = Task.Run(() => WriteCache(path, maxDimension, preview));
+        if (_waiters.Remove(key, out var waiters))
             foreach (var waiter in waiters)
                 try
                 {
@@ -160,9 +166,10 @@ internal sealed class SkinPreview(
                 }
     }
 
-    private static string CacheFile(string path)
+    private static string CacheFile(string path, int maxDimension)
     {
-        var identity = new StringBuilder().Append(AppInfo.Version).Append('\n').Append(path);
+        var identity = new StringBuilder().Append(AppInfo.Version).Append('\n').Append(path)
+            .Append('\n').Append(maxDimension);
         try
         {
             if (!path.StartsWith("fullmode:", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
@@ -182,18 +189,18 @@ internal sealed class SkinPreview(
         return Path.Combine(AppPaths.DataDirectory, "skin-previews", hash + ".bin");
     }
 
-    private static SkinBitmap? ReadCache(string path)
+    private static SkinBitmap? ReadCache(string path, int maxDimension)
     {
         try
         {
-            var file = CacheFile(path);
+            var file = CacheFile(path, maxDimension);
             if (!File.Exists(file))
                 return null;
             using var stream = File.OpenRead(file);
             using var reader = new BinaryReader(stream);
             var width = reader.ReadInt32();
             var height = reader.ReadInt32();
-            if (width is < 1 or > 360 || height is < 1 or > 360 ||
+            if (width is < 1 || width > maxDimension || height is < 1 || height > maxDimension ||
                 stream.Length - stream.Position != (long)width * height * 4)
                 return null;
             var pixels = reader.ReadBytes(width * height * 4);
@@ -206,7 +213,7 @@ internal sealed class SkinPreview(
         }
     }
 
-    private static void WriteCache(string path, SkinBitmap preview)
+    private static void WriteCache(string path, int maxDimension, SkinBitmap preview)
     {
         try
         {
@@ -217,7 +224,7 @@ internal sealed class SkinPreview(
                 writer.Write(preview.Height);
                 writer.Write(preview.Pixels);
             }
-            DataFiles.Write(CacheFile(path), stream.ToArray(), toDisk: false);
+            DataFiles.Write(CacheFile(path, maxDimension), stream.ToArray(), toDisk: false);
         }
         catch (Exception)
         {
@@ -225,7 +232,7 @@ internal sealed class SkinPreview(
         }
     }
 
-    private SkinBitmap? Render(string path, SkinPackage package)
+    private SkinBitmap? Render(string path, SkinPackage package, int maxDimension)
     {
         try
         {
@@ -241,12 +248,12 @@ internal sealed class SkinPreview(
 
             // The chooser displays previews at roughly 34x66 or 72x46 DIPs. Rendering the entire
             // skin at its native 1,000-2,000px dimensions wastes most of the UI-thread time and
-            // memory bandwidth. Keep the aspect ratio, but cap the rasterized preview to 360px.
+            // memory bandwidth. Keep the aspect ratio, but cap the rasterized preview to the requested thumbnail size (360px for the desktop preview, 180px for mobile rows).
             // The skin layout and element coordinates remain unchanged; only the offscreen target
             // and its drawing transform are scaled down.
             var width = Math.Clamp((int)view.Root.Width, 1, 2000);
             var height = Math.Clamp((int)view.Root.Height, 1, 2000);
-            var scale = Math.Min(1d, 360d / Math.Max(width, height));
+            var scale = Math.Min(1d, (double)maxDimension / Math.Max(width, height));
             var size = new PixelSize(Math.Max(1, (int)Math.Ceiling(width * scale)),
                 Math.Max(1, (int)Math.Ceiling(height * scale)));
             phaseTimer.Restart();
