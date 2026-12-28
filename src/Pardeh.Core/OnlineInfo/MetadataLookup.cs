@@ -34,6 +34,8 @@ public sealed class MetadataLookup(IMetadataProvider provider)
     // User counts are protected by _found so an entry is removed only after its last waiter leaves.
     private readonly Dictionary<MetadataSearch, SearchGate> _searchGates = [];
 
+    private int _generation;
+
     private sealed class SearchGate
     {
         public readonly SemaphoreSlim Semaphore = new(1, 1);
@@ -121,6 +123,7 @@ public sealed class MetadataLookup(IMetadataProvider provider)
         lock (_found)
         {
             _found.Clear();
+            _generation++;
         }
     }
 
@@ -129,11 +132,13 @@ public sealed class MetadataLookup(IMetadataProvider provider)
         // Successful results are cached. A per-key gate prevents two simultaneous callers from
         // issuing the same request; unrelated searches remain free to run in parallel.
         SearchGate gate;
+        int generation;
 
         lock (_found)
         {
             if (_found.TryGetValue(search, out var known))
                 return known;
+            generation = _generation;
             if (!_searchGates.TryGetValue(search, out gate!))
                 _searchGates[search] = gate = new SearchGate();
             gate.Users++;
@@ -155,9 +160,14 @@ public sealed class MetadataLookup(IMetadataProvider provider)
 
                 lock (_found)
                 {
-                    if (_found.Count >= 40)
-                        _found.Clear();
-                    _found[search] = found;
+                    // Forget() may have been called while the provider was working. Such an
+                    // older request may finish for its original caller, but must not refill cache.
+                    if (generation == _generation)
+                    {
+                        if (_found.Count >= 40)
+                            _found.Clear();
+                        _found[search] = found;
+                    }
                 }
 
                 return found;
