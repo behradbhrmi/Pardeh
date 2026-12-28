@@ -124,7 +124,7 @@ internal sealed class SkinPreview(
         catch (Exception ex)
         {
             log($"Skin preview load failed for {path}: {ex.Message}");
-            Dispatcher.UIThread.Post(() => Finish(path, null), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => Finish(key, path, maxDimension, null), DispatcherPriority.Background);
         }
     }
 
