@@ -248,7 +248,7 @@ internal sealed class SkinPreview(
 
             // The chooser displays previews at roughly 34x66 or 72x46 DIPs. Rendering the entire
             // skin at its native 1,000-2,000px dimensions wastes most of the UI-thread time and
-            // memory bandwidth. Keep the aspect ratio, but cap the rasterized preview to 360px.
+            // memory bandwidth. Keep the aspect ratio, but cap the rasterized preview to the requested thumbnail size (360px for the desktop preview, 180px for mobile rows).
             // The skin layout and element coordinates remain unchanged; only the offscreen target
             // and its drawing transform are scaled down.
             var width = Math.Clamp((int)view.Root.Width, 1, 2000);
