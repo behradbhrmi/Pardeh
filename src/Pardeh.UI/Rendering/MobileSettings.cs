@@ -1024,7 +1024,7 @@ internal sealed partial class MobileSettingsView : UserControl
                     image.Source = bitmap;
                 thumbRequestPending = false;
                 Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
-            });
+            }, maxDimension: 180);
         }
 
         panel.AttachedToVisualTree += (_, _) => LoadNextThumb();
