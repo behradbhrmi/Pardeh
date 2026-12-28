@@ -30,6 +30,16 @@ public sealed class MetadataLookup(IMetadataProvider provider)
 
     private readonly Dictionary<MetadataSearch, IReadOnlyList<MetadataCandidate>> _found = [];
 
+    // Per-search gates coalesce overlapping requests without serialising unrelated searches.
+    // User counts are protected by _found so an entry is removed only after its last waiter leaves.
+    private readonly Dictionary<MetadataSearch, SearchGate> _searchGates = [];
+
+    private sealed class SearchGate
+    {
+        public readonly SemaphoreSlim Semaphore = new(1, 1);
+        public int Users;
+    }
+
     public IMetadataProvider Provider => provider;
 
     /// <summary>
@@ -116,23 +126,56 @@ public sealed class MetadataLookup(IMetadataProvider provider)
 
     private async Task<IReadOnlyList<MetadataCandidate>> Search(MetadataSearch search, CancellationToken cancel)
     {
-        // Kept while the app runs: asking the same thing twice is a request wasted. Failures are not kept.
+        // Successful results are cached. A per-key gate prevents two simultaneous callers from
+        // issuing the same request; unrelated searches remain free to run in parallel.
+        SearchGate gate;
+
         lock (_found)
         {
             if (_found.TryGetValue(search, out var known))
                 return known;
+            if (!_searchGates.TryGetValue(search, out gate!))
+                _searchGates[search] = gate = new SearchGate();
+            gate.Users++;
         }
 
-        var found = await provider.SearchAsync(search, cancel).ConfigureAwait(false);
-
-        lock (_found)
+        try
         {
-            if (_found.Count >= 40)
-                _found.Clear();
-            _found[search] = found;
-        }
+            await gate.Semaphore.WaitAsync(cancel).ConfigureAwait(false);
 
-        return found;
+            try
+            {
+                // A caller ahead of us may have populated the cache while we waited.
+                lock (_found)
+                    if (_found.TryGetValue(search, out var known))
+                        return known;
+
+                // Failed and cancelled requests are not cached. The next waiter can retry.
+                var found = await provider.SearchAsync(search, cancel).ConfigureAwait(false);
+
+                lock (_found)
+                {
+                    if (_found.Count >= 40)
+                        _found.Clear();
+                    _found[search] = found;
+                }
+
+                return found;
+            }
+            finally
+            {
+                gate.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            lock (_found)
+            {
+                gate.Users--;
+                if (gate.Users == 0)
+                    _searchGates.Remove(search);
+            }
+        }
     }
 
     /// <summary>Tries the steps in order and stops at the first with a match.</summary>
