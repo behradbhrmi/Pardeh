@@ -497,6 +497,30 @@ public sealed class MetadataLookupTests
     }
 
     [Fact]
+    public async Task Forget_during_a_search_prevents_the_old_result_from_refilling_the_cache()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var database = new Database(_ => [OnlineData.Candidate("Typed", "Words")])
+        {
+            Started = started,
+            Gate = release
+        };
+        var lookup = new MetadataLookup(database);
+        var song = OnlineData.Song();
+
+        var pending = lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+        await started.Task.WaitAsync(TestContext.Current.CancellationToken);
+        lookup.Forget();
+        release.SetResult();
+        await pending;
+
+        await lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, database.Searches.Count);
+    }
+
+    [Fact]
     public async Task Swapped_tags_are_found()
     {
         var database = new Database(s => s.Title == "Quiet River" && s.Artist == "Some Singer" ? [OnlineData.Candidate()] : []);
