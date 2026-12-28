@@ -541,10 +541,10 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
         return SkinPreviews.Get(key) is { } picture ? BitmapBridge.ToAvalonia(picture) : null;
     }
 
-    void ISettingsHost.RequestSkinPicture(string key, Action<Bitmap?> completed)
+    void ISettingsHost.RequestSkinPicture(string key, Action<Bitmap?> completed, int maxDimension = 360)
     {
         SkinPreviews.Request(key,
-            picture => completed(picture is null ? null : BitmapBridge.ToAvalonia(picture)));
+            picture => completed(picture is null ? null : BitmapBridge.ToAvalonia(picture)), maxDimension);
     }
 
     WindowStyle ISettingsHost.WindowStyle => CurrentWindowStyle;
