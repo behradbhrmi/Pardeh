@@ -313,6 +313,68 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Simultaneous_requests_for_the_same_track_share_one_provider_lookup()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new FakeLyricsProvider(_ => Synced("shared")) { Gate = gate.Task };
+        var service = Service([Source("a", null)], [provider], new LyricsOptions(Online: true));
+        var item = Track();
+
+        var first = service.GetAsync(item, TestContext.Current.CancellationToken);
+        while (provider.Queries.Count == 0)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        var second = service.GetAsync(item, TestContext.Current.CancellationToken);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+        gate.SetResult();
+
+        var results = await Task.WhenAll(first, second);
+        Assert.Same(results[0], results[1]);
+        Assert.Single(provider.Queries);
+    }
+
+    [Fact]
+    public async Task Cancelling_one_waiting_lookup_does_not_cancel_another_caller()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new FakeLyricsProvider(_ => Synced("survived")) { Gate = gate.Task };
+        var service = Service([Source("a", null)], [provider], new LyricsOptions(Online: true));
+        var item = Track();
+        using var cancelFirst = new CancellationTokenSource();
+
+        var first = service.GetAsync(item, cancelFirst.Token);
+        while (provider.Queries.Count == 0)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        var second = service.GetAsync(item, TestContext.Current.CancellationToken);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+        cancelFirst.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        gate.SetResult();
+        var result = await second;
+        Assert.Equal("survived", result!.Lines[0].Text);
+        Assert.Equal(2, provider.Queries.Count); // the cancelled provider call is retried by the surviving caller
+    }
+
+    [Fact]
+    public async Task Invalidating_during_a_lookup_prevents_the_old_result_from_refilling_the_cache()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new FakeLyricsProvider(_ => Synced("result")) { Gate = gate.Task };
+        var service = Service([Source("a", null)], [provider], new LyricsOptions(Online: true));
+        var item = Track();
+
+        var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
+        while (provider.Queries.Count == 0)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        service.Invalidate(item);
+        gate.SetResult();
+
+        Assert.NotNull(await pending);
+        Assert.NotNull(await service.GetAsync(item, TestContext.Current.CancellationToken));
+        Assert.Equal(2, provider.Queries.Count);
+    }
+
+    [Fact]
     public async Task An_already_cancelled_request_throws_without_reading()
     {
         var source = Source("a", Plain("x"));
