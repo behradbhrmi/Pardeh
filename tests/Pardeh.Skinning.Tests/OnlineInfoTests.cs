@@ -399,12 +399,19 @@ public sealed class MetadataLookupTests
     {
         public readonly List<MetadataSearch> Searches = [];
 
+        public TaskCompletionSource? Started { get; init; }
+
+        public TaskCompletionSource? Gate { get; init; }
+
         public string Name => "Test";
 
-        public Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearch search, CancellationToken cancel)
+        public async Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearch search, CancellationToken cancel)
         {
             Searches.Add(search);
-            return Task.FromResult(answer(search));
+            Started?.TrySetResult();
+            if (Gate is not null)
+                await Gate.Task.WaitAsync(cancel);
+            return answer(search);
         }
 
         public Task<CoverImage?> CoverAsync(MetadataRelease release, CancellationToken cancel, bool small = false) => Task.FromResult<CoverImage?>(null);
@@ -463,6 +470,54 @@ public sealed class MetadataLookupTests
 
         Assert.Equal(MatchLevel.Strong, Assert.Single(result.Matches).Level);
         Assert.Equal(["Wrong Words", "File Song"], database.Searches.Select(s => s.Title));
+    }
+
+    [Fact]
+    public async Task Simultaneous_identical_searches_share_one_provider_request()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var database = new Database(_ => [OnlineData.Candidate("Typed", "Words")])
+        {
+            Started = started,
+            Gate = release
+        };
+        var lookup = new MetadataLookup(database);
+        var song = OnlineData.Song();
+
+        var first = lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+        await started.Task.WaitAsync(TestContext.Current.CancellationToken);
+        var second = lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+
+        release.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(database.Searches);
+        Assert.Equal(results[0].Matches, results[1].Matches);
+    }
+
+    [Fact]
+    public async Task Forget_during_a_search_prevents_the_old_result_from_refilling_the_cache()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var database = new Database(_ => [OnlineData.Candidate("Typed", "Words")])
+        {
+            Started = started,
+            Gate = release
+        };
+        var lookup = new MetadataLookup(database);
+        var song = OnlineData.Song();
+
+        var pending = lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+        await started.Task.WaitAsync(TestContext.Current.CancellationToken);
+        lookup.Forget();
+        release.SetResult();
+        await pending;
+
+        await lookup.SearchAsync("Typed", "Words", song, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, database.Searches.Count);
     }
 
     [Fact]
