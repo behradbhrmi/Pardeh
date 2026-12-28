@@ -1008,16 +1008,21 @@ internal sealed partial class MobileSettingsView : UserControl
 
         // Render one thumbnail at a time. Completion drives the next request: no timer or repeated polling.
         var nextThumb = 0;
+        var thumbRequestPending = false;
         void LoadNextThumb()
         {
-            if (!panel.IsVisible || nextThumb >= thumbs.Count)
+            // Re-attaching the page must not start a second request while the previous preview
+            // is still rendering. Its completion will resume the queue.
+            if (!panel.IsVisible || thumbRequestPending || nextThumb >= thumbs.Count)
                 return;
 
             var (image, key) = thumbs[nextThumb++];
+            thumbRequestPending = true;
             _host.RequestSkinPicture(key, bitmap =>
             {
                 if (bitmap is not null)
                     image.Source = bitmap;
+                thumbRequestPending = false;
                 Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
             });
         }
