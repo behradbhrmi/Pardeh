@@ -920,7 +920,7 @@ internal sealed partial class MobileSettingsView : UserControl
         var entries = _host.SkinEntries().ToList();
         var current = _host.CurrentSkinEntry();
         var panel = new StackPanel();
-        var thumbs = new List<(Image Image, string Key, int Tries)>();
+        var thumbs = new List<(Image Image, string Key)>();
         var rows = new List<(string Key, Action<bool> Paint)>();
 
         Control SkinRow((string Key, string Name) entry)
@@ -939,7 +939,7 @@ internal sealed partial class MobileSettingsView : UserControl
                 ClipToBounds = true, Margin = new Thickness(portrait ? 33 : 14, 8, portrait ? 19 : 0, 8),
                 Background = Brush(Color.FromArgb(40, 128, 128, 128)), Child = picture
             };
-            thumbs.Add((picture, entry.Key, 0));
+            thumbs.Add((picture, entry.Key));
             var mark = Icon("M 4,10 L 8,14 L 16,5", _t.Accent, 22, 2.4, selected: true);
             var name = Text(entry.Name.Replace(" (full mode)", string.Empty), 16, _t.Ink);
             name.VerticalAlignment = VerticalAlignment.Center;
@@ -1002,26 +1002,32 @@ internal sealed partial class MobileSettingsView : UserControl
 
         panel.Children.Add(Card(ButtonRow("Add a skin...", _host.AddSkin, true)));
 
-        // Thumbnails one at a time (each is a full skin being drawn); a not-yet-ready one is asked for again.
-        var queue = new Queue<(Image Image, string Key, int Tries)>(thumbs);
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        timer.Tick += (_, _) =>
+        // Show the active look first; its preview is the one the user is most likely to need immediately.
+        thumbs.Sort((a, b) =>
+            (a.Key == current ? 0 : 1).CompareTo(b.Key == current ? 0 : 1));
+
+        // Render one thumbnail at a time. Completion drives the next request: no timer or repeated polling.
+        var nextThumb = 0;
+        var thumbRequestPending = false;
+        void LoadNextThumb()
         {
-            if (queue.Count == 0 || !panel.IsVisible)
-            {
-                timer.Stop();
-
+            // Re-attaching the page must not start a second request while the previous preview
+            // is still rendering. Its completion will resume the queue.
+            if (!panel.IsVisible || thumbRequestPending || nextThumb >= thumbs.Count)
                 return;
-            }
 
-            var (image, key, tries) = queue.Dequeue();
-            if (_host.SkinPicture(key) is { } bitmap)
-                image.Source = bitmap;
-            else if (tries < 12)
-                queue.Enqueue((image, key, tries + 1));
-        };
-        panel.AttachedToVisualTree += (_, _) => timer.Start();
-        panel.DetachedFromVisualTree += (_, _) => timer.Stop();
+            var (image, key) = thumbs[nextThumb++];
+            thumbRequestPending = true;
+            _host.RequestSkinPicture(key, bitmap =>
+            {
+                if (bitmap is not null)
+                    image.Source = bitmap;
+                thumbRequestPending = false;
+                Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
+            });
+        }
+
+        panel.AttachedToVisualTree += (_, _) => LoadNextThumb();
 
         return panel;
     }
