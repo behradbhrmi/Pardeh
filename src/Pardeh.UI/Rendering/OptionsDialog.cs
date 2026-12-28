@@ -57,7 +57,7 @@ internal interface ISettingsHost
     Bitmap? SkinPicture(string key);
 
     /// <summary>Requests a picture and calls back on the UI thread when its preview is ready.</summary>
-    void RequestSkinPicture(string key, Action<Bitmap?> completed)
+    void RequestSkinPicture(string key, Action<Bitmap?> completed, int maxDimension = 360)
     {
         completed(SkinPicture(key));
     }
