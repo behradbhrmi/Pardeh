@@ -476,17 +476,18 @@ public sealed class LyricsServiceTests : IDisposable
     [Theory]
     [InlineData("{\"version\":1,\"tracks\":null}")]
     [InlineData("{\"version\":1,\"tracks\":{}}")]
-    public async Task An_index_with_null_tracks_recovers_without_throwing(string json)
+    public async Task An_index_with_null_or_empty_tracks_recovers_without_throwing(string json)
     {
         var item = Track();
         var path = Path.Combine(_data, "lyrics");
         Directory.CreateDirectory(path);
         File.WriteAllText(Path.Combine(path, "index.json"), json);
 
-        var service = Service([]);
-        service.SetOffset(item, 125);
+        var key = LyricsTrackKey.From(item);
+        var store = new LyricsStore(path);
+        store.SetOffset(key, 125);
 
-        Assert.Equal(125, (await service.GetAsync(item, TestContext.Current.CancellationToken))?.OffsetMs);
+        Assert.Equal(125, store.GetOffset(key));
         Assert.Contains("OffsetMs", File.ReadAllText(Path.Combine(path, "index.json")));
     }
 
@@ -499,10 +500,11 @@ public sealed class LyricsServiceTests : IDisposable
         Directory.CreateDirectory(path);
         File.WriteAllText(Path.Combine(path, "index.json"), $"{{\"version\":1,\"tracks\":{{\"{hash}\":null}}}}");
 
-        var service = Service([]);
-        service.SetOffset(item, 125);
+        var key = LyricsTrackKey.From(item);
+        var store = new LyricsStore(path);
+        store.SetOffset(key, 125);
 
-        Assert.Equal(125, (await service.GetAsync(item, TestContext.Current.CancellationToken))?.OffsetMs);
+        Assert.Equal(125, store.GetOffset(key));
         Assert.Contains("OffsetMs", File.ReadAllText(Path.Combine(path, "index.json")));
     }
 
