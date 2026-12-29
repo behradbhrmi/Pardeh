@@ -137,7 +137,7 @@ public sealed class LyricsService
                 if (lyrics is null && options.Online)
                 {
                     onlineTried = true;
-                    lyrics = await LookupOnlineAsync(key, options, cancel).ConfigureAwait(false);
+                    lyrics = await LookupOnlineAsync(key, options, cancel, gate, generation).ConfigureAwait(false);
                 }
 
                 if (tab is not null)
@@ -279,7 +279,8 @@ public sealed class LyricsService
         return merged;
     }
 
-    private async Task<Lyrics?> LookupOnlineAsync(LyricsTrackKey key, LyricsOptions options, CancellationToken cancel)
+    private async Task<Lyrics?> LookupOnlineAsync(LyricsTrackKey key, LyricsOptions options, CancellationToken cancel,
+        LookupGate gate, long generation)
     {
         if (_providers.Count == 0 || string.IsNullOrWhiteSpace(key.Title) || string.IsNullOrWhiteSpace(key.Artist))
             return null; // without a title and an artist a search is guesswork: do not send anything
@@ -304,7 +305,15 @@ public sealed class LyricsService
                     continue;
                 found.Source = LyricsSources.Online;
                 if (options.SaveFetched)
-                    TrySaveFetched(key, found, provider.Name, now);
+                {
+                    // Invalidation must cover persistent fetched lyrics as well as the in-memory cache.
+                    // Serialize the generation check and disk write with Invalidate/InvalidateAll.
+                    lock (_lookupGateLock)
+                    {
+                        if (generation == Interlocked.Read(ref gate.Generation))
+                            TrySaveFetched(key, found, provider.Name, now);
+                    }
+                }
 
                 return found;
             }
