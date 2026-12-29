@@ -36,6 +36,10 @@ public sealed class LyricsService
 
     private readonly ConcurrentDictionary<string, Cached> _cache = new(StringComparer.Ordinal);
 
+    private readonly object _lookupGateLock = new();
+
+    private readonly Dictionary<string, LookupGate> _lookupGates = new(StringComparer.Ordinal);
+
     private readonly Func<LyricsOptions> _options;
 
     private readonly IReadOnlyList<ILyricsProvider> _providers;
@@ -102,35 +106,80 @@ public sealed class LyricsService
         if (_cache.TryGetValue(id, out var hit) && (hit.Lyrics is not null || hit.OnlineTried || !options.Online))
             return hit.Lyrics;
 
-        var key = LyricsTrackKey.From(item);
-        var (lyrics, sheet, tab) = await Task
-            .Run(
-                () => (LoadLocal(item, key, options, cancel), LoadChords(item, key, cancel),
-                    LoadTab(item, key, cancel)), cancel).ConfigureAwait(false);
-        lyrics = WithChordSheet(lyrics, sheet);
-        var onlineTried = false;
-
-        if (lyrics is null && options.Online)
+        // Only one lookup for a track may run at a time. Waiting callers re-check the cache after
+        // entering the gate, so they share the first caller's result rather than repeating I/O.
+        // Each caller owns only its wait: cancelling one waiter never cancels another caller's work.
+        LookupGate gate;
+        lock (_lookupGateLock)
         {
-            onlineTried = true;
-            lyrics = await LookupOnlineAsync(key, options, cancel).ConfigureAwait(false);
+            if (!_lookupGates.TryGetValue(id, out gate!))
+                _lookupGates[id] = gate = new LookupGate();
+            gate.Users++;
         }
 
-        if (tab is not null)
+        try
         {
-            lyrics ??= new Lyrics([], false) { Source = LyricsSources.TabFile };
-            lyrics.Tab = tab;
-        }
+            await gate.Semaphore.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                if (_cache.TryGetValue(id, out hit) && (hit.Lyrics is not null || hit.OnlineTried || !options.Online))
+                    return hit.Lyrics;
 
-        if (lyrics is not null && Store is not null)
+                var generation = Interlocked.Read(ref gate.Generation);
+                var key = LyricsTrackKey.From(item);
+                var (lyrics, sheet, tab) = await Task
+                    .Run(
+                        () => (LoadLocal(item, key, options, cancel), LoadChords(item, key, cancel),
+                            LoadTab(item, key, cancel)), cancel).ConfigureAwait(false);
+                lyrics = WithChordSheet(lyrics, sheet);
+                var onlineTried = false;
+
+                if (lyrics is null && options.Online)
+                {
+                    onlineTried = true;
+                    lyrics = await LookupOnlineAsync(key, options, cancel, gate, generation).ConfigureAwait(false);
+                }
+
+                if (tab is not null)
+                {
+                    lyrics ??= new Lyrics([], false) { Source = LyricsSources.TabFile };
+                    lyrics.Tab = tab;
+                }
+
+                if (lyrics is not null && Store is not null)
+                {
+                    lyrics.OffsetMs = Store.GetOffset(key);
+                    lyrics.Transpose = Store.GetTranspose(key);
+                }
+
+                // Invalidate/InvalidateAll may run while local or online I/O is in flight.
+                // Do not allow that older result to refill the cache after invalidation.
+                lock (_lookupGateLock)
+                {
+                    if (generation == Interlocked.Read(ref gate.Generation))
+                        Remember(id, new Cached(lyrics, onlineTried));
+                }
+
+                return lyrics;
+            }
+            finally
+            {
+                gate.Semaphore.Release();
+            }
+        }
+        finally
         {
-            lyrics.OffsetMs = Store.GetOffset(key);
-            lyrics.Transpose = Store.GetTranspose(key);
+            lock (_lookupGateLock)
+            {
+                gate.Users--;
+                if (gate.Users == 0 && _lookupGates.TryGetValue(id, out var current) &&
+                    ReferenceEquals(current, gate))
+                {
+                    _lookupGates.Remove(id);
+                    gate.Semaphore.Dispose();
+                }
+            }
         }
-
-        Remember(id, new Cached(lyrics, onlineTried));
-
-        return lyrics;
     }
 
     private void Remember(string id, Cached value)
@@ -230,7 +279,8 @@ public sealed class LyricsService
         return merged;
     }
 
-    private async Task<Lyrics?> LookupOnlineAsync(LyricsTrackKey key, LyricsOptions options, CancellationToken cancel)
+    private async Task<Lyrics?> LookupOnlineAsync(LyricsTrackKey key, LyricsOptions options, CancellationToken cancel,
+        LookupGate gate, long generation)
     {
         if (_providers.Count == 0 || string.IsNullOrWhiteSpace(key.Title) || string.IsNullOrWhiteSpace(key.Artist))
             return null; // without a title and an artist a search is guesswork: do not send anything
@@ -255,7 +305,15 @@ public sealed class LyricsService
                     continue;
                 found.Source = LyricsSources.Online;
                 if (options.SaveFetched)
-                    TrySaveFetched(key, found, provider.Name, now);
+                {
+                    // Invalidation must cover persistent fetched lyrics as well as the in-memory cache.
+                    // Serialize the generation check and disk write with Invalidate/InvalidateAll.
+                    lock (_lookupGateLock)
+                    {
+                        if (generation == Interlocked.Read(ref gate.Generation))
+                            TrySaveFetched(key, found, provider.Name, now);
+                    }
+                }
 
                 return found;
             }
@@ -294,6 +352,7 @@ public sealed class LyricsService
     {
         if (Store is null)
             return;
+        Invalidate(item);
         Store.SaveOverride(LyricsTrackKey.From(item), lyrics);
         lyrics.Source = LyricsSources.Override;
         Remember(CacheKey(item), new Cached(lyrics, false));
@@ -369,13 +428,29 @@ public sealed class LyricsService
     /// <summary>Forgets what is remembered in memory for the track (call after a lyrics file was added next to it).</summary>
     public void Invalidate(MediaItem item)
     {
-        _cache.TryRemove(CacheKey(item), out _);
+        var id = CacheKey(item);
+        _cache.TryRemove(id, out _);
+        lock (_lookupGateLock)
+            if (_lookupGates.TryGetValue(id, out var gate))
+                Interlocked.Increment(ref gate.Generation);
     }
 
     /// <summary>Forgets everything remembered in memory.</summary>
     public void InvalidateAll()
     {
         _cache.Clear();
+        lock (_lookupGateLock)
+            foreach (var gate in _lookupGates.Values)
+                Interlocked.Increment(ref gate.Generation);
+    }
+
+    private sealed class LookupGate
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+
+        public int Users { get; set; }
+
+        public long Generation;
     }
 
     private sealed record Cached(Lyrics? Lyrics, bool OnlineTried);
