@@ -129,16 +129,18 @@ public sealed class LyricsStore
         }
     }
 
-    private void SaveIndex()
+    private bool SaveIndex()
     {
         try
         {
             Directory.CreateDirectory(Folder);
             WriteAtomic(IndexPath,
                 Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new IndexFile { Tracks = Index }, Json)));
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            return false;
         }
     }
 
@@ -515,8 +517,8 @@ public sealed class LyricsStore
 
             Tidy(to);
             Tidy(from);
-            SaveIndex();
-            if (!keepOld)
+            var indexSaved = SaveIndex();
+            if (indexSaved && !keepOld)
                 foreach (var file in moved)
                     DeleteFile(file); // only after the index points at the copies
         }
@@ -569,9 +571,10 @@ public sealed class LyricsStore
             if (pieces.HasFlag(LyricsPieces.Transpose) && target.Transpose == source.Transpose)
                 target.Transpose = 0;
             Tidy(to);
-            SaveIndex();
-            foreach (var file in dropped)
-                DeleteFile(file);
+            var indexSaved = SaveIndex();
+            if (indexSaved)
+                foreach (var file in dropped)
+                    DeleteFile(file);
         }
     }
 

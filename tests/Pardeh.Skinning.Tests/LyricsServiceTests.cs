@@ -536,4 +536,43 @@ public sealed class LyricsServiceTests : IDisposable
         Assert.Null(store.GetFetched(LyricsTrackKey.From(item)));
         Assert.NotNull(store.GetOverride(LyricsTrackKey.From(other)));
     }
+    [Fact]
+    public void A_move_transfer_keeps_the_source_file_when_the_index_cannot_be_saved()
+    {
+        var path = Path.Combine(_data, "transfer-failure");
+        var store = new LyricsStore(path);
+        var from = new LyricsTrackKey("Original", "Artist", "Album", 200);
+        var to = new LyricsTrackKey("Renamed", "Artist", "Album", 200);
+        store.SaveOverride(from, Plain("keep me"));
+        Assert.NotNull(store.GetOverride(from));
+
+        // Force the atomic index replacement to fail after the in-memory index has been loaded.
+        File.Delete(Path.Combine(path, "index.json"));
+        Directory.CreateDirectory(Path.Combine(path, "index.json"));
+
+        store.Transfer(from, to, LyricsPieces.Own, keepOld: false);
+
+        Assert.True(File.Exists(Path.Combine(path, from.Hash + ".txt")));
+    }
+
+    [Fact]
+    public void Withdrawing_a_transfer_keeps_the_destination_file_when_the_index_cannot_be_saved()
+    {
+        var path = Path.Combine(_data, "withdraw-failure");
+        var store = new LyricsStore(path);
+        var from = new LyricsTrackKey("Original", "Artist", "Album", 200);
+        var to = new LyricsTrackKey("Renamed", "Artist", "Album", 200);
+        store.SaveOverride(from, Plain("keep me"));
+        store.Transfer(from, to, LyricsPieces.Own, keepOld: true);
+        Assert.True(File.Exists(Path.Combine(path, to.Hash + ".txt")));
+
+        // Force the atomic index replacement to fail after both entries are in memory.
+        File.Delete(Path.Combine(path, "index.json"));
+        Directory.CreateDirectory(Path.Combine(path, "index.json"));
+
+        store.Withdraw(from, to, LyricsPieces.Own);
+
+        Assert.True(File.Exists(Path.Combine(path, to.Hash + ".txt")));
+    }
+
 }
