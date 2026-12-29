@@ -114,8 +114,11 @@ public sealed class LyricsStore
             try
             {
                 if (File.Exists(IndexPath) &&
-                    JsonSerializer.Deserialize<IndexFile>(File.ReadAllText(IndexPath, Encoding.UTF8)) is { } file)
-                    _index = new Dictionary<string, LyricsIndexEntry>(file.Tracks, StringComparer.Ordinal);
+                    JsonSerializer.Deserialize<IndexFile>(File.ReadAllText(IndexPath, Encoding.UTF8)) is
+                        { Tracks: { } tracks })
+                    _index = tracks
+                        .Where(pair => pair.Value is not null)
+                        .ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
