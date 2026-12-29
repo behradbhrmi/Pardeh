@@ -476,7 +476,7 @@ public sealed class LyricsServiceTests : IDisposable
     [Theory]
     [InlineData("{\"version\":1,\"tracks\":null}")]
     [InlineData("{\"version\":1,\"tracks\":{}}")]
-    public async Task An_index_with_null_or_empty_tracks_recovers_without_throwing(string json)
+    public void An_index_with_null_or_empty_tracks_recovers_without_throwing(string json)
     {
         var item = Track();
         var path = Path.Combine(_data, "lyrics");
@@ -492,7 +492,7 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_index_with_a_null_track_entry_recovers_without_throwing()
+    public void An_index_with_a_null_track_entry_recovers_without_throwing()
     {
         var item = Track();
         var hash = LyricsTrackKey.From(item).Hash;
