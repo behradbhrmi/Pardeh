@@ -169,6 +169,32 @@ public sealed class LyricsStore
             Index.Remove(key.Hash);
     }
 
+    // SaveIndex serializes the live dictionary. Keep a deep snapshot so a failed
+    // write cannot leave later operations working from state that was never persisted.
+    private Dictionary<string, LyricsIndexEntry> SnapshotIndex()
+    {
+        return Index.ToDictionary(pair => pair.Key, pair => new LyricsIndexEntry
+        {
+            Title = pair.Value.Title,
+            Artist = pair.Value.Artist,
+            Album = pair.Value.Album,
+            DurationSeconds = pair.Value.DurationSeconds,
+            OffsetMs = pair.Value.OffsetMs,
+            OverrideFile = pair.Value.OverrideFile,
+            FetchedFile = pair.Value.FetchedFile,
+            Provider = pair.Value.Provider,
+            FetchedUtc = pair.Value.FetchedUtc,
+            NotFoundUtc = pair.Value.NotFoundUtc,
+            ChordsFile = pair.Value.ChordsFile,
+            Transpose = pair.Value.Transpose
+        }, StringComparer.Ordinal);
+    }
+
+    private void RestoreIndex(Dictionary<string, LyricsIndexEntry> snapshot)
+    {
+        _index = snapshot;
+    }
+
     private static string FileFor(string hash, Lyrics lyrics)
     {
         return hash + (lyrics.Synced ? ".lrc" : ".txt");
@@ -238,11 +264,16 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry) || entry.OverrideFile is not { } name)
                 return false;
-            DeleteFile(Path.Combine(Folder, name));
+            var snapshot = SnapshotIndex();
             entry.OverrideFile = null;
             Tidy(key);
-            SaveIndex();
+            if (!SaveIndex())
+            {
+                RestoreIndex(snapshot);
+                return false;
+            }
 
+            DeleteFile(Path.Combine(Folder, name));
             return true;
         }
     }
@@ -291,11 +322,16 @@ public sealed class LyricsStore
         {
             if (!Index.TryGetValue(key.Hash, out var entry) || entry.ChordsFile is not { } name)
                 return false;
-            DeleteFile(Path.Combine(Folder, name));
+            var snapshot = SnapshotIndex();
             entry.ChordsFile = null;
             Tidy(key);
-            SaveIndex();
+            if (!SaveIndex())
+            {
+                RestoreIndex(snapshot);
+                return false;
+            }
 
+            DeleteFile(Path.Combine(Folder, name));
             return true;
         }
     }
@@ -358,23 +394,30 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            var count = 0;
+            var snapshot = SnapshotIndex();
+            var files = new List<string>();
 
             foreach (var (hash, entry) in Index.ToList())
             {
                 if (entry.OverrideFile is not { } name)
                     continue;
-                DeleteFile(Path.Combine(Folder, name));
+                files.Add(Path.Combine(Folder, name));
                 entry.OverrideFile = null;
-                count++;
                 if (entry.IsEmpty)
                     Index.Remove(hash);
             }
 
-            if (count > 0)
-                SaveIndex();
+            if (files.Count == 0)
+                return 0;
+            if (!SaveIndex())
+            {
+                RestoreIndex(snapshot);
+                return 0;
+            }
 
-            return count;
+            foreach (var file in files)
+                DeleteFile(file);
+            return files.Count;
         }
     }
 
@@ -383,14 +426,11 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            try
-            {
-                if (Directory.Exists(OnlineFolder))
-                    Directory.Delete(OnlineFolder, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            var snapshot = SnapshotIndex();
+            var files = Index.Values
+                .Where(entry => entry.FetchedFile is not null)
+                .Select(entry => Path.Combine(OnlineFolder, entry.FetchedFile!))
+                .ToList();
 
             foreach (var (hash, entry) in Index.ToList())
             {
@@ -402,7 +442,23 @@ public sealed class LyricsStore
                     Index.Remove(hash);
             }
 
-            SaveIndex();
+            if (!SaveIndex())
+            {
+                RestoreIndex(snapshot);
+                return;
+            }
+
+            foreach (var file in files)
+                DeleteFile(file);
+            try
+            {
+                if (Directory.Exists(OnlineFolder) && !Directory.EnumerateFileSystemEntries(OnlineFolder).Any())
+                    Directory.Delete(OnlineFolder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Orphaned cache files are harmless; the index no longer references them.
+            }
         }
     }
 
