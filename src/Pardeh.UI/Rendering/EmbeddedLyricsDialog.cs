@@ -35,8 +35,6 @@ internal static class EmbeddedLyricsDialog
                 Text = field.Value,
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 MinHeight = 96,
                 MaxHeight = 170
             };
