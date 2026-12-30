@@ -64,9 +64,7 @@ public sealed class MobilePlaylistThemeFamilyTests
         var package = Assert.IsType<SkinPackage>(build.Invoke(null, [key]));
         var script = package.ReadText("phone.js")!;
         var layout = package.ReadText("phone.wms")!;
-        Assert.Contains($"var g_minimap = {minimap.ToString().ToLowerInvariant()};", script);
-        Assert.Contains($"var g_combined = {combined.ToString().ToLowerInvariant()};", script);
-        Assert.Contains($"var g_compact = {compact.ToString().ToLowerInvariant()};", script);
+        Assert.Contains($"var g_minimap = {minimap.ToString().ToLowerInvariant()}, g_combined = {combined.ToString().ToLowerInvariant()}, g_compact = {compact.ToString().ToLowerInvariant()};", script);
         Assert.Contains("function ToggleList()", script);
         Assert.Contains("paneQueue", layout);
         Assert.Contains("queueList", layout);
