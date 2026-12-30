@@ -129,7 +129,7 @@ public sealed record TagFields
             Copyright = Text(Copyright, change.Copyright),
             Pictures = List(Pictures, change.Pictures),
             Texts = change.Texts?.Where(t => t.Value != TextOf(t.Id)).ToArray() is { Length: > 0 } texts ? texts : null,
-            EmbeddedLyrics = change.EmbeddedLyrics?.Where(t => t != EmbeddedLyricsOf(t.Id)).ToArray() is { Length: > 0 } lyrics ? lyrics : null
+            EmbeddedLyrics = change.EmbeddedLyrics?.Where(t => t.Value != (EmbeddedLyricsOf(t.Id)?.Value ?? string.Empty)).ToArray() is { Length: > 0 } lyrics ? lyrics : null
         };
     }
 
