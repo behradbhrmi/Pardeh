@@ -328,7 +328,12 @@ public sealed class LyricsService
         }
 
         if (!failed)
-            Store?.MarkNotFound(key, now);
+        {
+            // A lookup invalidated while it was in flight must not restore a stale negative result.
+            lock (_lookupGateLock)
+                if (generation == Interlocked.Read(ref gate.Generation))
+                    Store?.MarkNotFound(key, now);
+        }
 
         return null;
     }
