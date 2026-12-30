@@ -411,7 +411,7 @@ public sealed class LyricsStore
             var snapshot = SnapshotIndex();
             var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.FetchedFile : null;
             var extension = lyrics.Synced ? ".lrc" : ".txt";
-            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
+            var name = oldName is null ? key.Hash + extension : key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
             var path = Path.Combine(OnlineFolder, name);
             Directory.CreateDirectory(OnlineFolder);
             try
