@@ -258,7 +258,7 @@ internal static partial class PhoneSkin
     public static readonly string[] Keys =
     [
         "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone", "glass-phone",
-        "winamp-phone", "groove-phone",
+        "winamp-phone", "winamp-plus-phone", "groove-phone",
         "wm6-phone", "metro-phone", "zune-phone", "kin-phone", "blades-phone", "xbox-phone", "walkman-phone"
     ]; // the last line: PhoneSkin.Retro*.cs
 
@@ -484,6 +484,9 @@ internal static partial class PhoneSkin
             "luna-plus-phone" => Pal("luna-phone") is { } luna
                 ? luna with { Key = key, Name = "Luna Phone Plus", Plus = true }
                 : null,
+            "winamp-plus-phone" => Pal("winamp-phone") is { } winamp
+                ? winamp with { Key = key, Name = "Winamp Plus", Plus = true }
+                : null,
             _ => Retro(key)?.Palette
         };
     }
@@ -518,6 +521,8 @@ internal static partial class PhoneSkin
         }
 
         AddLookArt(files, p);
+        if (p.Key == "winamp-plus-phone")
+            AddWinampPlusArt(files, p);
 
         var layout = Layout(p);
         if (HasArt(p))
