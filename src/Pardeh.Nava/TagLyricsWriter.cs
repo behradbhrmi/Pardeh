@@ -52,6 +52,9 @@ internal static class TagLyricsWriter
             return new TagLyricsField($"xiph:{key}:{index}", value, lyrics.Synced);
         }
 
+        if (!string.IsNullOrWhiteSpace(file.Tag.Lyrics))
+            throw new TagEditException("This file already has embedded lyrics; review the existing field before replacing it.");
+
         return new TagLyricsField("tag:lyrics", value, lyrics.Synced);
     }
 
