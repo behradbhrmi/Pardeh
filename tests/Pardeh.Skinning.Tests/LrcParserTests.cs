@@ -9,6 +9,7 @@
 // ====================================================
 
 using System.Globalization;
+using System.Text;
 using Pardeh.Core.LyricsKit;
 
 namespace Pardeh.Skinning.Tests;
@@ -16,6 +17,17 @@ namespace Pardeh.Skinning.Tests;
 public sealed class LrcParserTests
 {
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    [Fact]
+    public void The_input_limit_is_measured_in_utf8_bytes_for_unicode_text()
+    {
+        var text = string.Join("\n", Enumerable.Repeat(new string('ع', 900), 700));
+
+        var lyrics = LrcParser.Parse(text)!;
+
+        Assert.True(lyrics.Lines.Sum(line => Encoding.UTF8.GetByteCount(line.Text)) <= LyricsLimits.MaxBytes);
+        Assert.True(lyrics.Lines.Count < 700);
+    }
 
     [Fact]
     public void Reads_centisecond_stamps()
