@@ -293,7 +293,7 @@ internal sealed partial class PlayerView
             var saved = SidecarLyricsWriter.Save(item.Source, current, overwrite);
             ShowMessage(contentUri ? "Lyrics saved beside the song." : "Lyrics saved: " + Path.GetFileName(saved));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException)
         {
             ShowMessage("The lyrics could not be saved: " + ex.Message);
         }
