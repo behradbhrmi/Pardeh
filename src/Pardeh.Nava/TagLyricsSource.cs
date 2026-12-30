@@ -95,8 +95,7 @@ public sealed class TagLyricsSource : ILyricsSource
                     // Also recognise custom descriptions whose value is itself valid LRC/plain lyrics.
                     if (UserTextKind(description) == 0 &&
                         !description.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) &&
-                        !description.Contains("LRC", StringComparison.OrdinalIgnoreCase) &&
-                        FromText(value) is null)
+                        !description.Contains("LRC", StringComparison.OrdinalIgnoreCase))
                         continue;
                     fields.Add(new EmbeddedLyricsField($"id3v2:TXXX:{frame.Description}:{index++}", value,
                         FromText(value)?.Synced == true));
