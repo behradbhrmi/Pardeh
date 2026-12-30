@@ -1,0 +1,58 @@
+// ====================================================
+// 
+// > Solution: Pardeh
+// 
+// > Project: Pardeh.Skinning.Tests
+// 
+// > FileName: MobilePlaylistThemeFamilyTests.cs
+// 
+// ====================================================
+
+using System.Reflection;
+using Pardeh.Skinning.Model;
+
+namespace Pardeh.Skinning.Tests;
+
+public sealed class MobilePlaylistThemeFamilyTests
+{
+    [Theory]
+    [InlineData("fluent-minimap-phone", true, false, "132")]
+    [InlineData("ember-panel-phone", false, false, null)]
+    [InlineData("zune-combined-phone", false, true, "88")]
+    [InlineData("winamp-combined-phone", false, true, "88")]
+    [InlineData("wm6-minimap-phone", true, false, "132")]
+    public void Playlist_editions_keep_the_parent_palette_and_generate_the_requested_mode(
+        string key, bool minimap, bool combined, string? compactHeight)
+    {
+        var type = Assembly.Load("Pardeh.UI").GetType("Pardeh.UI.FullMode.PhoneSkin", throwOnError: true)!;
+        var isPhoneKey = type.GetMethod("IsPhoneKey", BindingFlags.Public | BindingFlags.Static)!;
+        var backdrop = type.GetMethod("Backdrop", BindingFlags.Public | BindingFlags.Static)!;
+        var build = type.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        var stem = key[..key.IndexOf('-', StringComparison.Ordinal)];
+        var parent = stem + "-phone";
+
+        Assert.True((bool)isPhoneKey.Invoke(null, [key])!);
+        Assert.Equal(backdrop.Invoke(null, [parent]), backdrop.Invoke(null, [key]));
+
+        var package = Assert.IsType<SkinPackage>(build.Invoke(null, [key]));
+        var script = package.ReadText("phone.js")!;
+        Assert.Contains($"var g_minimap = {minimap.ToString().ToLowerInvariant()};", script);
+        Assert.Contains($"var g_combined = {combined.ToString().ToLowerInvariant()};", script);
+
+        if (compactHeight is not null)
+            Assert.Contains($"Math.min({compactHeight}, Math.max(44, room))", script);
+        else
+            Assert.Contains("g_combined && !g_exp", script);
+    }
+
+    [Fact]
+    public void Legacy_Luna_Plus_and_Winamp_Plus_remain_registered()
+    {
+        var type = Assembly.Load("Pardeh.UI").GetType("Pardeh.UI.FullMode.PhoneSkin", throwOnError: true)!;
+        var isPhoneKey = type.GetMethod("IsPhoneKey", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.True((bool)isPhoneKey.Invoke(null, ["luna-plus-phone"])!);
+        Assert.True((bool)isPhoneKey.Invoke(null, ["winamp-plus-phone"])!);
+        Assert.True((bool)isPhoneKey.Invoke(null, ["luna-panel-phone"])!);
+    }
+}
