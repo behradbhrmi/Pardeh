@@ -104,6 +104,39 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
         Assert.Contains("[00:04.50]", now.Value);
     }
 
+
+    [Fact]
+    public void Edits_a_custom_lyrics_credit_frame_without_touching_other_TXXX_frames()
+    {
+        var path = Make("custom.mp3", "libmp3lame", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            UserTextInformationFrame.Get(id3, "SYNCEDLYRICS", true).Text = ["[00:01.00]keep synced lyrics"];
+            UserTextInformationFrame.Get(id3, "Lyrics source", true).Text = ["old credit"];
+            UserTextInformationFrame.Get(id3, "custom_note", true).Text = ["keep note"];
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "custom.mp3");
+        var target = Assert.Single(before.EmbeddedLyrics!.Where(f =>
+            f.Id.StartsWith("id3v2:TXXX:Lyrics source:", StringComparison.Ordinal)));
+        editor.Edit(path, "custom.mp3", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = "new credit" }]
+        });
+
+        var now = editor.Read(path, "custom.mp3");
+        Assert.Contains(now.EmbeddedLyrics!, f => f.Id == target.Id && f.Value == "new credit");
+        Assert.Contains(now.EmbeddedLyrics!, f => f.Id.StartsWith("id3v2:TXXX:SYNCEDLYRICS:", StringComparison.Ordinal) &&
+                                                 f.Value.Contains("[00:01.00]", StringComparison.Ordinal));
+        using var after = TagLib.File.Create(path);
+        var saved = (TagLib.Id3v2.Tag)after.GetTag(TagLib.TagTypes.Id3v2);
+        Assert.Contains(saved.GetFrames<UserTextInformationFrame>(),
+            f => f.Description == "custom_note" && f.Text.Contains("keep note"));
+    }
+
     [Fact]
     public void Edits_one_Vorbis_lyrics_value_and_preserves_its_sibling_value()
     {
