@@ -13,6 +13,7 @@ using TagLib;
 using TagLib.Id3v2;
 using TagLib.Ogg;
 using File = TagLib.File;
+using Tag = TagLib.Id3v2.Tag;
 
 namespace Pardeh.Nava;
 
