@@ -1084,8 +1084,8 @@ internal static partial class PhoneSkin
         public bool Dark { get; init; } // retro looks with dark library lists
 
         public bool Modern =>
-            Fluent || Key is "fluent-phone" or "ember-phone" or "horizon-phone" or "winamp-phone"
-                or "groove-phone"; // Fluent icons; the others use the vintage pictorial set
+            Fluent || BaseKey is "fluent-phone" or "ember-phone" or "horizon-phone" or "winamp-phone"
+                or "groove-phone"; // Playlist editions inherit their parent's icon family.
 
         public string BaseKey => Key switch
         {
