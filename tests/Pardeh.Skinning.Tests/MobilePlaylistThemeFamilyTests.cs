@@ -45,6 +45,33 @@ public sealed class MobilePlaylistThemeFamilyTests
             Assert.Contains("g_combined && !g_exp", script);
     }
 
+
+    [Theory]
+    [InlineData("glass-minimap-phone", true, false, true)]
+    [InlineData("glass-panel-phone", false, false, false)]
+    [InlineData("glass-combined-phone", false, true, true)]
+    public void Glass_playlist_editions_keep_the_glass_queue_and_full_playlist_page(
+        string key, bool minimap, bool combined, bool compact)
+    {
+        var type = Assembly.Load("Pardeh.UI").GetType("Pardeh.UI.FullMode.PhoneSkin", throwOnError: true)!;
+        var isPhoneKey = type.GetMethod("IsPhoneKey", BindingFlags.Public | BindingFlags.Static)!;
+        var backdrop = type.GetMethod("Backdrop", BindingFlags.Public | BindingFlags.Static)!;
+        var build = type.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.True((bool)isPhoneKey.Invoke(null, [key])!);
+        Assert.Equal(backdrop.Invoke(null, ["glass-phone"]), backdrop.Invoke(null, [key]));
+
+        var package = Assert.IsType<SkinPackage>(build.Invoke(null, [key]));
+        var script = package.ReadText("phone.js")!;
+        var layout = package.ReadText("phone.wms")!;
+        Assert.Contains($"var g_minimap = {minimap.ToString().ToLowerInvariant()};", script);
+        Assert.Contains($"var g_combined = {combined.ToString().ToLowerInvariant()};", script);
+        Assert.Contains($"var g_compact = {compact.ToString().ToLowerInvariant()};", script);
+        Assert.Contains("function ToggleList()", script);
+        Assert.Contains("paneQueue", layout);
+        Assert.Contains("queueList", layout);
+    }
+
     [Fact]
     public void Legacy_Luna_Plus_and_Winamp_Plus_remain_registered()
     {
