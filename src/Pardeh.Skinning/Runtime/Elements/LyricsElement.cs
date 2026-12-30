@@ -913,6 +913,8 @@ public sealed class LyricsElement(SkinView view, SkinNode node, SkinElement? par
             items.Add(("Reset timing", "resettiming"));
         if (feed?.Current is { Source: LyricsSources.Override })
             items.Add(("Delete my lyrics", "delete"));
+        if (feed?.Current is { HasText: true })
+            items.Add(("Save lyrics next to song...", "save"));
         items.Add(("Refresh", "refresh"));
 
         return items;
