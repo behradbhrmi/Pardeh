@@ -913,8 +913,12 @@ public sealed class LyricsElement(SkinView view, SkinNode node, SkinElement? par
             items.Add(("Reset timing", "resettiming"));
         if (feed?.Current is { Source: LyricsSources.Override })
             items.Add(("Delete my lyrics", "delete"));
-        if (feed?.Current is { HasText: true })
+        if (feed?.Current is { HasText: true } current)
+        {
             items.Add(("Save lyrics next to song...", "save"));
+            if (current.Source is not (LyricsSources.ChordFile or LyricsSources.OwnChords or LyricsSources.TabFile))
+                items.Add(("Embed lyrics in audio file...", "embed"));
+        }
         items.Add(("Refresh", "refresh"));
 
         return items;

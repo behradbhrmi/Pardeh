@@ -31,6 +31,16 @@ public sealed class TagEditor : ITagEditor
     /// <summary>The digest of the sound and picture data (tests replace it). Null result: not available for this file.</summary>
     public Func<string, string?> Digest { get; init; } = AudioDigest.Compute;
 
+    /// <summary>Chooses a new, non-overwriting embedded lyrics field for the file's native tag format.</summary>
+    public TagLyricsField NewEmbeddedLyricsField(string path, string name, string text)
+    {
+        return Guard(() =>
+        {
+            using var file = Open(path, name);
+            return TagLyricsWriter.NewField(file, name, text);
+        });
+    }
+
     public TagFields Read(string path, string name)
     {
         return Guard(() =>
@@ -355,6 +365,10 @@ public sealed class TagEditor : ITagEditor
             expected[id] = byId.TryGetValue(original.Id, out edit) ? edit.Value : original.Value;
         }
 
+        var originalIds = (before.EmbeddedLyrics ?? []).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var added in changes.Where(f => !originalIds.Contains(f.Id) && f.Value.Length > 0))
+            expected[added.Id] = added.Value;
+
         var actual = (read.EmbeddedLyrics ?? []).ToDictionary(f => f.Id, f => f.Value, StringComparer.Ordinal);
         return expected.Count == actual.Count && expected.All(pair =>
             actual.TryGetValue(pair.Key, out var value) && LyricsValuesEqual(pair.Key, pair.Value, value));
@@ -514,7 +528,8 @@ public sealed class TagEditor : ITagEditor
                     if (field.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
                     {
                         var frame = id3.GetFrames<SynchronisedLyricsFrame>()
-                            .FirstOrDefault(f => TagLyricsSource.ToLrc(f) == field.Value &&
+                            .FirstOrDefault(f => LyricsValuesEqual(field.Id, field.Value,
+                                                 TagLyricsSource.ToLrc(f) ?? string.Empty) &&
                                                  !selectedLyricsFrames.Contains(f));
                         if (frame is not null) selectedLyricsFrames.Add(frame);
                     }
@@ -528,7 +543,8 @@ public sealed class TagEditor : ITagEditor
                             var language = rest[..first];
                             var description = rest[(first + 1)..last];
                             var frame = id3.GetFrames<UnsynchronisedLyricsFrame>().FirstOrDefault(f =>
-                                f.Language == language && f.Description == description && f.Text == field.Value &&
+                                f.Language == language && string.Equals(f.Description ?? string.Empty, description, StringComparison.Ordinal) &&
+                                f.Text == field.Value &&
                                 !selectedLyricsFrames.Contains(f));
                             if (frame is not null) selectedLyricsFrames.Add(frame);
                         }
@@ -541,7 +557,8 @@ public sealed class TagEditor : ITagEditor
                         {
                             var description = rest[..last];
                             var frame = id3.GetFrames<UserTextInformationFrame>().FirstOrDefault(f =>
-                                f.Description == description && string.Join("\n", f.Text) == field.Value &&
+                                string.Equals(f.Description ?? string.Empty, description, StringComparison.Ordinal) &&
+                                string.Join("\n", f.Text) == field.Value &&
                                 !selectedLyricsFrames.Contains(f));
                             if (frame is not null) selectedLyricsFrames.Add(frame);
                         }

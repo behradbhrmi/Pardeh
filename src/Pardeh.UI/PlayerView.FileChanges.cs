@@ -12,6 +12,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using Pardeh.Core.Changes;
 using Pardeh.Core.Library;
+using Pardeh.Core.LyricsKit;
 using Pardeh.Nava;
 using Pardeh.UI.Menus;
 using Pardeh.UI.Rendering;
@@ -128,6 +129,127 @@ internal sealed partial class PlayerView
                     : "Some of these songs are playing. Stop them for a moment to make the change?",
                 "Continue", "Not now")
         };
+    }
+
+    /// <summary>Embeds the displayed lyrics as a new native tag field without replacing existing lyrics.</summary>
+    private async Task EmbedLyricsInSong()
+    {
+        if (_lyrics.Item is not { } item || _lyrics.Current is not { HasText: true } current)
+        {
+            ShowMessage("There are no lyrics to embed for this song.");
+
+            return;
+        }
+
+        if (current.Source is LyricsSources.ChordFile or LyricsSources.OwnChords or LyricsSources.TabFile)
+        {
+            ShowMessage("Chord sheets and guitar tabs are not embedded as song lyrics.");
+
+            return;
+        }
+
+        if (_changes is not { } changes)
+        {
+            ShowMessage("Safe file changes are not available right now.");
+
+            return;
+        }
+
+        if (MediaSources.IsContent(item.Source))
+        {
+            ShowMessage("Embedded tag editing is not available for Android document URIs yet. You can save a sidecar beside the song instead.");
+
+            return;
+        }
+
+        if (item.Source.Contains("://", StringComparison.Ordinal))
+        {
+            ShowMessage("Lyrics can only be embedded in a local audio file.");
+
+            return;
+        }
+
+        if (changes.WhyUnchangeable(item.Source) is { } why)
+        {
+            ShowMessage("This file cannot be changed. " + why);
+
+            return;
+        }
+
+        try
+        {
+            var name = MediaSources.DisplayName(item.Source);
+            var currentTags = await changes.ReadTagsAsync(item.Source);
+            if ((currentTags.EmbeddedLyrics ?? []).Any(IsEmbeddedLyricsPayload))
+            {
+                ShowMessage("This file already contains embedded lyrics. Use Edit Info > Embedded lyrics to review or replace an individual field; this action will not overwrite existing lyrics.");
+
+                return;
+            }
+
+            var text = current.Synced ? current.ToLrc(false) : current.ToPlainText();
+            var field = new TagEditor().NewEmbeddedLyricsField(item.Source, name, text);
+            var result = await changes.ApplyAsync("Embed lyrics: " + name,
+                [ChangeRequest.EditTags(item.Source, new TagFields { EmbeddedLyrics = [field] })],
+                AskBeforeInterrupting());
+            if (result.Results.Count == 0)
+                return;
+            var outcome = result.Results[0];
+
+            switch (outcome.Status)
+            {
+                case ResultStatus.Done when Shell is null && result.BatchId is { } batch:
+                    if (!await AskInView("Lyrics embedded", outcome.Message ?? "The lyrics were saved in the audio file.",
+                            "OK", "Undo", true))
+                        await Undo(batch);
+                    break;
+                case ResultStatus.Done or ResultStatus.Unchanged:
+                    ShowMessage(outcome.Message ?? "The lyrics were saved in the audio file.");
+                    break;
+                case ResultStatus.Deferred:
+                    ShowMessage("Nothing was changed: the song is playing.");
+                    break;
+                default:
+                    ShowMessage("The lyrics could not be embedded. " + outcome.Message);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagEditException
+                                       or NotSupportedException or ArgumentException)
+        {
+            ShowMessage("The lyrics could not be embedded. " + ex.Message);
+        }
+    }
+
+    private static bool IsEmbeddedLyricsPayload(TagLyricsField field)
+    {
+        var id = field.Id;
+        if (id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal) ||
+            id.StartsWith("id3v2:USLT:", StringComparison.Ordinal) || id == "tag:lyrics")
+            return true;
+
+        string description;
+        if (id.StartsWith("id3v2:TXXX:", StringComparison.Ordinal))
+        {
+            var rest = id["id3v2:TXXX:".Length..];
+            var last = rest.LastIndexOf(':');
+            description = last >= 0 ? rest[..last] : rest;
+        }
+        else if (id.StartsWith("xiph:", StringComparison.Ordinal))
+        {
+            var rest = id["xiph:".Length..];
+            var last = rest.LastIndexOf(':');
+            description = last >= 0 ? rest[..last] : rest;
+        }
+        else
+            return false;
+
+        return (description.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) ||
+                description.Equals("LRC", StringComparison.OrdinalIgnoreCase)) &&
+               !description.Contains("SOURCE", StringComparison.OrdinalIgnoreCase) &&
+               !description.Contains("CREDIT", StringComparison.OrdinalIgnoreCase) &&
+               !description.Contains("WEBSITE", StringComparison.OrdinalIgnoreCase) &&
+               !description.Contains("URL", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Edit Info: shows the file's tags, writes what the user changed, and says what happened.</summary>

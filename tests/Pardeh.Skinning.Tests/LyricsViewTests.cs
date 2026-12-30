@@ -521,6 +521,7 @@ public sealed class LyricsViewTests
         Assert.Contains(lyr.MenuItems(), i => i.Action == "import");
         Assert.Contains(lyr.MenuItems(), i => i.Action == "refresh");
         Assert.Contains(lyr.MenuItems(), i => i.Action == "save" && i.Text == "Save lyrics next to song...");
+        Assert.Contains(lyr.MenuItems(), i => i.Action == "embed" && i.Text == "Embed lyrics in audio file...");
         Assert.Equal("Embedded", LyricsElement.SourceName(LyricsSources.Embedded));
         Assert.Equal(".lrc file", LyricsElement.SourceName(LyricsSources.Sidecar));
         Assert.Equal("Online", LyricsElement.SourceName(LyricsSources.OnlineCache));
