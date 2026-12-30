@@ -418,6 +418,62 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_an_override_does_not_allow_an_in_flight_lookup_to_restore_it()
+    {
+        var item = Track();
+        var enteredTabSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueLookup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new LyricsService(new LyricsStore(Path.Combine(_data, "lyrics")),
+            [Source("embedded", Plain("fresh"))])
+        {
+            TabSource = (_, _) =>
+            {
+                enteredTabSource.TrySetResult();
+                continueLookup.Task.GetAwaiter().GetResult();
+                return null;
+            }
+        };
+        service.SaveOverride(item, Plain("deleted"));
+        service.Invalidate(item); // force the lookup through the in-flight path instead of the just-populated cache
+
+        var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
+        await enteredTabSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(service.DeleteOverride(item));
+        continueLookup.TrySetResult();
+
+        // The already-running caller may finish with the snapshot it started with, but it must
+        // not repopulate the cache after the override has been deleted.
+        Assert.Equal("deleted", (await pending)!.Lines[0].Text);
+        Assert.Equal("fresh", (await service.GetAsync(item, TestContext.Current.CancellationToken))!.Lines[0].Text);
+    }
+
+    [Fact]
+    public async Task Forgetting_a_miss_during_an_in_flight_lookup_does_not_restore_the_negative_cache()
+    {
+        var item = Track();
+        var providerGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new FakeLyricsProvider(_ => null) { Gate = providerGate.Task };
+        var service = Service([Source("embedded", null)], [provider], new LyricsOptions(Online: true));
+
+        var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            lock (provider.Queries)
+                return provider.Queries.Count == 1;
+        }, TimeSpan.FromSeconds(5)));
+
+        service.ForgetMiss(item);
+        providerGate.TrySetResult();
+        Assert.Null(await pending);
+
+        // The stale request must not restore the seven-day not-found marker.
+        Assert.Null(await service.GetAsync(item, TestContext.Current.CancellationToken));
+        lock (provider.Queries)
+            Assert.Equal(2, provider.Queries.Count);
+    }
+
+    [Fact]
     public async Task Nothing_is_ever_written_next_to_the_music()
     {
         var item = Track();

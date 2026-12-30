@@ -328,7 +328,12 @@ public sealed class LyricsService
         }
 
         if (!failed)
-            Store?.MarkNotFound(key, now);
+        {
+            // A lookup invalidated while it was in flight must not restore a stale negative result.
+            lock (_lookupGateLock)
+                if (generation == Interlocked.Read(ref gate.Generation))
+                    Store?.MarkNotFound(key, now);
+        }
 
         return null;
     }
@@ -364,7 +369,9 @@ public sealed class LyricsService
     /// </summary>
     public bool DeleteOverride(MediaItem item)
     {
-        _cache.TryRemove(CacheKey(item), out _);
+        // Invalidate in-flight lookups as well as the completed cache. Otherwise a lookup that
+        // already read the override can finish after deletion and put the deleted lyrics back.
+        Invalidate(item);
 
         return Store?.DeleteOverride(LyricsTrackKey.From(item)) ?? false;
     }
