@@ -569,6 +569,8 @@ internal static partial class PhoneSkin
         }
 
         AddLookArt(files, p);
+        if (p.Plus && p.BaseKey == "winamp-phone")
+            AddWinampPlusArt(files, p);
 
         var layout = Layout(p);
         if (HasArt(p))
