@@ -39,8 +39,8 @@ public static class LrcParser
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        if (text.Length > LyricsLimits.MaxBytes)
-            text = text[..LyricsLimits.MaxBytes];
+        if (Encoding.UTF8.GetByteCount(text) > LyricsLimits.MaxBytes)
+            text = TruncateUtf8(text, LyricsLimits.MaxBytes);
         text = text.TrimStart('﻿');
         var chorded = ChordNotation.LooksLikeChords(text);
         if (chorded)
@@ -158,6 +158,22 @@ public static class LrcParser
         var (clean, chords) = ChordNotation.Extract(text);
 
         return new LyricLine(time, clean, words, chords);
+    }
+
+    private static string TruncateUtf8(string text, int maxBytes)
+    {
+        var result = new StringBuilder(Math.Min(text.Length, maxBytes));
+        var bytes = 0;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (bytes + rune.Utf8SequenceLength > maxBytes)
+                break;
+            result.Append(rune.ToString());
+            bytes += rune.Utf8SequenceLength;
+        }
+
+        return result.ToString();
     }
 
     private static TimeSpan Clamp(TimeSpan time)
