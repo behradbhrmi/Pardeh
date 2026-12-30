@@ -52,7 +52,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         if (folder.StartsWith("mediastore:", StringComparison.Ordinal))
             return QueryStore(folder == MediaSources.DeviceVideo
                 ? MediaStore.Video.Media.ExternalContentUri!
-                : MediaStore.Audio.Media.ExternalContentUri!);
+                : MediaStore.Audio.Media.ExternalContentUri!, cancel);
 
         return WalkTree(folder, cancel);
     }
@@ -283,9 +283,10 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         }
     }
 
-    private static IEnumerable<SourceFile> QueryStore(AndroidUri table)
+    private static IEnumerable<SourceFile> QueryStore(AndroidUri table, CancellationToken cancel)
     {
         var rows = new List<SourceFile>();
+        cancel.ThrowIfCancellationRequested();
 
         try
         {
@@ -298,6 +299,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
 
             while (cursor.MoveToNext())
             {
+                cancel.ThrowIfCancellationRequested();
                 var path = cursor.GetString(0);
 
                 if (string.IsNullOrEmpty(path))
@@ -307,6 +309,10 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
                     cursor.GetString(3) ?? Path.GetFileName(path)));
             }
 #pragma warning restore CA1422
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception)
         {
