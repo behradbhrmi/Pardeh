@@ -216,6 +216,68 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
         Assert.Contains(now, f => f.Value == "keep me");
     }
 
+
+    [Fact]
+    public void Adds_a_plain_USLT_field_to_MP3_and_undo_removes_it()
+    {
+        var path = Make("new-plain.mp3", "libmp3lame", ("title", "Song"));
+        var editor = new TagEditor();
+        var field = editor.NewEmbeddedLyricsField(path, "new-plain.mp3", "new plain lyrics");
+
+        Assert.Equal("id3v2:USLT:eng::0", field.Id);
+        var edit = editor.Edit(path, "new-plain.mp3", new TagFields { EmbeddedLyrics = [field] });
+        Assert.Contains(editor.Read(path, "new-plain.mp3").EmbeddedLyrics!,
+            f => f.Id == field.Id && f.Value == "new plain lyrics");
+
+        editor.Edit(path, "new-plain.mp3", edit.Before);
+        Assert.DoesNotContain(editor.Read(path, "new-plain.mp3").EmbeddedLyrics!, f => f.Id == field.Id);
+    }
+
+    [Fact]
+    public void Adds_a_synchronized_SYLT_field_to_MP3_and_keeps_timestamps()
+    {
+        var path = Make("new-sync.mp3", "libmp3lame", ("title", "Song"));
+        var editor = new TagEditor();
+        const string lrc = "[00:01.25]first line\n[00:03.75]second line";
+        var field = editor.NewEmbeddedLyricsField(path, "new-sync.mp3", lrc);
+
+        Assert.Equal("id3v2:SYLT:0", field.Id);
+        editor.Edit(path, "new-sync.mp3", new TagFields { EmbeddedLyrics = [field] });
+        var saved = Assert.Single(editor.Read(path, "new-sync.mp3").EmbeddedLyrics!);
+        Assert.True(saved.Synchronized);
+        var parsed = LrcParser.Parse(saved.Value, LyricsSources.Embedded);
+        Assert.Equal(TimeSpan.FromMilliseconds(1250), parsed.Lines[0].Time);
+        Assert.Equal(TimeSpan.FromMilliseconds(3750), parsed.Lines[1].Time);
+    }
+
+    [Fact]
+    public void Adds_a_LYRICS_field_to_FLAC_without_replacing_other_metadata()
+    {
+        var path = Make("new.flac", "flac", ("title", "Song"));
+        var editor = new TagEditor();
+        var field = editor.NewEmbeddedLyricsField(path, "new.flac", "plain FLAC lyrics");
+
+        Assert.Equal("xiph:LYRICS:0", field.Id);
+        editor.Edit(path, "new.flac", new TagFields { EmbeddedLyrics = [field] });
+        Assert.Contains(editor.Read(path, "new.flac").EmbeddedLyrics!,
+            f => f.Id == field.Id && f.Value == "plain FLAC lyrics");
+        using var saved = TagLib.File.Create(path);
+        Assert.Equal("Song", saved.Tag.Title);
+    }
+
+    [Fact]
+    public void Adds_format_level_lyrics_to_MP4()
+    {
+        var path = Make("new.m4a", "aac", ("title", "Song"));
+        var editor = new TagEditor();
+        var field = editor.NewEmbeddedLyricsField(path, "new.m4a", "plain MP4 lyrics");
+
+        Assert.Equal("tag:lyrics", field.Id);
+        editor.Edit(path, "new.m4a", new TagFields { EmbeddedLyrics = [field] });
+        Assert.Contains(editor.Read(path, "new.m4a").EmbeddedLyrics!,
+            f => f.Id == "tag:lyrics" && f.Value == "plain MP4 lyrics");
+    }
+
     [Fact]
     public void Edits_format_level_MP4_lyrics()
     {
