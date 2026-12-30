@@ -138,6 +138,8 @@ internal static partial class PictorialIcons
 
     // ---- Drawing helpers --------------------------------------------------------------------
 
+    // The icon builders use shared tint/cache state; drawing may be requested concurrently while skin previews load.
+    private static readonly object DrawLock = new();
     private static readonly Dictionary<string, Geometry> GeoCache = [];
 
     private static readonly Dictionary<string, IBrush> SolidCache = [];
@@ -194,41 +196,43 @@ internal static partial class PictorialIcons
     /// <summary>Draws icon <paramref name="key" /> into <paramref name="box" />.</summary>
     public static void Draw(DrawingContext g, string key, Rect box, bool shadow = true, bool glass = false)
     {
-        if (!Icons.TryGetValue(key, out var draw) && !GlassIcons.TryGetValue(key, out draw))
-            draw = Icons["note"];
-        // The Glass families (t_ b_ s_ g_) follow the Glass skin colour (GlassPalette); the shared XP-era icons never do.
-        var previous = _tint;
-        _tint = GlassPalette.Active &&
-                (glass || IsGlassFamily(key)); // glass: a shared icon drawn by the Glass look itself (the tab's CD)
-
-        if (_tint && _cacheTint != GlassPalette.Current.Key)
+        lock (DrawLock)
         {
-            SolidCache.Clear();
-            PenCache.Clear();
-            _cacheTint = GlassPalette.Current.Key;
-        }
+            if (!Icons.TryGetValue(key, out var draw) && !GlassIcons.TryGetValue(key, out draw))
+                draw = Icons["note"];
+            // The Glass families (t_ b_ s_ g_) follow the Glass skin colour; shared XP-era icons do not.
+            var previous = _tint;
+            _tint = GlassPalette.Active && (glass || IsGlassFamily(key));
 
-        try
-        {
-            using (g.PushTransform(Matrix.CreateScale(box.Width / 100, box.Height / 100) *
-                                   Matrix.CreateTranslation(box.X, box.Y)))
+            if (_tint && _cacheTint != GlassPalette.Current.Key)
             {
-                var sheet = new Sheet(g);
-                if (shadow)
-                    g.DrawEllipse(
-                        _tint
-                            ? new RadialGradientBrush
-                            {
-                                GradientStops =
-                                    { new GradientStop(K(110, 0, 8, 40), 0), new GradientStop(K(0, 0, 8, 40), 1) }
-                            }
-                            : ShadowBrush, null, new Point(50, 95), 34, 4.5);
-                draw(sheet);
+                SolidCache.Clear();
+                PenCache.Clear();
+                _cacheTint = GlassPalette.Current.Key;
             }
-        }
-        finally
-        {
-            _tint = previous;
+
+            try
+            {
+                using (g.PushTransform(Matrix.CreateScale(box.Width / 100, box.Height / 100) *
+                                       Matrix.CreateTranslation(box.X, box.Y)))
+                {
+                    var sheet = new Sheet(g);
+                    if (shadow)
+                        g.DrawEllipse(
+                            _tint
+                                ? new RadialGradientBrush
+                                {
+                                    GradientStops =
+                                        { new GradientStop(K(110, 0, 8, 40), 0), new GradientStop(K(0, 0, 8, 40), 1) }
+                                }
+                                : ShadowBrush, null, new Point(50, 95), 34, 4.5);
+                    draw(sheet);
+                }
+            }
+            finally
+            {
+                _tint = previous;
+            }
         }
     }
 
