@@ -90,6 +90,21 @@ public sealed class SidecarLyricsWriterTests : IDisposable
         Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
     }
 
+    [Theory]
+    [InlineData(true, ".txt")]
+    [InlineData(false, ".lrc")]
+    public void Does_not_create_a_second_sidecar_in_another_format(bool synced, string existingExtension)
+    {
+        var song = Song();
+        var existing = Path.Combine(_folder, "song" + existingExtension);
+        File.WriteAllText(existing, "keep existing lyrics");
+        var lyrics = new Lyrics([new LyricLine(TimeSpan.FromSeconds(1), "replacement")], synced);
+
+        Assert.Throws<IOException>(() => SidecarLyricsWriter.Save(song, lyrics));
+        Assert.Equal("keep existing lyrics", File.ReadAllText(existing));
+        Assert.Single(Directory.GetFiles(_folder, "song.*"));
+    }
+
     [Fact]
     public void Rejects_content_uris_and_empty_lyrics()
     {
