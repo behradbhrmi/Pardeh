@@ -43,10 +43,11 @@ internal static partial class PhoneSkin
     private const string GlassScript = """
                                        // Pardeh Glass phone full mode - original script.
                                        var g_pane = "", g_list = true, g_video = false, g_viz = false, g_vizPicked = false, g_lyr = false, g_vizPrev = false;
+                                       var g_minimap = __GLASS_MINIMAP__, g_combined = __GLASS_COMBINED__, g_compact = __GLASS_COMPACT__;
                                        var MX = 6, MY = 4, BAR = 42, TABSH = 33, FOOT = 46, SELW = 112, TW = 76, R = 16, HEAD = 28, PILLH = 68;
                                        var KEYS = ["now", "library", "radio", "skins"];
                                        var TABS = { now: "tabNow", library: "tabLibrary", radio: "tabRadio", skins: "tabSettings" };
-                                       var PANES = { now: "paneNow", library: "paneLibrary", radio: "paneRadio", skins: "paneSkins" };
+                                       var PANES = { now: "paneNow", library: "paneLibrary", queue: "paneQueue", radio: "paneRadio", skins: "paneSkins" };
                                        var SEPS = ["sep0", "sep1", "sep2", "sep3"];
 
                                        function OnLoad() {
@@ -67,7 +68,13 @@ internal static partial class PhoneSkin
                                            if (g_pane != "now") { ShowPane("now"); return true; }
                                            return false;
                                        }
-                                       function ToggleList() { if (g_lyr) { g_lyr = false; g_list = true; } else g_list = !g_list; Relayout(); }
+                                       function ToggleList() {
+                                           if (g_lyr) { g_lyr = false; g_list = true; }
+                                           else if (g_minimap) { ShowPane("queue"); return; }
+                                           else if (g_combined) { g_compact = !g_compact; g_list = true; }
+                                           else g_list = !g_list;
+                                           Relayout();
+                                       }
                                        // The Lyrics button: the lyrics replace the cover (portrait) or the playlist card (landscape); the visualization and the lyrics exclude each other.
                                        function ToggleLyrics() { g_lyr = !g_lyr; if (g_lyr) g_viz = false; Relayout(); }
                                        // The host reports what is open or in effect: Subtitles stays lit while they show, Aspect while its panel is open.
@@ -95,13 +102,14 @@ internal static partial class PhoneSkin
                                            return true;
                                        }
                                        function ShowPane(name) {
-                                           if (!TABS[name] || IsHidden(name)) name = "now";
+                                           if ((!TABS[name] && name != "queue") || IsHidden(name)) name = "now";
                                            g_pane = name;
                                            for (var i = 0; i < KEYS.length; i++) {
                                                var key = KEYS[i];
                                                eval(PANES[key]).visible = key == name;
                                                eval(TABS[key]).down = key == name;
                                            }
+                                           paneQueue.visible = name == "queue";
                                            Relayout();
                                        }
 
@@ -260,6 +268,7 @@ internal static partial class PhoneSkin
                                            var listOn = g_list && !lyrP;   // portrait lyrics leave the playlist card at its header
                                            var chh = Math.max(listOn ? 70 : 38, bottom - cy);
                                            if (!listOn) chh = HEAD + 10;
+                                           if (listOn && g_compact) chh = Math.min(chh, HEAD + 98);
                                            svCard.left = cx; svCard.top = cy; svCard.width = cwid; svCard.height = chh;
                                            svPlHead.width = cwid; hdrM.width = cwid - 24; hdrR.left = cwid - 12;
                                            tPlHead.width = cwid - 250;
@@ -333,18 +342,25 @@ internal static partial class PhoneSkin
     ///     The flag / Pardeh logo, the album art, the gold stars (hue outside the blue band) and white / grey text keep their
     ///     colours.
     /// </summary>
-    private static SkinPackage BuildGlass()
+    private static SkinPackage BuildGlass(string key)
     {
         _glassBuild = true;
 
         try
         {
+            var minimap = key == "glass-minimap-phone";
+            var combined = key == "glass-combined-phone";
+            var compact = minimap || combined;
             var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             AddGlassArt(files);
             files["phone.wms"] = Encoding.UTF8.GetBytes(GlassPalette.MapText(GlassLayout()));
-            files["phone.js"] = Encoding.UTF8.GetBytes(GlassPalette.MapText(GlassScript));
+            var script = GlassScript
+                .Replace("__GLASS_MINIMAP__", minimap ? "true" : "false")
+                .Replace("__GLASS_COMBINED__", combined ? "true" : "false")
+                .Replace("__GLASS_COMPACT__", compact ? "true" : "false");
+            files["phone.js"] = Encoding.UTF8.GetBytes(GlassPalette.MapText(script));
 
-            return WmzLoader.FromFiles(files, SourcePathOf(GlassKey));
+            return WmzLoader.FromFiles(files, SourcePathOf(key));
         }
         finally
         {
@@ -1013,6 +1029,16 @@ internal static partial class PhoneSkin
                            <BUTTON id="bAspect" left="190" top="8" visible="false" image="g_aspect.png" hoverImage="g_aspect.png" downImage="g_aspect_down.png" onClick="pardeh.command('quickpanel','video');" upToolTip="Aspect"/>
                            <BUTTON id="bFull" left="260" top="8" image="g_full.png" hoverImage="g_full.png" downImage="g_full_down.png" onClick="pardeh.command('fullscreen');" upToolTip="Full screen"/>
                          </SUBVIEW>
+                       </SUBVIEW>
+
+                       <SUBVIEW id="paneQueue" left="0" top="0" width="{{W - 12}}" height="{{h}}" visible="false" backgroundColor="#0A2569">
+                         <SUBVIEW id="queueHeader" left="8" top="6" width="{{W - 28}}" height="36" backgroundImage="hdr_m.png" backgroundTiled="true" onClick="ShowPane('now');">
+                           <TEXT id="queueBack" left="12" top="7" width="{{W - 52}}" height="22" fontType="{{f}}" fontSize="11" fontStyle="bold" foregroundColor="#FFFFFF" value="‹  Now Playing  /  Playlist"/>
+                         </SUBVIEW>
+                         <PLAYLIST id="queueList" left="1" top="48" width="{{W - 14}}" height="{{h - 60}}" touch="true" numbered="true" backgroundColor="#0A2569" foregroundColor="#D6E6FF"
+                             itemPlayingColor="#8FE3FF" itemSelectedBackgroundColor="#1648B8" itemPlayingBackgroundColor="#1648B8" horizontalAlignment="stretch" verticalAlignment="stretch"/>
+                         <QUEUEFILTERBUTTON id="queueFilter" left="{{W - 98}}" top="8" image="qfilter.png" hoverImage="qfilter.png" downImage="qfilter_down.png" upToolTip="Filter the playlist"/>
+                         <QUEUESORTBUTTON id="queueSort" left="{{W - 58}}" top="8" image="qsort.png" hoverImage="qsort.png" downImage="qsort_down.png" disabledImage="qsort_disabled.png" upToolTip="Sort the playlist"/>
                        </SUBVIEW>
 
                        <SUBVIEW id="paneLibrary" left="0" top="0" width="{{W - 12}}" height="{{h}}" visible="false" backgroundColor="#1648B8">
