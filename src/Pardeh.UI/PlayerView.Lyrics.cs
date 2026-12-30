@@ -94,6 +94,10 @@ internal sealed partial class PlayerView
                 await SaveLyricsBesideSong();
 
                 break;
+            case "embed":
+                await EmbedLyricsInSong();
+
+                break;
             case "chords":
                 await EditChords();
 
@@ -265,23 +269,17 @@ internal sealed partial class PlayerView
             return;
         }
 
-        if (MediaSources.IsContent(item.Source))
+        var contentUri = MediaSources.IsContent(item.Source);
+        if (!contentUri && item.Source.Contains("://", StringComparison.Ordinal))
         {
-            ShowMessage("This song is opened through Android storage access. Saving beside content-URI tracks needs writable folder permission, which is not available for this selection yet.");
+            ShowMessage("Lyrics can only be saved beside a local file or a writable Android folder selection.");
 
             return;
         }
 
-        if (item.Source.Contains("://", StringComparison.Ordinal))
-        {
-            ShowMessage("Lyrics can only be saved beside a local audio file.");
-
-            return;
-        }
-
-        var destination = Path.ChangeExtension(item.Source, current.Synced ? ".lrc" : ".txt");
+        var destination = contentUri ? null : Path.ChangeExtension(item.Source, current.Synced ? ".lrc" : ".txt");
         var overwrite = false;
-        if (File.Exists(destination))
+        if (destination is not null && File.Exists(destination))
         {
             overwrite = await ConfirmAsync("Replace existing lyrics file?",
                 $"A file named {Path.GetFileName(destination)} already exists beside this song. Replace it?",
@@ -293,7 +291,7 @@ internal sealed partial class PlayerView
         try
         {
             var saved = SidecarLyricsWriter.Save(item.Source, current, overwrite);
-            ShowMessage("Lyrics saved: " + Path.GetFileName(saved));
+            ShowMessage(contentUri ? "Lyrics saved beside the song." : "Lyrics saved: " + Path.GetFileName(saved));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
