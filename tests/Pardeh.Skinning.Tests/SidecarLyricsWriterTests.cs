@@ -109,11 +109,54 @@ public sealed class SidecarLyricsWriterTests : IDisposable
         Assert.Equal(existing, sidecars[0]);
     }
 
+
+    [Fact]
+    public void Delegates_content_uri_saves_to_the_platform_writer()
+    {
+        var old = Pardeh.Core.Library.MediaSources.ContentSidecarWriter;
+        try
+        {
+            var called = false;
+            Pardeh.Core.Library.MediaSources.ContentSidecarWriter = (source, lyrics, overwrite) =>
+            {
+                called = true;
+                Assert.Equal("content://tree/song", source);
+                Assert.True(overwrite);
+                Assert.True(lyrics.Synced);
+                return "content://tree/song.lrc";
+            };
+            var result = SidecarLyricsWriter.Save("content://tree/song",
+                new Lyrics([new LyricLine(TimeSpan.FromSeconds(1), "line")], true), overwrite: true);
+            Assert.True(called);
+            Assert.Equal("content://tree/song.lrc", result);
+        }
+        finally
+        {
+            Pardeh.Core.Library.MediaSources.ContentSidecarWriter = old;
+        }
+    }
+
+    [Fact]
+    public void Rejects_content_uris_when_no_platform_writer_is_available()
+    {
+        var old = Pardeh.Core.Library.MediaSources.ContentSidecarWriter;
+        try
+        {
+            Pardeh.Core.Library.MediaSources.ContentSidecarWriter = null;
+            Assert.Throws<IOException>(() => SidecarLyricsWriter.Save("content://tree/song",
+                new Lyrics([new LyricLine(TimeSpan.Zero, "words")], false)));
+        }
+        finally
+        {
+            Pardeh.Core.Library.MediaSources.ContentSidecarWriter = old;
+        }
+    }
+
     [Fact]
     public void Rejects_content_uris_and_empty_lyrics()
     {
         var lyrics = new Lyrics([new LyricLine(TimeSpan.Zero, "words")], false);
-        Assert.Throws<ArgumentException>(() => SidecarLyricsWriter.Save("content://media/song.mp3", lyrics));
+        Assert.Throws<IOException>(() => SidecarLyricsWriter.Save("content://media/song.mp3", lyrics));
         Assert.Throws<InvalidDataException>(() => SidecarLyricsWriter.Save(Song(), new Lyrics([], false)));
     }
 }

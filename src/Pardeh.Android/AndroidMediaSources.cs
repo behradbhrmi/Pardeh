@@ -15,6 +15,7 @@ using Java.Lang;
 using Microsoft.Win32.SafeHandles;
 using Pardeh.Core.Duplicates;
 using Pardeh.Core.Library;
+using Pardeh.Core.LyricsKit;
 using AndroidUri = Android.Net.Uri;
 using Exception = System.Exception;
 
@@ -64,6 +65,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         MediaSources.PersistAccess = Persist;
         MediaSources.IdentityKey = IdentityKey;
         MediaSources.SiblingResolver = Siblings;
+        MediaSources.ContentSidecarWriter = SaveSidecar;
         PhysicalFiles.PlatformId = FileId;
     }
 
@@ -176,6 +178,65 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         var rest = id[(colon + 1)..];
 
         return volume == "primary" ? "/storage/emulated/0/" + rest : "/storage/" + volume + "/" + rest;
+    }
+
+    /// <summary>
+    /// Writes a sidecar into the parent folder of a picked document-tree item. Providers that do not expose a writable
+    /// tree or cannot create documents fail without changing existing lyrics. Replacement is deliberately not attempted:
+    /// SAF providers do not offer a portable atomic replace operation.
+    /// </summary>
+    private static string? SaveSidecar(string source, Lyrics lyrics, bool overwrite)
+    {
+        var uri = AndroidUri.Parse(source)!;
+        if (uri.PathSegments is not { } segments || !segments.Contains("tree"))
+            throw new IOException("Saving lyrics requires a writable folder picked through Android's folder picker.");
+
+        var documentId = DocumentsContract.GetDocumentId(uri);
+        if (documentId is null || QueryName(source) is not { Length: > 0 } name)
+            throw new IOException("The selected audio document or its parent folder could not be resolved.");
+
+        var slash = documentId.LastIndexOf('/');
+        var colon = documentId.IndexOf(':');
+        var parentId = slash >= 0 ? documentId[..slash] : colon >= 0 ? documentId[..(colon + 1)] : null;
+        if (parentId is null)
+            throw new IOException("The selected document has no writable parent folder.");
+
+        if (Siblings(source, [".lrc", ".txt"]).Count > 0)
+            throw new IOException(overwrite
+                ? "Replacing an existing lyrics document is not supported safely by this document provider. The original file was left unchanged."
+                : "A lyrics sidecar already exists for this song. The existing document was left unchanged.");
+
+        var extension = lyrics.Synced ? ".lrc" : ".txt";
+        var destinationName = Path.GetFileNameWithoutExtension(name) + extension;
+        var parent = DocumentsContract.BuildDocumentUriUsingTree(uri, parentId)!;
+        var mime = lyrics.Synced ? "text/plain" : "text/plain";
+        AndroidUri? created = null;
+        try
+        {
+            created = DocumentsContract.CreateDocument(AppContext.ContentResolver!, parent, mime, destinationName);
+            if (created is null)
+                throw new IOException("The document provider refused to create the lyrics sidecar.");
+
+            var bytes = new System.Text.UTF8Encoding(false).GetBytes(lyrics.ToLrc(false));
+            if (bytes.Length == 0 || bytes.Length > LyricsLimits.MaxBytes)
+                throw new InvalidDataException("The lyrics are empty or exceed the supported size.");
+
+            using (var output = AppContext.ContentResolver!.OpenOutputStream(created, "w")
+                                ?? throw new IOException("The document provider did not open the new lyrics file for writing."))
+            {
+                output.Write(bytes, 0, bytes.Length);
+                output.Flush();
+            }
+
+            return created.ToString();
+        }
+        catch
+        {
+            if (created is not null)
+                try { DocumentsContract.DeleteDocument(AppContext.ContentResolver!, created); }
+                catch (Exception) { /* Keep the original write failure; the provider may not support cleanup. */ }
+            throw;
+        }
     }
 
     private static Stream? OpenStream(string source)

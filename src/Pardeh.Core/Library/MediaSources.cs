@@ -65,6 +65,9 @@ public static class MediaSources
     /// </summary>
     public static Func<string, IReadOnlyList<string>, IReadOnlyList<string>>? SiblingResolver { get; set; }
 
+    /// <summary>Platform writer for lyrics beside a content-URI audio source (null: unsupported).</summary>
+    public static Func<string, Pardeh.Core.LyricsKit.Lyrics, bool, string?>? ContentSidecarWriter { get; set; }
+
     /// <summary>Asks the system to keep access to a picked folder or file across restarts (Android).</summary>
     public static Action<string>? PersistAccess { get; set; }
 
