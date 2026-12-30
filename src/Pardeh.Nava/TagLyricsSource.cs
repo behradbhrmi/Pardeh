@@ -18,6 +18,9 @@ using Tag = TagLib.Id3v2.Tag;
 
 namespace Pardeh.Nava;
 
+/// <summary>One independently addressable lyrics field in an audio file's embedded metadata.</summary>
+public sealed record EmbeddedLyricsField(string Id, string Value, bool Synchronized);
+
 /// <summary>
 ///     Lyrics stored inside the audio file, read with TagLib# (only the tag region of the file is read, never the audio,
 ///     and a
@@ -51,6 +54,69 @@ public sealed class TagLyricsSource : ILyricsSource
         {
             // Unsupported or damaged file: no embedded lyrics.
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Returns every recognised lyrics field separately, rather than only the preferred lyrics candidate. IDs are stable
+    /// within the file and distinguish repeated frames/values so an editor can present and change them independently.
+    /// </summary>
+    public IReadOnlyList<EmbeddedLyricsField> ReadFields(MediaItem item)
+    {
+        try
+        {
+            using var file = TagMediaInfoReader.Open(item.Source, ReadStyle.None);
+            if (file is null)
+                return [];
+
+            var fields = new List<EmbeddedLyricsField>();
+            var id3 = file.GetTag(TagTypes.Id3v2, false) as Tag;
+            if (id3 is not null)
+            {
+                var index = 0;
+                foreach (var frame in id3.GetFrames<SynchronisedLyricsFrame>())
+                {
+                    var value = FromSylt(frame)?.ToLrc(false);
+                    if (!string.IsNullOrWhiteSpace(value))
+                        fields.Add(new EmbeddedLyricsField($"id3v2:SYLT:{index++}", value, true));
+                }
+
+                index = 0;
+                foreach (var frame in id3.GetFrames<UnsynchronisedLyricsFrame>())
+                    fields.Add(new EmbeddedLyricsField($"id3v2:USLT:{frame.Language}:{frame.Description}:{index++}",
+                        frame.Text ?? string.Empty, FromText(frame.Text)?.Synced == true));
+
+                index = 0;
+                foreach (var frame in id3.GetFrames<UserTextInformationFrame>())
+                {
+                    if (UserTextKind(frame.Description) == 0)
+                        continue;
+                    var value = string.Join("\n", frame.Text);
+                    fields.Add(new EmbeddedLyricsField($"id3v2:TXXX:{frame.Description}:{index++}", value,
+                        FromText(value)?.Synced == true));
+                }
+            }
+
+            if (file.GetTag(TagTypes.Xiph, false) is XiphComment xiph)
+                foreach (var key in xiph.Where(k => k.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) ||
+                                                     k.Equals("LRC", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var values = xiph.GetField(key);
+                    for (var i = 0; i < values.Length; i++)
+                        fields.Add(new EmbeddedLyricsField($"xiph:{key}:{i}", values[i],
+                            FromText(values[i])?.Synced == true));
+                }
+
+            // MP4, ASF/WMA and APE expose their lyrics through Tag.Lyrics rather than a separate public field collection.
+            if (fields.Count == 0 && !string.IsNullOrWhiteSpace(file.Tag.Lyrics))
+                fields.Add(new EmbeddedLyricsField("tag:lyrics", file.Tag.Lyrics,
+                    FromText(file.Tag.Lyrics)?.Synced == true));
+
+            return fields;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
         }
     }
 

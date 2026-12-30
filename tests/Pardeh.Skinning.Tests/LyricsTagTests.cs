@@ -106,6 +106,27 @@ public sealed class LyricsTagTests : IDisposable
     }
 
     [Fact]
+    public void Lists_each_embedded_lyrics_frame_and_field_independently()
+    {
+        var path = MakeUslt("inventory.mp3", "plain USLT");
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            id3.AddFrame(new UserTextInformationFrame("SYNCEDLYRICS", "eng", TagLib.StringType.UTF8)
+                { Text = [Lrc] });
+            id3.AddFrame(new UserTextInformationFrame("Lyrics source", "eng", TagLib.StringType.UTF8)
+                { Text = ["lyrics credit"] });
+            file.Save();
+        }
+
+        var fields = new TagLyricsSource().ReadFields(new MediaItem(path));
+
+        Assert.Contains(fields, f => f.Id.StartsWith("id3v2:USLT:", StringComparison.Ordinal) && f.Value == "plain USLT");
+        Assert.Contains(fields, f => f.Id.StartsWith("id3v2:TXXX:SYNCEDLYRICS:", StringComparison.Ordinal) && f.Synchronized);
+        Assert.Contains(fields, f => f.Id.StartsWith("id3v2:TXXX:Lyrics source:", StringComparison.Ordinal) == false);
+    }
+
+    [Fact]
     public void Reads_a_real_id3_uslt_frame_plain_lrc_and_persian()
     {
         AssertPlain(Read(MakeUslt("uslt.mp3", Plain)));
