@@ -364,7 +364,9 @@ public sealed class LyricsService
     /// </summary>
     public bool DeleteOverride(MediaItem item)
     {
-        _cache.TryRemove(CacheKey(item), out _);
+        // Invalidate in-flight lookups as well as the completed cache. Otherwise a lookup that
+        // already read the override can finish after deletion and put the deleted lyrics back.
+        Invalidate(item);
 
         return Store?.DeleteOverride(LyricsTrackKey.From(item)) ?? false;
     }
