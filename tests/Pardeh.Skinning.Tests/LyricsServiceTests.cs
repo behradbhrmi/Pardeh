@@ -418,6 +418,34 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_an_override_does_not_allow_an_in_flight_lookup_to_restore_it()
+    {
+        var item = Track();
+        var service = Service([Source("embedded", Plain("fresh"))]);
+        service.SaveOverride(item, Plain("deleted"));
+
+        var enteredTabSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueLookup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.TabSource = (_, _) =>
+        {
+            enteredTabSource.TrySetResult();
+            continueLookup.Task.GetAwaiter().GetResult();
+            return null;
+        };
+
+        var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
+        await enteredTabSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(service.DeleteOverride(item));
+        continueLookup.TrySetResult();
+
+        // The already-running caller may finish with the snapshot it started with, but it must
+        // not repopulate the cache after the override has been deleted.
+        Assert.Equal("deleted", (await pending)!.Lines[0].Text);
+        Assert.Equal("fresh", (await service.GetAsync(item, TestContext.Current.CancellationToken))!.Lines[0].Text);
+    }
+
+    [Fact]
     public async Task Nothing_is_ever_written_next_to_the_music()
     {
         var item = Track();
