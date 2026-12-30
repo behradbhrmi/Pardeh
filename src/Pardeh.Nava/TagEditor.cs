@@ -365,6 +365,10 @@ public sealed class TagEditor : ITagEditor
             expected[id] = byId.TryGetValue(original.Id, out edit) ? edit.Value : original.Value;
         }
 
+        var originalIds = (before.EmbeddedLyrics ?? []).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var added in changes.Where(f => !originalIds.Contains(f.Id) && f.Value.Length > 0))
+            expected[added.Id] = added.Value;
+
         var actual = (read.EmbeddedLyrics ?? []).ToDictionary(f => f.Id, f => f.Value, StringComparer.Ordinal);
         return expected.Count == actual.Count && expected.All(pair =>
             actual.TryGetValue(pair.Key, out var value) && LyricsValuesEqual(pair.Key, pair.Value, value));
