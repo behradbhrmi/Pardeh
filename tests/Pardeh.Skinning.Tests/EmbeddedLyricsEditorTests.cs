@@ -265,6 +265,39 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
         Assert.Equal("Song", saved.Tag.Title);
     }
 
+
+    [Fact]
+    public void New_MP3_lyrics_field_preserves_an_existing_source_credit_frame()
+    {
+        var path = Make("source-credit.mp3", "libmp3lame", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            UserTextInformationFrame.Get(id3, "Lyrics source", true).Text = ["source credit"];
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var field = editor.NewEmbeddedLyricsField(path, "source-credit.mp3", "new lyrics");
+        Assert.Equal("id3v2:USLT:eng::0", field.Id);
+        editor.Edit(path, "source-credit.mp3", new TagFields { EmbeddedLyrics = [field] });
+
+        var fields = editor.Read(path, "source-credit.mp3").EmbeddedLyrics!;
+        Assert.Contains(fields, f => f.Id.StartsWith("id3v2:TXXX:Lyrics source:", StringComparison.Ordinal) &&
+                                     f.Value == "source credit");
+        Assert.Contains(fields, f => f.Id == field.Id && f.Value == "new lyrics");
+    }
+
+    [Fact]
+    public void New_format_level_field_refuses_to_replace_existing_MP4_lyrics()
+    {
+        var path = Make("existing.m4a", "aac", ("title", "Song"), ("lyrics", "existing lyrics"));
+        var editor = new TagEditor();
+
+        Assert.Throws<TagEditException>(() =>
+            editor.NewEmbeddedLyricsField(path, "existing.m4a", "replacement lyrics"));
+    }
+
     [Fact]
     public void Adds_format_level_lyrics_to_MP4()
     {
