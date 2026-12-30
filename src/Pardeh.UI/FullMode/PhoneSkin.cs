@@ -263,7 +263,7 @@ internal static partial class PhoneSkin
     ];
 
     public static readonly string[] Keys = BaseKeys
-        .Concat(["luna-plus-phone", "luna-panel-phone", "winamp-plus-phone"])
+        .Concat(["luna-plus-phone", "winamp-plus-phone"])
         .Concat(BaseKeys.Where(key => key != "glass-phone").SelectMany(key =>
         {
             var stem = key[..^6];
@@ -559,8 +559,8 @@ internal static partial class PhoneSkin
         if (p.Plus)
         {
             AddPlusArt(files, p);
-            AddQueueToolArt(files, 32, ToolStyle.Stroke, Colors.White,
-                C("#CFF6C8")); // the Playlist sheet's header band: white strokes, like its chevron (qsort / qfilter of the Now Playing page)
+            AddQueueToolArt(files, 32, ToolStyle.Stroke, Color.Parse(p.ListInk),
+                p.Accent); // parent-theme ink and accent on the playlist sheet controls.
             foreach (var name in new[]
                          { "qsort.png", "qsort_down.png", "qsort_disabled.png", "qfilter.png", "qfilter_down.png" })
                 files["s" + name] = files[name];
