@@ -47,6 +47,11 @@ public static class SidecarLyricsWriter
             throw new InvalidDataException("There are no lyrics to save.");
 
         var destination = Path.ChangeExtension(source, lyrics.Synced ? ".lrc" : ".txt");
+        var alternate = Path.ChangeExtension(source, lyrics.Synced ? ".txt" : ".lrc");
+        if (File.Exists(alternate))
+            throw new IOException(
+                $"A lyrics sidecar already exists for this song ({Path.GetFileName(alternate)}). Choose or remove it before exporting another format.");
+
         var bytes = new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false));
         if (bytes.Length == 0 || bytes.Length > LyricsLimits.MaxBytes)
             throw new InvalidDataException("The lyrics are empty or exceed the supported size.");
