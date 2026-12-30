@@ -14,6 +14,7 @@ using Pardeh.Core.Playback;
 namespace Pardeh.Skinning.Tests;
 
 /// <summary>What the user gave the library (ratings, play counts, removals) while a scan runs, or while a drive is away.</summary>
+[Collection("MediaSources statics")]
 public sealed class LibraryScanSafetyTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("pardeh-scan-").FullName;
@@ -52,6 +53,14 @@ public sealed class LibraryScanSafetyTests : IDisposable
 
             return new MediaItem(source);
         }
+    }
+
+    private sealed class UnavailableSource : ILibrarySourceProvider
+    {
+        public bool Handles(string folder) => folder == "virtual:unavailable";
+
+        public IEnumerable<SourceFile> Enumerate(string folder, CancellationToken cancel) =>
+            throw new IOException("The media source is temporarily unavailable.");
     }
 
     private string Add(string name)
@@ -134,6 +143,34 @@ public sealed class LibraryScanSafetyTests : IDisposable
         }
 
         Assert.False(library.IsScanning);
+    }
+
+    [Fact]
+    public async Task A_temporarily_unavailable_source_does_not_clear_the_library()
+    {
+        var track = Add("known");
+        var library = Open(new FakeInfoReader(), "virtual:unavailable");
+        await library.ScanAsync();
+        library.SetRating(track, 5);
+        library.RecordPlay(track);
+        library.Flush();
+
+        var previous = MediaSources.Provider;
+        try
+        {
+            MediaSources.Provider = new UnavailableSource();
+            await library.ScanAsync();
+
+            Assert.Equal(5, library.Find(track)?.Rating);
+            Assert.Equal(1, library.Find(track)?.PlayCount);
+            var reloaded = Open(new FakeInfoReader(), "virtual:unavailable");
+            Assert.Equal(5, reloaded.Find(track)?.Rating);
+            Assert.Equal(1, reloaded.Find(track)?.PlayCount);
+        }
+        finally
+        {
+            MediaSources.Provider = previous;
+        }
     }
 
     [Fact]
