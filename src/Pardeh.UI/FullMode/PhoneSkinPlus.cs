@@ -32,6 +32,7 @@ internal static partial class PhoneSkin
     private const string PlusNowScript = """
 
                                          var g_exp = false;
+                                         var g_minimap = false;
 
                                          function ToggleSheet() {
                                              if (g_minimap) { ShowPane("queue"); return; }
