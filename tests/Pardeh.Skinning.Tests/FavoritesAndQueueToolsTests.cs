@@ -31,7 +31,6 @@ namespace Pardeh.Skinning.Tests;
 /// playback, the filter only hides rows), the art with hi-res and tinted builds, and the Library pages.
 /// </summary>
 [Collection("Avalonia rendering")]
-[Collection("Avalonia rendering")]
 public sealed class FavoritesAndQueueToolsTests : IDisposable
 {
     private readonly int _scale = PhoneSkin.ArtScale;
