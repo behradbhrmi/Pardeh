@@ -434,6 +434,7 @@ public sealed class LyricsServiceTests : IDisposable
             }
         };
         service.SaveOverride(item, Plain("deleted"));
+        service.Invalidate(item); // force the lookup through the in-flight path instead of the just-populated cache
 
         var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
         await enteredTabSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
