@@ -542,7 +542,8 @@ public sealed class TagEditor : ITagEditor
                             var language = rest[..first];
                             var description = rest[(first + 1)..last];
                             var frame = id3.GetFrames<UnsynchronisedLyricsFrame>().FirstOrDefault(f =>
-                                f.Language == language && f.Description == description && f.Text == field.Value &&
+                                f.Language == language && string.Equals(f.Description ?? string.Empty, description, StringComparison.Ordinal) &&
+                                f.Text == field.Value &&
                                 !selectedLyricsFrames.Contains(f));
                             if (frame is not null) selectedLyricsFrames.Add(frame);
                         }
@@ -555,7 +556,8 @@ public sealed class TagEditor : ITagEditor
                         {
                             var description = rest[..last];
                             var frame = id3.GetFrames<UserTextInformationFrame>().FirstOrDefault(f =>
-                                f.Description == description && string.Join("\n", f.Text) == field.Value &&
+                                string.Equals(f.Description ?? string.Empty, description, StringComparison.Ordinal) &&
+                                string.Join("\n", f.Text) == field.Value &&
                                 !selectedLyricsFrames.Contains(f));
                             if (frame is not null) selectedLyricsFrames.Add(frame);
                         }
