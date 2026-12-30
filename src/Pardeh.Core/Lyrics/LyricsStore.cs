@@ -246,15 +246,33 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            var entry = Entry(key);
-            var name = FileFor(key.Hash, lyrics);
+            var snapshot = SnapshotIndex();
+            var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.OverrideFile : null;
+            var extension = lyrics.Synced ? ".lrc" : ".txt";
+            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
+            var path = Path.Combine(Folder, name);
             Directory.CreateDirectory(Folder);
-            WriteAtomic(Path.Combine(Folder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
-            if (entry.OverrideFile is { } old && old != name)
-                DeleteFile(Path.Combine(Folder, old));
-            entry.OverrideFile = name;
-            entry.OffsetMs = lyrics.OffsetMs;
-            SaveIndex();
+            try
+            {
+                WriteAtomic(path, new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
+                var entry = Entry(key);
+                entry.OverrideFile = name;
+                entry.OffsetMs = lyrics.OffsetMs;
+                if (!SaveIndex())
+                {
+                    RestoreIndex(snapshot);
+                    DeleteFile(path);
+                    return;
+                }
+                if (oldName is not null && oldName != name)
+                    DeleteFile(Path.Combine(Folder, oldName));
+            }
+            catch
+            {
+                RestoreIndex(snapshot);
+                DeleteFile(path);
+                throw;
+            }
         }
     }
 
@@ -307,12 +325,30 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            var entry = Entry(key);
-            var name = key.Hash + ".cho";
+            var snapshot = SnapshotIndex();
+            var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.ChordsFile : null;
+            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + ".cho";
+            var path = Path.Combine(Folder, name);
             Directory.CreateDirectory(Folder);
-            WriteAtomic(Path.Combine(Folder, name), new UTF8Encoding(false).GetBytes(text));
-            entry.ChordsFile = name;
-            SaveIndex();
+            try
+            {
+                WriteAtomic(path, new UTF8Encoding(false).GetBytes(text));
+                Entry(key).ChordsFile = name;
+                if (!SaveIndex())
+                {
+                    RestoreIndex(snapshot);
+                    DeleteFile(path);
+                    return;
+                }
+                if (oldName is not null && oldName != name)
+                    DeleteFile(Path.Combine(Folder, oldName));
+            }
+            catch
+            {
+                RestoreIndex(snapshot);
+                DeleteFile(path);
+                throw;
+            }
         }
     }
 
@@ -372,17 +408,35 @@ public sealed class LyricsStore
     {
         lock (_gate)
         {
-            var entry = Entry(key);
-            var name = FileFor(key.Hash, lyrics);
+            var snapshot = SnapshotIndex();
+            var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.FetchedFile : null;
+            var extension = lyrics.Synced ? ".lrc" : ".txt";
+            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
+            var path = Path.Combine(OnlineFolder, name);
             Directory.CreateDirectory(OnlineFolder);
-            WriteAtomic(Path.Combine(OnlineFolder, name), new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
-            if (entry.FetchedFile is { } old && old != name)
-                DeleteFile(Path.Combine(OnlineFolder, old));
-            entry.FetchedFile = name;
-            entry.Provider = provider;
-            entry.FetchedUtc = nowUtc;
-            entry.NotFoundUtc = null;
-            SaveIndex();
+            try
+            {
+                WriteAtomic(path, new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
+                var entry = Entry(key);
+                entry.FetchedFile = name;
+                entry.Provider = provider;
+                entry.FetchedUtc = nowUtc;
+                entry.NotFoundUtc = null;
+                if (!SaveIndex())
+                {
+                    RestoreIndex(snapshot);
+                    DeleteFile(path);
+                    return;
+                }
+                if (oldName is not null && oldName != name)
+                    DeleteFile(Path.Combine(OnlineFolder, oldName));
+            }
+            catch
+            {
+                RestoreIndex(snapshot);
+                DeleteFile(path);
+                throw;
+            }
         }
     }
 
