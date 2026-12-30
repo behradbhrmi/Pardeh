@@ -112,10 +112,8 @@ public sealed class LyricsTagTests : IDisposable
         using (var file = TagLib.File.Create(path))
         {
             var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
-            id3.AddFrame(new UserTextInformationFrame("SYNCEDLYRICS", "eng", TagLib.StringType.UTF8)
-                { Text = [Lrc] });
-            id3.AddFrame(new UserTextInformationFrame("Lyrics source", "eng", TagLib.StringType.UTF8)
-                { Text = ["lyrics credit"] });
+            UserTextInformationFrame.Get(id3, "SYNCEDLYRICS", true).Text = [Lrc];
+            UserTextInformationFrame.Get(id3, "Lyrics source", true).Text = ["lyrics credit"];
             file.Save();
         }
 
