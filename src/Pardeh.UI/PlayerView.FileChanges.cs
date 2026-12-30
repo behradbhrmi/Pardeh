@@ -140,6 +140,13 @@ internal sealed partial class PlayerView
             return;
         }
 
+        if (current.Source is LyricsSources.ChordFile or LyricsSources.OwnChords or LyricsSources.TabFile)
+        {
+            ShowMessage("Chord sheets and guitar tabs are not embedded as song lyrics.");
+
+            return;
+        }
+
         if (_changes is not { } changes)
         {
             ShowMessage("Safe file changes are not available right now.");
