@@ -76,9 +76,10 @@ public sealed class TagLyricsSource : ILyricsSource
                 var index = 0;
                 foreach (var frame in id3.GetFrames<SynchronisedLyricsFrame>())
                 {
+                    var fieldIndex = index++;
                     var value = FromSylt(frame)?.ToLrc(false);
                     if (!string.IsNullOrWhiteSpace(value))
-                        fields.Add(new EmbeddedLyricsField($"id3v2:SYLT:{index++}", value, true));
+                        fields.Add(new EmbeddedLyricsField($"id3v2:SYLT:{fieldIndex}", value, true));
                 }
 
                 index = 0;
@@ -89,15 +90,15 @@ public sealed class TagLyricsSource : ILyricsSource
                 index = 0;
                 foreach (var frame in id3.GetFrames<UserTextInformationFrame>())
                 {
+                    var fieldIndex = index++;
                     var value = string.Join("\n", frame.Text);
                     var description = frame.Description ?? string.Empty;
                     // Some taggers put source credits and other auxiliary lyrics metadata in custom TXXX descriptions.
-                    // Also recognise custom descriptions whose value is itself valid LRC/plain lyrics.
                     if (UserTextKind(description) == 0 &&
                         !description.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) &&
                         !description.Contains("LRC", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    fields.Add(new EmbeddedLyricsField($"id3v2:TXXX:{frame.Description}:{index++}", value,
+                    fields.Add(new EmbeddedLyricsField($"id3v2:TXXX:{frame.Description}:{fieldIndex}", value,
                         FromText(value)?.Synced == true));
                 }
             }
