@@ -102,7 +102,11 @@ internal static partial class PhoneSkin
                                              // A landscape view leaves no room under the collapsed header: no list then (a sliver of its first row showed above the bar).
                                              var room = ch - y;
                                              ipl.visible = room >= 40;
-                                             ipl.left = cx; ipl.top = y; ipl.width = cw; ipl.height = Math.max(44, room);
+                                             ipl.left = cx; ipl.top = y; ipl.width = cw;
+                                             // Combined edition: compact minimap by default, full playlist when expanded.
+                                             ipl.height = g_combined && !g_exp
+                                                 ? Math.min(88, Math.max(44, room))
+                                                 : Math.max(44, room);
                                          }
                                          """;
 
