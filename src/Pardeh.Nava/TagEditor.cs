@@ -80,6 +80,8 @@ public sealed class TagEditor : ITagEditor
                 var mainComment = file.Tag.Comment;
                 if (effective.Texts is { } texts)
                     TagTexts.Write(file, texts, mainComment);
+                if (effective.EmbeddedLyrics is { } lyrics)
+                    TagLyricsWriter.Write(file, lyrics);
                 // TagLib# removes every comment frame when the comment is cleared: the others are set aside and put back.
                 var otherComments = effective.Comment is not null &&
                                     file.GetTag(TagTypes.Id3v2, false) is TagLib.Id3v2.Tag comments
@@ -189,7 +191,11 @@ public sealed class TagEditor : ITagEditor
     /// <summary>Every field of an open file, the extra text fields included.</summary>
     internal static TagFields All(File file, IReadOnlyList<RawFrame>? raw)
     {
-        return Fields(file.Tag) with { Texts = TagTexts.Read(file, raw) };
+        return Fields(file.Tag) with
+        {
+            Texts = TagTexts.Read(file, raw),
+            EmbeddedLyrics = [.. TagLyricsSource.ReadFields(file)]
+        };
     }
 
     private static List<RawFrame>? Frames(string path)
@@ -200,14 +206,15 @@ public sealed class TagEditor : ITagEditor
     }
 
     // The frames a change may touch; every other one must say the same afterwards.
-    private static bool MayChange(string key, TagFields change)
+    private static bool MayChange(string key, int index, TagFields change)
     {
         bool Is(string id)
         {
             return key == "id3v2:" + id;
         }
 
-        return change.Texts?.Any(t => t.Id == key) == true
+        return change.EmbeddedLyrics?.Any(t => t.Id == key + ":" + index) == true
+               || change.Texts?.Any(t => t.Id == key) == true
                || (change.Title is not null && Is("TIT2"))
                || (change.Artists is not null && Is("TPE1"))
                || (change.AlbumArtists is not null && Is("TPE2"))
@@ -229,10 +236,14 @@ public sealed class TagEditor : ITagEditor
             throw new TagEditException(
                 "Writing would have changed the release date in the file, so it was left as it was.");
         var there = after.Select(RawId3.Describe).Where(d => d.Content is not null).ToList();
+        var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        foreach (var frame in before.Select(RawId3.Describe))
+        foreach (var raw in before)
         {
-            if (frame.Content is null || MayChange(frame.Key, change))
+            var frame = RawId3.Describe(raw);
+            var index = indexes.GetValueOrDefault(raw.Id);
+            indexes[raw.Id] = index + 1;
+            if (frame.Content is null || MayChange(frame.Key, index, change))
                 continue;
 
             if (!there.Remove(frame))
@@ -363,7 +374,7 @@ public sealed class TagEditor : ITagEditor
         Field("track count", false, tag.TrackCount);
         Field("disc", false, tag.Disc);
         Field("disc count", false, tag.DiscCount);
-        Field("lyrics", false, tag.Lyrics);
+        Field("lyrics", change.EmbeddedLyrics?.Any(t => t.Id == "tag:lyrics") == true, tag.Lyrics);
         var texts = new HashSet<string>(change.Texts?.Select(t => t.Id) ?? [], StringComparer.Ordinal);
         Field("conductor", texts.Overlaps(["id3v2:TPE3", "xiph:CONDUCTOR", "asf:WM/Conductor"]), tag.Conductor);
         Field("grouping",
@@ -402,11 +413,29 @@ public sealed class TagEditor : ITagEditor
             Frames(change.Composers is not null, "TCOM");
             Frames(change.Copyright is not null, "TCOP");
             Frames(change.Pictures is not null, "APIC");
+            var lyricsIds = new HashSet<string>(change.EmbeddedLyrics?.Select(t => t.Id) ?? [], StringComparer.Ordinal);
+            var selectedLyricsFrames = new HashSet<Frame>();
+            var syltIndex = 0;
+            var usltIndex = 0;
+            var txxxIndex = 0;
+            foreach (var frame in id3.GetFrames())
+            {
+                var fieldId = frame switch
+                {
+                    SynchronisedLyricsFrame => $"id3v2:SYLT:{syltIndex++}",
+                    UnsynchronisedLyricsFrame lyrics => $"id3v2:USLT:{lyrics.Language}:{lyrics.Description}:{usltIndex++}",
+                    UserTextInformationFrame custom => $"id3v2:TXXX:{custom.Description}:{txxxIndex++}",
+                    _ => null
+                };
+                if (fieldId is not null && lyricsIds.Contains(fieldId))
+                    selectedLyricsFrames.Add(frame);
+            }
+
             var main = tag.Comment;
 
             foreach (var group in id3.GetFrames()
                          .Select(f => (Id: f.FrameId.ToString(), Frame: f))
-                         .Where(f => !changing.Contains(f.Id) &&
+                         .Where(f => !changing.Contains(f.Id) && !selectedLyricsFrames.Contains(f.Frame) &&
                                      !(TagTexts.IdOf(f.Frame, main) is { } id && texts.Contains(id)))
                          .GroupBy(f => f.Id))
             {
@@ -437,6 +466,12 @@ public sealed class TagEditor : ITagEditor
             Keys(change.Copyright is not null, "COPYRIGHT");
             Keys(change.Pictures is not null, "METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME");
             changing.UnionWith(texts.Where(t => t.StartsWith("xiph:", StringComparison.Ordinal)).Select(t => t[5..]));
+            foreach (var field in change.EmbeddedLyrics?.Where(t => t.Id.StartsWith("xiph:", StringComparison.Ordinal)) ?? [])
+            {
+                var last = field.Id.LastIndexOf(':');
+                if (last > 5)
+                    changing.Add(field.Id[5..last]);
+            }
             foreach (var key in xiph)
                 // A picture may be rewritten in another form; the pictures are compared above.
                 if (!changing.Contains(key) && key is not ("METADATA_BLOCK_PICTURE" or "COVERART" or "COVERARTMIME"))
