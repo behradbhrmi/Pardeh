@@ -12,16 +12,12 @@ using System.Globalization;
 using System.Text.Json;
 using Pardeh.Core.Playback;
 using Pardeh.Skinning.Imaging;
-using Pardeh.Skinning.Model;
 
 namespace Pardeh.Skinning.Runtime.Panes;
 
 /// <summary>Skin Chooser: the installed skins, a preview, and Apply.</summary>
 public sealed class SkinChooserModel : ListPaneModel
 {
-
-    private readonly Dictionary<string, (SkinPackage? Package, SkinBitmap? Preview)> _loaded =
-        new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, SkinBitmap?> _previews = new(StringComparer.OrdinalIgnoreCase);
 
@@ -59,17 +55,11 @@ public sealed class SkinChooserModel : ListPaneModel
             return "Select a skin to see a preview. Double-click or Apply Skin to switch to skin mode.";
         if (IsFullModeEntry(_paths[row]))
             return $"{_rows[row][0]}\nBuilt into Pardeh.\nDouble-click or Apply Skin to use it.";
-        var package = Load(_paths[row]).Package;
-        var author = package?.Theme.GetAttribute("author");
-        var lines = new List<string> { package?.Title ?? _rows[row][0] };
-        if (!string.IsNullOrWhiteSpace(author))
-            lines.Add("by " + author);
-        lines.Add(Path.GetFileName(_paths[row]));
 
-        return string.Join("\n", lines);
+        return $"{_rows[row][0]}\n{Path.GetFileName(_paths[row])}\nPreview loads in the background.";
     }
 
-    // The host draws the whole skin offscreen; until that is ready (or without such a host), its largest picture.
+    // The host draws the whole skin offscreen. Requests are asynchronous so selecting a skin never blocks the UI.
     public override SkinBitmap? Preview(int row)
     {
         if (row < 0 || row >= _paths.Count)
@@ -126,40 +116,9 @@ public sealed class SkinChooserModel : ListPaneModel
         _paths = (Session.Host.RunCommand("listSkins", []) as IEnumerable<string> ?? []).ToList();
         _rows = _paths.Select(p => new[] { IsFullModeEntry(p) ? FullModeName(p) : Path.GetFileNameWithoutExtension(p) })
             .ToList();
-        _loaded.Clear();
         _previews.Clear();
         _previewPending.Clear();
         OnChanged();
-    }
-
-    /// <summary>The skin and a preview: its main view's background, else its largest image.</summary>
-    private (SkinPackage? Package, SkinBitmap? Preview) Load(string path)
-    {
-        if (_loaded.TryGetValue(path, out var loaded))
-            return loaded;
-        if (IsFullModeEntry(path))
-            return _loaded[path] = (null, null); // the host renders these (skinPreview)
-        SkinPackage? package = null;
-        SkinBitmap? preview = null;
-
-        try
-        {
-            package = SkinLoaders.Load(path);
-            var view = package.Views.FirstOrDefault();
-            // The largest picture is almost always the skin's main body.
-            var name = package.FileNames.Where(IsImage).OrderByDescending(n => package.ReadFile(n)?.Length ?? 0)
-                .FirstOrDefault();
-            var key = view?.GetAttribute("transparencyColor") ?? view?.GetAttribute("clippingColor") ?? "#FF00FF";
-            if (name is not null && !name.Contains(':') && package.ReadFile(name) is { } data &&
-                Session.Decoder.Decode(data) is { } bitmap)
-                preview = SkinValue.ParseColor(key) is { } rgb ? bitmap.WithColorKey(rgb) : bitmap;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            Session.Log($"Skin preview failed for {path}: {ex.Message}");
-        }
-
-        return _loaded[path] = (package, preview);
     }
 
     /// <summary>The host lists Pardeh's built-in full modes as "fullmode:&lt;look&gt;" beside the .wmz skins.</summary>
