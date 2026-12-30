@@ -32,8 +32,14 @@ internal static partial class PhoneSkin
     private const string PlusNowScript = """
 
                                          var g_exp = false;
+                                         var g_minimap = __MINIMAP__;
+                                         var g_combined = __COMBINED__;
 
-                                         function ToggleSheet() { g_exp = !g_exp; Relayout(); }
+                                         function ToggleSheet() {
+                                             if (g_minimap) { ShowPane("queue"); return; }
+                                             g_exp = !g_exp;
+                                             Relayout();
+                                         }
 
                                          function BackNow() {
                                              if (g_pane == "now" && g_exp) { g_exp = false; Relayout(); return true; }
@@ -85,9 +91,9 @@ internal static partial class PhoneSkin
                                                  svDeck.left = cx; svDeck.top = y; svDeck.width = cw;
                                                  y += DECK + 4;
                                                  var x0 = Math.round((cw - 216) / 2);
-                                                 bPlay.left = x0; bPause.left = x0;
-                                                 bStop.left = x0 + 74; bPrev.left = x0 + 124; bNext.left = x0 + 170;
-                                                 bSkipB.left = Math.max(2, x0 - 44); bSkipF.left = Math.min(cw - 42, x0 + 220);
+                                                 bPlay.left = x0 + 4; bPause.left = x0 + 4;
+                                                 bStop.left = x0 + 74; bPrev.left = x0 + 118; bPrev.width = 46; bNext.left = x0 + 164; bNext.width = 46;
+                                                 bSkipB.left = Math.max(2, x0 - 44); bSkipF.left = Math.min(cw - 48, x0 + 228);
                                                  bMute.left = 12;
                                                  bShuffle.left = cw - 88; bRepeat.left = cw - 48;
                                                  vol.left = 56; vol.width = cw - 152;
@@ -101,7 +107,10 @@ internal static partial class PhoneSkin
                                              // A landscape view leaves no room under the collapsed header: no list then (a sliver of its first row showed above the bar).
                                              var room = ch - y;
                                              ipl.visible = room >= 40;
-                                             ipl.left = cx; ipl.top = y; ipl.width = cw; ipl.height = Math.max(44, room);
+                                             ipl.left = cx; ipl.top = y; ipl.width = cw;
+                                             // Combined editions show a compact minimap until expanded; minimap-only opens the full Playlist page.
+                                             ipl.height = g_combined && !g_exp ? Math.min(88, Math.max(44, room))
+                                                 : g_minimap ? Math.min(132, Math.max(44, room)) : Math.max(44, room);
                                          }
                                          """;
 
@@ -109,21 +118,21 @@ internal static partial class PhoneSkin
     {
         files["deck.png"] = Png(1, DeckHeight, g =>
         {
-            g.FillRectangle(Vertical((C("#FBFCFE"), 0), (C("#E3EBF8"), 0.55), (C("#BFD2EA"), 1)),
+            g.FillRectangle(Vertical((p.NavTop, 0), (p.NavBottom, 0.55), (p.Back, 1)),
                 new Rect(0, 0, 1, DeckHeight));
-            g.FillRectangle(Solid(C("#9DB2E4")), new Rect(0, 0, 1, 1));
+            g.FillRectangle(Solid(p.NavLine), new Rect(0, 0, 1, 1));
             g.FillRectangle(Solid(WithAlpha(Colors.White, 200)), new Rect(0, 1, 1, 1));
         });
         files["sheet.png"] = Png(1, SheetHeight, g =>
         {
-            g.FillRectangle(Vertical((C("#7787D0"), 0), (C("#5465AE"), 1)), new Rect(0, 0, 1, SheetHeight));
+            g.FillRectangle(Vertical((p.BarTop, 0), (p.BarBottom, 1)), new Rect(0, 0, 1, SheetHeight));
             g.FillRectangle(Solid(WithAlpha(Colors.White, 120)), new Rect(0, 1, 1, 1));
-            g.FillRectangle(Solid(C("#2E375D")), new Rect(0, SheetHeight - 1, 1, 1));
+            g.FillRectangle(Solid(p.NavLine), new Rect(0, SheetHeight - 1, 1, 1));
         });
         foreach (var up in new[] { true, false })
             files[up ? "chev_up.png" : "chev_down.png"] = Png(32, 32, g =>
             {
-                var pen = new Pen(Solid(Colors.White), 2.6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                var pen = new Pen(Solid(Color.Parse(p.ListInk)), 2.6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
                 g.DrawLine(pen, new Point(9, up ? 20 : 12), new Point(16, up ? 12 : 20));
                 g.DrawLine(pen, new Point(16, up ? 12 : 20), new Point(23, up ? 20 : 12));
             });
@@ -162,15 +171,15 @@ internal static partial class PhoneSkin
         // Seek bar: Luna's silver groove with the green fill and a green capsule thumb.
         files["seek_track.png"] = Png(6, 30, g =>
         {
-            g.FillRectangle(Vertical((C("#AEB5CE"), 0), (C("#D9DEEC"), 1)), new Rect(0, 11, 6, 8));
-            g.FillRectangle(Solid(C("#8E97B4")), new Rect(0, 11, 6, 1));
-            g.FillRectangle(Solid(C("#8E97B4")), new Rect(0, 18, 6, 1));
+            g.FillRectangle(Vertical((p.Track, 0), (p.NavTop, 1)), new Rect(0, 11, 6, 8));
+            g.FillRectangle(Solid(p.NavLine), new Rect(0, 11, 6, 1));
+            g.FillRectangle(Solid(p.NavLine), new Rect(0, 18, 6, 1));
         });
         files["seek_fill.png"] = Png(6, 30, g =>
         {
-            g.FillRectangle(Vertical((C("#C8E9C6"), 0), (C("#94C692"), 0.5), (C("#6FAE6C"), 1)), new Rect(0, 11, 6, 8));
-            g.FillRectangle(Solid(C("#5E9A5B")), new Rect(0, 11, 6, 1));
-            g.FillRectangle(Solid(C("#5E9A5B")), new Rect(0, 18, 6, 1));
+            g.FillRectangle(Vertical((p.Fill, 0), (p.Accent, 0.5), (p.Accent, 1)), new Rect(0, 11, 6, 8));
+            g.FillRectangle(Solid(p.Accent), new Rect(0, 11, 6, 1));
+            g.FillRectangle(Solid(p.Accent), new Rect(0, 18, 6, 1));
         });
 
         foreach (var name in new[] { "thumb.png", "thumb_hover.png" })
@@ -179,8 +188,8 @@ internal static partial class PhoneSkin
             files[name] = Png(20, 30, g =>
             {
                 var r = new RoundedRect(new Rect(2.5, 2.5, 15, 25), 7.5);
-                g.DrawRectangle(Vertical((C("#7CE07A"), 0), (C("#1AB919"), 0.5), (C("#0E7C10"), 1)),
-                    Pen(hover ? C("#06570A") : C("#0B6B0E"), 1.2), r);
+                g.DrawRectangle(Vertical((p.ThumbLight, 0), (p.Accent, 0.5), (p.ThumbDark, 1)),
+                    Pen(p.ThumbDark, 1.2), r);
                 g.DrawRectangle(Vertical((WithAlpha(Colors.White, 190), 0), (WithAlpha(Colors.White, 0), 1)), null,
                     new RoundedRect(new Rect(5, 4, 10, 10), 4));
             });
@@ -205,8 +214,8 @@ internal static partial class PhoneSkin
             files[$"nav_{key}_down.png"] = Png(72, 50, g =>
             {
                 var rect = new RoundedRect(new Rect(3.5, 1.5, 65, 46), 14);
-                g.DrawRectangle(Vertical((C("#FFFFFF"), 0), (C("#E8EEFA"), 0.5), (C("#CBD8F2"), 1)),
-                    Pen(C("#9FB4E4"), 1.2), rect);
+                g.DrawRectangle(Vertical((p.NavTop, 0), (p.NavBottom, 0.5), (p.NavLine, 1)),
+                    Pen(p.NavLine, 1.2), rect);
                 g.DrawRectangle(Vertical((WithAlpha(Colors.White, 230), 0), (WithAlpha(Colors.White, 0), 1)), null,
                     new RoundedRect(new Rect(7, 3, 58, 20), 10));
                 NavGlyph(g, p, key, true, 36, 15);
@@ -234,7 +243,7 @@ internal static partial class PhoneSkin
         var down = state == State.Down;
         var brush = state == State.Disabled ? Vertical((C("#F7F9FC"), 0), (C("#DCE2EE"), 1))
             : down ? Vertical((p.OrbBottom, 0), (p.OrbTop, 1)) : Vertical((p.OrbTop, 0), (p.OrbBottom, 1));
-        g.DrawEllipse(brush, Pen(on ? C("#0E7C10") : p.OrbRim, on ? 2 : 1.4), c, r, r);
+        g.DrawEllipse(brush, Pen(on ? p.Accent : p.OrbRim, on ? 2 : 1.4), c, r, r);
         g.DrawEllipse(Vertical((WithAlpha(Colors.White, 220), 0), (WithAlpha(Colors.White, 0), 1)), null,
             new Point(c.X, c.Y - r * 0.38), r * 0.7, r * 0.45);
         glyph(state == State.Disabled ? WithAlpha(p.Glyph, 90) : p.Glyph);
@@ -268,18 +277,18 @@ internal static partial class PhoneSkin
                            <SUBVIEW id="cover" left="10" top="10" width="76" height="76" backgroundImage="cover_frame.png">
                              <SUBVIEW left="2" top="2" width="72" height="72" backgroundImage="WMPImage_AlbumArtLarge" coverScale="{{ArtScale}}"/>
                            </SUBVIEW>
-                           {{LyricsElementXml("lyr", 344, 170, "#FFFFFF", "#7FFF00", "#FFFFFF", false, f, Hex(p.StageGlow))}}
+                           {{LyricsElementXml("lyr", 344, 170, p.TitleInk, Hex(p.Accent), p.ListInk, p.Modern, f, Hex(p.StageGlow))}}
                          </SUBVIEW>
 
                          <!-- Luna's info strip: title, artist, and the time in green. -->
-                         <SUBVIEW id="svStrip" left="8" top="186" width="344" height="{{StripHeight}}" backgroundColor="#0B0E1C">
-                           <TEXT id="tTitle" left="10" top="5" width="230" height="20" fontType="{{f}}" fontSize="10" fontStyle="bold" foregroundColor="#FFFFFF"
+                         <SUBVIEW id="svStrip" left="8" top="186" width="344" height="{{StripHeight}}" backgroundColor="{{Hex(p.Back)}}">
+                           <TEXT id="tTitle" left="10" top="5" width="230" height="20" fontType="{{f}}" fontSize="10" fontStyle="bold" foregroundColor="{{p.TitleInk}}"
                                value="wmpprop:player.currentMedia ? player.currentMedia.name : 'Nothing playing'"/>
-                           <TEXT id="tArtist" left="10" top="25" width="230" height="16" fontType="{{f}}" fontSize="8" foregroundColor="#8F9CC9"
+                           <TEXT id="tArtist" left="10" top="25" width="230" height="16" fontType="{{f}}" fontSize="8" foregroundColor="{{p.ArtistInk}}"
                                value="wmpprop:player.currentMedia ? player.currentMedia.getItemInfo('Author') : 'Ready'"/>
-                           <TEXT id="tPos" left="244" top="5" width="90" height="20" justification="right" fontType="{{f}}" fontSize="11" fontStyle="bold" foregroundColor="#7FFF00"
+                           <TEXT id="tPos" left="244" top="5" width="90" height="20" justification="right" fontType="{{f}}" fontSize="11" fontStyle="bold" foregroundColor="{{p.TimeInk}}"
                                value="wmpprop:player.currentMedia ? player.controls.currentPositionString : '00:00'"/>
-                           <TEXT id="tDur" left="244" top="25" width="90" height="16" justification="right" fontType="{{f}}" fontSize="8" foregroundColor="#8F9CC9"
+                           <TEXT id="tDur" left="244" top="25" width="90" height="16" justification="right" fontType="{{f}}" fontSize="8" foregroundColor="{{p.ArtistInk}}"
                                value="wmpprop:player.currentMedia ? player.currentMedia.durationString : ''"/>
                            <FAVBUTTON id="bFav" left="238" top="1" image="fav.png" hoverImage="fav.png" downImage="fav_down.png" disabledImage="fav_disabled.png" upToolTip="Add to favourites" downToolTip="Remove from favourites"/>
                            <BUTTON id="bLyr" left="194" top="1" image="lyr.png" hoverImage="lyr.png" downImage="lyr_down.png" onClick="ToggleLyrics();" upToolTip="Lyrics" downToolTip="Hide lyrics"/>
@@ -307,15 +316,15 @@ internal static partial class PhoneSkin
 
                          <!-- The playlist sheet: tap the header to expand it over the stage. -->
                          <SUBVIEW id="svSheet" left="0" top="396" width="{{W}}" height="{{SheetHeight}}" backgroundImage="sheet.png" backgroundTiled="true" onClick="ToggleSheet();">
-                           <TEXT id="tSheet" left="12" top="8" width="260" height="18" fontType="{{f}}" fontSize="9" fontStyle="bold" foregroundColor="#FFFFFF"
+                           <TEXT id="tSheet" left="12" top="8" width="260" height="18" fontType="{{f}}" fontSize="9" fontStyle="bold" foregroundColor="{{p.ListInk}}"
                                value="wmpprop:'Playlist  -  ' + player.currentPlaylist.count + ' items'"/>
                            <SUBVIEW id="chevUp" left="320" top="0" width="32" height="32" backgroundImage="chev_up.png"/>
                            <SUBVIEW id="chevDown" left="320" top="0" width="32" height="32" backgroundImage="chev_down.png" visible="false"/>
                            <QUEUEFILTERBUTTON id="bQFilterS" left="246" top="0" image="sqfilter.png" hoverImage="sqfilter.png" downImage="sqfilter_down.png" upToolTip="Filter the playlist" downToolTip="Filter is on"/>
                            <QUEUESORTBUTTON id="bQSortS" left="284" top="0" image="sqsort.png" hoverImage="sqsort.png" downImage="sqsort_down.png" disabledImage="sqsort_disabled.png" upToolTip="Sort and playlist tools"/>
                          </SUBVIEW>
-                         <PLAYLIST id="ipl" left="0" top="428" width="{{W}}" height="180" touch="true" backgroundColor="#2E375D" foregroundColor="#FFFFFF"
-                             itemPlayingColor="#7FFF00" itemPlayingBackgroundColor="#1B2244" itemSelectedBackgroundColor="#5465AE" horizontalAlignment="stretch" verticalAlignment="stretch"/>
+                         <PLAYLIST id="ipl" left="0" top="428" width="{{W}}" height="180" touch="true" backgroundColor="{{Hex(p.Back)}}" foregroundColor="{{p.ListInk}}"
+                             itemPlayingColor="{{p.ListPlaying}}" itemPlayingBackgroundColor="{{p.ListSelect}}" itemSelectedBackgroundColor="{{p.ListSelect}}" horizontalAlignment="stretch" verticalAlignment="stretch"/>
                        </SUBVIEW>
                  """;
     }

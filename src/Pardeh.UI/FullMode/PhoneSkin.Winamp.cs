@@ -87,6 +87,31 @@ internal static partial class PhoneSkin
             new RoundedRect(r.Deflate(1), corner - 1));
     }
 
+    private static void AddWinampPlusArt(Dictionary<string, byte[]> files, Palette p)
+    {
+        // The Plus queue keeps the Winamp Phone's brushed metal identity rather than inheriting Luna's pale playlist deck.
+        files["deck.png"] = Png(1, DeckHeight, g =>
+        {
+            g.FillRectangle(Grad(("#293448", 0), ("#141C2A", 0.48), ("#090E17", 1)),
+                new Rect(0, 0, 1, DeckHeight));
+            g.FillRectangle(Solid(A(35, "#FFFFFF")), new Rect(0, 0, 1, 1));
+        });
+        files["sheet.png"] = Png(1, SheetHeight, g =>
+        {
+            g.FillRectangle(Grad(("#354158", 0), ("#1B2638", 0.5), ("#101725", 1)),
+                new Rect(0, 0, 1, SheetHeight));
+            g.FillRectangle(Solid(C("#FF9D00")), new Rect(0, 0, 1, 2));
+            g.FillRectangle(Solid(C("#05080E")), new Rect(0, SheetHeight - 1, 1, 1));
+        });
+        foreach (var up in new[] { true, false })
+            files[up ? "chev_up.png" : "chev_down.png"] = Png(32, 32, g =>
+            {
+                var pen = new Pen(Solid(C("#FFB52E")), 2.6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                g.DrawLine(pen, new Point(9, up ? 20 : 12), new Point(16, up ? 12 : 20));
+                g.DrawLine(pen, new Point(16, up ? 12 : 20), new Point(23, up ? 20 : 12));
+            });
+    }
+
     private static void AddWinampArt(Dictionary<string, byte[]> files, Palette p)
     {
         // The page: brushed blue-black metal.

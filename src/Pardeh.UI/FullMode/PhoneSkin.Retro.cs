@@ -60,7 +60,7 @@ internal static partial class PhoneSkin
 
     private static void AddRetroArt(Dictionary<string, byte[]> files, Palette p)
     {
-        if (Retro(p.Key) is not { } look)
+        if (Retro(p.BaseKey) is not { } look)
             return;
         CoverFrame(files, p);
         look.Art(files, p);
@@ -76,7 +76,7 @@ internal static partial class PhoneSkin
         files["cover_frame.png"] = Png(76, 76, g =>
         {
             g.DrawRectangle(Vertical((p.NavTop, 0), (p.NavBottom, 1)), Pen(WithAlpha(p.Accent, 170)),
-                new RoundedRect(new Rect(0.5, 0.5, 75, 75), p.Key == "wm6-phone" ? 4 : 0));
+                new RoundedRect(new Rect(0.5, 0.5, 75, 75), p.BaseKey == "wm6-phone" ? 4 : 0));
             FluentGlyph(g, Color.Parse(p.NavTop.R + p.NavTop.G + p.NavTop.B > 480 ? "#7A857D" : "#E8E8E8"),
                 "music_note_2", false, 38, 38, 40);
         });
@@ -321,7 +321,7 @@ internal static partial class PhoneSkin
 
     private static string RetroLayout(Palette p, string layout)
     {
-        if (Retro(p.Key) is not { } look)
+        if (Retro(p.BaseKey) is not { } look)
             return layout;
 
         // One wallpaper behind every page; the playlist lets it through.
@@ -363,7 +363,7 @@ internal static partial class PhoneSkin
 
     private static string RetroScript(Palette p, string script)
     {
-        if (Retro(p.Key) is not { } look)
+        if (Retro(p.BaseKey) is not { } look)
             return script;
 
         if (look.Lowercase)

@@ -254,13 +254,21 @@ internal static partial class PhoneSkin
                                       }
                                       """;
 
-    // "luna-plus-phone" (Luna Phone Plus) is the Luna palette with a Now Playing page that includes the playlist (PhoneSkinPlus.cs).
-    public static readonly string[] Keys =
+    // Base looks plus three playlist presentations generated from each parent's own palette and art.
+    private static readonly string[] BaseKeys =
     [
-        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone", "glass-phone",
+        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "glass-phone",
         "winamp-phone", "groove-phone",
         "wm6-phone", "metro-phone", "zune-phone", "kin-phone", "blades-phone", "xbox-phone", "walkman-phone"
-    ]; // the last line: PhoneSkin.Retro*.cs
+    ];
+
+    public static readonly string[] Keys = BaseKeys
+        .Concat(["luna-plus-phone", "winamp-plus-phone", "glass-minimap-phone", "glass-panel-phone", "glass-combined-phone"])
+        .Concat(BaseKeys.Where(key => key != "glass-phone").SelectMany(key =>
+        {
+            var stem = key[..^6];
+            return new[] { stem + "-minimap-phone", stem + "-panel-phone", stem + "-combined-phone" };
+        })).ToArray();
 
     /// <summary>
     ///     True while Pardeh Glass is being built: its colours then go through
@@ -352,7 +360,7 @@ internal static partial class PhoneSkin
     /// <summary>Colours behind the system bars: status bar, the gap, and the gesture bar. Neutral dark for other skins.</summary>
     public static (Color Top, Color Middle, Color Bottom) Backdrop(string? key)
     {
-        if (key == "glass-phone")
+        if (key is "glass-phone" or "glass-minimap-phone" or "glass-panel-phone" or "glass-combined-phone")
         {
             var screen = GlassPalette.Parse("#040A1E"); // the skin colour tints the near-black screen a little
 
@@ -370,8 +378,48 @@ internal static partial class PhoneSkin
         return _glassBuild ? GlassPalette.Parse(hex) : Color.Parse(hex);
     }
 
+    private enum PlaylistEdition { Minimap, Panel, Combined }
+
+    private static bool TryPlaylistEdition(string key, out string parentKey, out PlaylistEdition edition)
+    {
+        foreach (var (suffix, kind) in new[]
+                 {
+                     ("-minimap-phone", PlaylistEdition.Minimap),
+                     ("-panel-phone", PlaylistEdition.Panel),
+                     ("-combined-phone", PlaylistEdition.Combined)
+                 })
+            if (key.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                parentKey = key[..^suffix.Length] + "-phone";
+                edition = kind;
+                return true;
+            }
+
+        parentKey = string.Empty;
+        edition = default;
+        return false;
+    }
+
     private static Palette? Pal(string key)
     {
+        if (TryPlaylistEdition(key, out var parentKey, out var edition))
+        {
+            var parent = Pal(parentKey);
+            return parent is null ? null : parent with
+            {
+                Key = key,
+                Name = parent.Name + (edition switch
+                {
+                    PlaylistEdition.Minimap => " Minimap",
+                    PlaylistEdition.Panel => " Playlist Panel",
+                    _ => " Combined Playlist"
+                }),
+                Plus = true,
+                Minimap = edition == PlaylistEdition.Minimap,
+                Combined = edition == PlaylistEdition.Combined
+            };
+        }
+
         return key switch
         {
             "luna-phone" => new Palette
@@ -484,6 +532,9 @@ internal static partial class PhoneSkin
             "luna-plus-phone" => Pal("luna-phone") is { } luna
                 ? luna with { Key = key, Name = "Luna Phone Plus", Plus = true }
                 : null,
+            "winamp-plus-phone" => Pal("winamp-phone") is { } winamp
+                ? winamp with { Key = key, Name = "Winamp Plus", Plus = true }
+                : null,
             _ => Retro(key)?.Palette
         };
     }
@@ -492,8 +543,8 @@ internal static partial class PhoneSkin
 
     public static SkinPackage Build(string key)
     {
-        if (key == GlassKey)
-            return BuildGlass();
+        if (key is GlassKey or "glass-minimap-phone" or "glass-panel-phone" or "glass-combined-phone")
+            return BuildGlass(key);
         var p = Pal(key) ?? throw new ArgumentException("Unknown phone look: " + key);
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         AddChrome(files, p);
@@ -508,8 +559,8 @@ internal static partial class PhoneSkin
         if (p.Plus)
         {
             AddPlusArt(files, p);
-            AddQueueToolArt(files, 32, ToolStyle.Stroke, Colors.White,
-                C("#CFF6C8")); // the Playlist sheet's header band: white strokes, like its chevron (qsort / qfilter of the Now Playing page)
+            AddQueueToolArt(files, 32, ToolStyle.Stroke, Color.Parse(p.ListInk),
+                p.Accent); // parent-theme ink and accent on the playlist sheet controls.
             foreach (var name in new[]
                          { "qsort.png", "qsort_down.png", "qsort_disabled.png", "qfilter.png", "qfilter_down.png" })
                 files["s" + name] = files[name];
@@ -518,6 +569,8 @@ internal static partial class PhoneSkin
         }
 
         AddLookArt(files, p);
+        if (p.Plus && p.BaseKey == "winamp-phone")
+            AddWinampPlusArt(files, p);
 
         var layout = Layout(p);
         if (HasArt(p))
@@ -530,7 +583,9 @@ internal static partial class PhoneSkin
             ScriptHead + (p.Plus ? PlusNowScript : DefaultNowScript) + (HasArt(p) ? ArtScript(p) : string.Empty) +
             ScriptTail);
         files["phone.js"] =
-            Encoding.UTF8.GetBytes(script.Replace("__INK__", p.LabelInk).Replace("__SEL__", p.LabelSel));
+            Encoding.UTF8.GetBytes(script.Replace("__INK__", p.LabelInk).Replace("__SEL__", p.LabelSel)
+                .Replace("__COMBINED__", p.Combined ? "true" : "false")
+                .Replace("__MINIMAP__", p.Minimap ? "true" : "false"));
 
         return WmzLoader.FromFiles(files, SourcePathOf(key));
     }
@@ -538,9 +593,9 @@ internal static partial class PhoneSkin
     /// <summary>The pictures a look draws over the shared ones (the PC versions draw the same).</summary>
     private static void AddLookArt(Dictionary<string, byte[]> files, Palette p)
     {
-        if (p.Key == "winamp-phone")
+        if (p.BaseKey == "winamp-phone")
             AddWinampArt(files, p);
-        else if (p.Key == "groove-phone")
+        else if (p.BaseKey == "groove-phone")
             AddGrooveArt(files, p);
         AddRetroArt(files, p); // the retro looks draw their own pictures over the shared ones
     }
@@ -551,7 +606,7 @@ internal static partial class PhoneSkin
     /// </summary>
     private static string LibAttrs(Palette p)
     {
-        var dark = p.Dark || p.Key is "fluent-phone" or "ember-phone" or "winamp-phone" or "groove-phone";
+        var dark = p.Dark || p.BaseKey is "fluent-phone" or "ember-phone" or "winamp-phone" or "groove-phone";
 
         return dark
             ? $"libBack=\"{Hex(p.Back)}\" libBar=\"{Hex(p.NavTop)}\" libBarInk=\"{p.ListInk}\" libInk=\"{p.ListInk}\" libDim=\"{p.ArtistInk}\" libSel=\"{p.ListSelect}\" libAccent=\"{p.ListPlaying}\""
@@ -886,7 +941,7 @@ internal static partial class PhoneSkin
                 if (round)
                 {
                     g.DrawEllipse(Solid(p.ThumbLight), null, c, 11, 11);
-                    if (p.Key != "ember-phone")
+                    if (p.BaseKey != "ember-phone")
                         g.DrawEllipse(Solid(p.ThumbDark), null, c, 6, 6);
                 }
                 else
@@ -1029,10 +1084,21 @@ internal static partial class PhoneSkin
         public bool Dark { get; init; } // retro looks with dark library lists
 
         public bool Modern =>
-            Fluent || Key is "fluent-phone" or "ember-phone" or "horizon-phone" or "winamp-phone"
-                or "groove-phone"; // Fluent icons; the others use the vintage pictorial set
+            Fluent || BaseKey is "fluent-phone" or "ember-phone" or "horizon-phone" or "winamp-phone"
+                or "groove-phone"; // Playlist editions inherit their parent's icon family.
 
-        public bool Plus { get; init; } // Luna Phone Plus: Now Playing with the playlist, Luna-style transport
+        public string BaseKey => Key switch
+        {
+            "luna-plus-phone" => "luna-phone",
+            "winamp-plus-phone" => "winamp-phone",
+            _ => TryPlaylistEdition(Key, out var parent, out _) ? parent : Key
+        };
+
+        public bool Plus { get; init; } // Now Playing with the full playlist panel.
+
+        public bool Minimap { get; init; }
+
+        public bool Combined { get; init; }
 
         public Color BarTop { get; init; }
 
