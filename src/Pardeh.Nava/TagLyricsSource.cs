@@ -9,6 +9,7 @@
 // ====================================================
 
 using Pardeh.Core.LyricsKit;
+using Pardeh.Core.Changes;
 using Pardeh.Core.Playback;
 using TagLib;
 using TagLib.Id3v2;
@@ -52,6 +53,78 @@ public sealed class TagLyricsSource : ILyricsSource
             // Unsupported or damaged file: no embedded lyrics.
             return null;
         }
+    }
+
+    /// <summary>
+    /// Returns every recognised lyrics field separately, rather than only the preferred lyrics candidate. IDs are stable
+    /// within the file and distinguish repeated frames/values so an editor can present and change them independently.
+    /// </summary>
+    public IReadOnlyList<TagLyricsField> ReadFields(MediaItem item)
+    {
+        try
+        {
+            using var file = TagMediaInfoReader.Open(item.Source, ReadStyle.None);
+            return file is null ? [] : ReadFields(file);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Reads every recognised lyrics field from an already-open TagLib file.</summary>
+    internal static IReadOnlyList<TagLyricsField> ReadFields(File file)
+    {
+        var fields = new List<TagLyricsField>();
+        var id3 = file.GetTag(TagTypes.Id3v2, false) as Tag;
+        if (id3 is not null)
+        {
+            var index = 0;
+            foreach (var frame in id3.GetFrames<SynchronisedLyricsFrame>())
+            {
+                var fieldIndex = index++;
+                var value = FromSylt(frame)?.ToLrc(false);
+                if (!string.IsNullOrWhiteSpace(value))
+                    fields.Add(new TagLyricsField($"id3v2:SYLT:{fieldIndex}", value, true));
+            }
+
+            index = 0;
+            foreach (var frame in id3.GetFrames<UnsynchronisedLyricsFrame>())
+                fields.Add(new TagLyricsField($"id3v2:USLT:{frame.Language}:{frame.Description}:{index++}",
+                    frame.Text ?? string.Empty, FromText(frame.Text)?.Synced == true));
+
+            index = 0;
+            foreach (var frame in id3.GetFrames<UserTextInformationFrame>())
+            {
+                var fieldIndex = index++;
+                var value = string.Join("\n", frame.Text);
+                var description = frame.Description ?? string.Empty;
+                // Some taggers put source credits and other auxiliary lyrics metadata in custom TXXX descriptions.
+                if (UserTextKind(description) == 0 &&
+                    !description.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) &&
+                    !description.Contains("LRC", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                fields.Add(new TagLyricsField($"id3v2:TXXX:{description}:{fieldIndex}", value,
+                    FromText(value)?.Synced == true));
+            }
+        }
+
+        if (file.GetTag(TagTypes.Xiph, false) is XiphComment xiph)
+            foreach (var key in xiph.Where(k => k.Contains("LYRIC", StringComparison.OrdinalIgnoreCase) ||
+                                                 k.Equals("LRC", StringComparison.OrdinalIgnoreCase)))
+            {
+                var values = xiph.GetField(key);
+                for (var i = 0; i < values.Length; i++)
+                    fields.Add(new TagLyricsField($"xiph:{key}:{i}", values[i],
+                        FromText(values[i])?.Synced == true));
+            }
+
+        // MP4, ASF/WMA and APE expose their lyrics through Tag.Lyrics rather than a separate public field collection.
+        if (fields.Count == 0 && !string.IsNullOrWhiteSpace(file.Tag.Lyrics))
+            fields.Add(new TagLyricsField("tag:lyrics", file.Tag.Lyrics,
+                FromText(file.Tag.Lyrics)?.Synced == true));
+
+        return fields;
     }
 
     /// <summary>The synchronised lyrics if any candidate is one, else the first plain one.</summary>
@@ -141,6 +214,10 @@ public sealed class TagLyricsSource : ILyricsSource
 
         return LrcParser.Parse(text, LyricsSources.Embedded);
     }
+
+    internal static Lyrics? ParseText(string? text) => FromText(text);
+    
+    internal static string? ToLrc(SynchronisedLyricsFrame frame) => FromSylt(frame)?.ToLrc(false);
 
     /// <summary>A SYLT frame in absolute milliseconds as synchronised lyrics (frame-counted stamps are not supported).</summary>
     private static Lyrics? FromSylt(SynchronisedLyricsFrame frame)

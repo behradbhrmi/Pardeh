@@ -47,6 +47,7 @@ internal static class TagEditorDialog
         }
 
         TagFields? result = null;
+        TagLyricsField[]? lyricsChanges = null;
         var error = new TextBlock
         {
             Foreground = Brushes.DarkRed, FontFamily = UiTheme.Family, TextWrapping = TextWrapping.Wrap,
@@ -57,6 +58,12 @@ internal static class TagEditorDialog
         var cancel = new Button
         {
             Content = "Cancel", Width = 75, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        var lyrics = new Button
+        {
+            Content = $"Embedded lyrics ({current.EmbeddedLyrics?.Length ?? 0})...",
+            Width = 170,
+            HorizontalContentAlignment = HorizontalAlignment.Center
         };
         var dialog = new Window
         {
@@ -76,7 +83,7 @@ internal static class TagEditorDialog
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal, Spacing = 8,
-                        HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel }
+                        HorizontalAlignment = HorizontalAlignment.Right, Children = { lyrics, ok, cancel }
                     }
                 }
             }
@@ -94,8 +101,14 @@ internal static class TagEditorDialog
                 return;
             }
 
-            result = change;
+            result = change with { EmbeddedLyrics = lyricsChanges };
             dialog.Close();
+        };
+        lyrics.Click += async (_, _) =>
+        {
+            var edited = await EmbeddedLyricsDialog.Ask(dialog, current.EmbeddedLyrics ?? []);
+            if (edited is not null)
+                lyricsChanges = edited;
         };
         cancel.Click += (_, _) => dialog.Close();
         UiTheme.Dialog(dialog);

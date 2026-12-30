@@ -43,6 +43,10 @@ public sealed record TagText(string Id, string Value)
 
 }
 
+/// <summary>One independently editable lyrics value in an audio tag; an empty replacement removes only this field.</summary>
+public sealed record TagLyricsField(string Id, string Value, bool Synchronized);
+
+
 /// <summary>
 ///     A set of tag values: as a change, null means "leave it alone", an empty text, an empty list or 0 means "clear it".
 /// </summary>
@@ -74,15 +78,23 @@ public sealed record TagFields
     /// <summary>The other text fields. As values: all of them; as a change: only the ones listed are set.</summary>
     public TagText[]? Texts { get; init; }
 
+    /// <summary>Lyrics frames/fields to change independently; null means leave every embedded lyrics field alone.</summary>
+    public TagLyricsField[]? EmbeddedLyrics { get; init; }
+
     [JsonIgnore]
     public bool IsEmpty => Title is null && Artists is null && AlbumArtists is null && Album is null &&
                            Genres is null && Year is null
                            && Track is null && Comment is null && Composers is null && Copyright is null &&
-                           Pictures is null && Texts is null;
+                           Pictures is null && Texts is null && EmbeddedLyrics is null;
 
     public string TextOf(string id)
     {
         return Texts?.FirstOrDefault(t => t.Id == id)?.Value ?? string.Empty;
+    }
+
+    public TagLyricsField? EmbeddedLyricsOf(string id)
+    {
+        return EmbeddedLyrics?.FirstOrDefault(t => t.Id == id);
     }
 
     /// <summary>The fields of <paramref name="change" /> that differ from these (current) values.</summary>
@@ -116,7 +128,8 @@ public sealed record TagFields
             Composers = List(Composers, change.Composers),
             Copyright = Text(Copyright, change.Copyright),
             Pictures = List(Pictures, change.Pictures),
-            Texts = change.Texts?.Where(t => t.Value != TextOf(t.Id)).ToArray() is { Length: > 0 } texts ? texts : null
+            Texts = change.Texts?.Where(t => t.Value != TextOf(t.Id)).ToArray() is { Length: > 0 } texts ? texts : null,
+            EmbeddedLyrics = change.EmbeddedLyrics?.Where(t => t.Value != (EmbeddedLyricsOf(t.Id)?.Value ?? string.Empty)).ToArray() is { Length: > 0 } lyrics ? lyrics : null
         };
     }
 
@@ -136,7 +149,9 @@ public sealed record TagFields
             Composers = change.Composers is null ? null : Composers ?? [],
             Copyright = change.Copyright is null ? null : Copyright ?? string.Empty,
             Pictures = change.Pictures is null ? null : Pictures ?? [],
-            Texts = change.Texts?.Select(t => new TagText(t.Id, TextOf(t.Id))).ToArray()
+            Texts = change.Texts?.Select(t => new TagText(t.Id, TextOf(t.Id))).ToArray(),
+            EmbeddedLyrics = change.EmbeddedLyrics?.Select(t => EmbeddedLyricsOf(t.Id) ??
+                new TagLyricsField(t.Id, string.Empty, t.Synchronized)).ToArray()
         };
     }
 
