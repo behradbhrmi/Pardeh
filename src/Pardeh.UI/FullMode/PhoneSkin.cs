@@ -257,7 +257,7 @@ internal static partial class PhoneSkin
     // "luna-plus-phone" (Luna Phone Plus) is the Luna palette with a Now Playing page that includes the playlist (PhoneSkinPlus.cs).
     public static readonly string[] Keys =
     [
-        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone", "glass-phone",
+        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone", "luna-panel-phone", "glass-phone",
         "winamp-phone", "groove-phone",
         "wm6-phone", "metro-phone", "zune-phone", "kin-phone", "blades-phone", "xbox-phone", "walkman-phone"
     ]; // the last line: PhoneSkin.Retro*.cs
@@ -481,8 +481,8 @@ internal static partial class PhoneSkin
                 Dim = C("#D5E4FF"), Accent = C("#7FD4FF"),
                 ListInk = "#FFFFFF", ListPlaying = "#7FD4FF", ListSelect = "#1F57C2"
             },
-            "luna-plus-phone" => Pal("luna-phone") is { } luna
-                ? luna with { Key = key, Name = "Luna Phone Plus", Plus = true }
+            "luna-plus-phone" or "luna-panel-phone" => Pal("luna-phone") is { } luna
+                ? luna with { Key = key, Name = key == "luna-panel-phone" ? "Luna Playlist Panel" : "Luna Phone Plus", Plus = true }
                 : null,
             _ => Retro(key)?.Palette
         };
