@@ -528,7 +528,8 @@ public sealed class TagEditor : ITagEditor
                     if (field.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
                     {
                         var frame = id3.GetFrames<SynchronisedLyricsFrame>()
-                            .FirstOrDefault(f => TagLyricsSource.ToLrc(f) == field.Value &&
+                            .FirstOrDefault(f => LyricsValuesEqual(field.Id, field.Value,
+                                                 TagLyricsSource.ToLrc(f) ?? string.Empty) &&
                                                  !selectedLyricsFrames.Contains(f));
                         if (frame is not null) selectedLyricsFrames.Add(frame);
                     }
