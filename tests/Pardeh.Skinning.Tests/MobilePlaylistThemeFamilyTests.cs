@@ -16,6 +16,9 @@ namespace Pardeh.Skinning.Tests;
 public sealed class MobilePlaylistThemeFamilyTests
 {
     [Theory]
+    [InlineData("luna-minimap-phone", true, false, "132")]
+    [InlineData("luna-panel-phone", false, false, null)]
+    [InlineData("luna-combined-phone", false, true, "88")]
     [InlineData("fluent-minimap-phone", true, false, "132")]
     [InlineData("ember-panel-phone", false, false, null)]
     [InlineData("zune-combined-phone", false, true, "88")]
@@ -68,6 +71,27 @@ public sealed class MobilePlaylistThemeFamilyTests
         Assert.Contains("function ToggleList()", script);
         Assert.Contains("paneQueue", layout);
         Assert.Contains("queueList", layout);
+    }
+
+    [Fact]
+    public void Every_shared_mobile_parent_registers_all_three_playlist_editions()
+    {
+        var type = Assembly.Load("Pardeh.UI").GetType("Pardeh.UI.FullMode.PhoneSkin", throwOnError: true)!;
+        var keys = (string[])type.GetField("Keys", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var isPhoneKey = type.GetMethod("IsPhoneKey", BindingFlags.Public | BindingFlags.Static)!;
+        var backdrop = type.GetMethod("Backdrop", BindingFlags.Public | BindingFlags.Static)!;
+
+        foreach (var suffix in new[] { "-minimap-phone", "-panel-phone", "-combined-phone" })
+        foreach (var parent in keys.Where(k => k.EndsWith("-phone", StringComparison.Ordinal) &&
+                                                !k.EndsWith(suffix, StringComparison.Ordinal) &&
+                                                !k.StartsWith("glass-", StringComparison.Ordinal) &&
+                                                k is not "luna-plus-phone" and not "winamp-plus-phone"))
+        {
+            var stem = parent[..^6];
+            var edition = stem + suffix;
+            Assert.True((bool)isPhoneKey.Invoke(null, [edition])!, edition);
+            Assert.Equal(backdrop.Invoke(null, [parent]), backdrop.Invoke(null, [edition]));
+        }
     }
 
     [Fact]
