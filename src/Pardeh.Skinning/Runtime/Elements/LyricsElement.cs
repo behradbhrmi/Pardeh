@@ -914,7 +914,10 @@ public sealed class LyricsElement(SkinView view, SkinNode node, SkinElement? par
         if (feed?.Current is { Source: LyricsSources.Override })
             items.Add(("Delete my lyrics", "delete"));
         if (feed?.Current is { HasText: true })
+        {
             items.Add(("Save lyrics next to song...", "save"));
+            items.Add(("Embed lyrics in audio file...", "embed"));
+        }
         items.Add(("Refresh", "refresh"));
 
         return items;
