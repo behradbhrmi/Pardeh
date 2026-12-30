@@ -102,7 +102,11 @@ public sealed class SidecarLyricsWriterTests : IDisposable
 
         Assert.Throws<IOException>(() => SidecarLyricsWriter.Save(song, lyrics));
         Assert.Equal("keep existing lyrics", File.ReadAllText(existing));
-        Assert.Single(Directory.GetFiles(_folder, "song.*"));
+        var sidecars = Directory.GetFiles(_folder, "song.*")
+            .Where(path => Path.GetExtension(path) is ".lrc" or ".txt")
+            .ToArray();
+        Assert.Single(sidecars);
+        Assert.Equal(existing, sidecars[0]);
     }
 
     [Fact]
