@@ -448,6 +448,31 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Forgetting_a_miss_during_an_in_flight_lookup_does_not_restore_the_negative_cache()
+    {
+        var item = Track();
+        var providerGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new FakeLyricsProvider(_ => null) { Gate = providerGate.Task };
+        var service = Service([Source("embedded", null)], [provider], new LyricsOptions(Online: true));
+
+        var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            lock (provider.Queries)
+                return provider.Queries.Count == 1;
+        }, TimeSpan.FromSeconds(5)));
+
+        service.ForgetMiss(item);
+        providerGate.TrySetResult();
+        Assert.Null(await pending);
+
+        // The stale request must not restore the seven-day not-found marker.
+        Assert.Null(await service.GetAsync(item, TestContext.Current.CancellationToken));
+        lock (provider.Queries)
+            Assert.Equal(2, provider.Queries.Count);
+    }
+
+    [Fact]
     public async Task Nothing_is_ever_written_next_to_the_music()
     {
         var item = Track();
