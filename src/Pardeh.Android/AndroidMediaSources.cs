@@ -314,10 +314,6 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         {
             throw;
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             // A failed query is not an empty library; let the library retain its last complete snapshot.
