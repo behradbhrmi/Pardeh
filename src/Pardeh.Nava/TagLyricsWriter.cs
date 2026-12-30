@@ -8,7 +8,9 @@
 //
 // ====================================================
 
+using System.Text;
 using Pardeh.Core.Changes;
+using Pardeh.Core.LyricsKit;
 using TagLib;
 using TagLib.Id3v2;
 using TagLib.Ogg;
@@ -25,6 +27,7 @@ internal static class TagLyricsWriter
 {
     public static TagLyricsField NewField(File file, string name, string value)
     {
+        ValidateSize(value);
         if (TagLyricsSource.ParseText(value) is not { HasText: true } lyrics)
             throw new TagEditException("There is no usable lyrics text to embed.");
 
@@ -59,6 +62,7 @@ internal static class TagLyricsWriter
         foreach (var change in changes.OrderBy(CollectionKey, StringComparer.Ordinal)
                      .ThenByDescending(FieldIndex))
         {
+            ValidateSize(change.Value);
             if (change.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
             {
                 var index = Index(change.Id, "id3v2:SYLT:");
@@ -168,6 +172,12 @@ internal static class TagLyricsWriter
 
             throw new TagEditException("Pardeh does not support editing this embedded lyrics field.");
         }
+    }
+
+    private static void ValidateSize(string value)
+    {
+        if (Encoding.UTF8.GetByteCount(value) > LyricsLimits.MaxBytes)
+            throw new TagEditException("Lyrics are too large to embed in this audio file.");
     }
 
     private static SynchedText[] ToSynchedText(Pardeh.Core.LyricsKit.Lyrics lyrics)
