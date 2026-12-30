@@ -254,10 +254,11 @@ internal static partial class PhoneSkin
                                       }
                                       """;
 
-    // "luna-plus-phone" (Luna Phone Plus) is the Luna palette with a Now Playing page that includes the playlist (PhoneSkinPlus.cs).
+    // Playlist editions keep each parent theme's art and palette while changing only its queue presentation.
     public static readonly string[] Keys =
     [
-        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone", "glass-phone",
+        "luna-phone", "fluent-phone", "ember-phone", "horizon-phone", "aero10-phone", "luna-plus-phone",
+        "luna-minimap-phone", "glass-phone",
         "winamp-phone", "groove-phone",
         "wm6-phone", "metro-phone", "zune-phone", "kin-phone", "blades-phone", "xbox-phone", "walkman-phone"
     ]; // the last line: PhoneSkin.Retro*.cs
@@ -484,6 +485,9 @@ internal static partial class PhoneSkin
             "luna-plus-phone" => Pal("luna-phone") is { } luna
                 ? luna with { Key = key, Name = "Luna Phone Plus", Plus = true }
                 : null,
+            "luna-minimap-phone" => Pal("luna-phone") is { } minimap
+                ? minimap with { Key = key, Name = "Luna Phone Minimap", Plus = true, Minimap = true }
+                : null,
             _ => Retro(key)?.Palette
         };
     }
@@ -529,6 +533,8 @@ internal static partial class PhoneSkin
         var script = RetroScript(p,
             ScriptHead + (p.Plus ? PlusNowScript : DefaultNowScript) + (HasArt(p) ? ArtScript(p) : string.Empty) +
             ScriptTail);
+        if (p.Minimap)
+            script = script.Replace("var g_exp = false;", "var g_exp = false; var g_minimap = true;");
         files["phone.js"] =
             Encoding.UTF8.GetBytes(script.Replace("__INK__", p.LabelInk).Replace("__SEL__", p.LabelSel));
 
@@ -1032,7 +1038,9 @@ internal static partial class PhoneSkin
             Fluent || Key is "fluent-phone" or "ember-phone" or "horizon-phone" or "winamp-phone"
                 or "groove-phone"; // Fluent icons; the others use the vintage pictorial set
 
-        public bool Plus { get; init; } // Luna Phone Plus: Now Playing with the playlist, Luna-style transport
+        public bool Plus { get; init; } // Playlist panel edition: Now Playing with the expandable playlist, Luna-style transport
+
+        public bool Minimap { get; init; } // Compact queue preview; its header opens the full Playlist page.
 
         public Color BarTop { get; init; }
 
