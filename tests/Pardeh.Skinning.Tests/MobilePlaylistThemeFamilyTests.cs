@@ -13,6 +13,7 @@ using Pardeh.Skinning.Model;
 
 namespace Pardeh.Skinning.Tests;
 
+[Collection("Avalonia rendering")]
 public sealed class MobilePlaylistThemeFamilyTests
 {
     [Theory]
