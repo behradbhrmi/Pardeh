@@ -37,7 +37,7 @@ public sealed class LyricsStoreSizeLimitTests : IDisposable
         Assert.Throws<IOException>(() => store.SaveFetched(Track, OversizedLyrics(), "test", DateTime.UtcNow));
 
         Assert.Equal(LyricsPieces.None, store.PiecesOf(Track));
-        Assert.False(Directory.Exists(Path.Combine(_folder, "online")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_folder, "online")));
     }
 
     [Fact]
