@@ -115,6 +115,40 @@ public sealed class FileChangeServiceTests : IDisposable
         Assert.NotEqual(AudioDigest.Compute(a), AudioDigest.Compute(cut));
     }
 
+
+    [Fact]
+    public async Task Embedded_lyrics_edits_are_journaled_and_undo_after_a_restart()
+    {
+        var path = _f.Make("embedded.mp3", "Song");
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            id3.AddFrame(new TagLib.Id3v2.UnsynchronisedLyricsFrame("main", "eng", TagLib.StringType.UTF8)
+            {
+                Text = "original embedded words"
+            });
+            file.Save();
+        }
+
+        await _f.ScanAsync();
+        var before = new TagEditor().Read(path, "embedded.mp3");
+        var target = Assert.Single(before.EmbeddedLyrics!);
+        var result = await _f.Apply(ChangeRequest.EditTags(path, new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = "replacement embedded words" }]
+        }));
+
+        ChangeFixture.AssertAll(ResultStatus.Done, result);
+        Assert.Contains(new TagEditor().Read(path, "embedded.mp3").EmbeddedLyrics!,
+            f => f.Id == target.Id && f.Value == "replacement embedded words");
+
+        _f.Build();
+        ChangeFixture.AssertAll(ResultStatus.Done, await _f.Service.UndoAsync(result.BatchId!));
+        Assert.Contains(new TagEditor().Read(path, "embedded.mp3").EmbeddedLyrics!,
+            f => f.Id == target.Id && f.Value == "original embedded words");
+        Assert.Empty(_f.Leftovers());
+    }
+
     [Fact]
     public async Task Undo_puts_back_tags_name_history_and_lyrics()
     {
