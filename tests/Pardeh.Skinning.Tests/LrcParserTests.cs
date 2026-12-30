@@ -73,6 +73,16 @@ public sealed class LrcParserTests
         Assert.Equal(Ms(expectedMs), LrcParser.Parse(line)!.Lines[0].Time);
     }
 
+    [Theory]
+    [InlineData("00:60")]
+    [InlineData("00:99.00")]
+    [InlineData("1:02:60.00")]
+    [InlineData("75:60.00")]
+    public void Rejects_seconds_outside_the_clock_range(string stamp)
+    {
+        Assert.False(LrcParser.TryParseStamp(stamp, out _));
+    }
+
     [Fact]
     public void Several_stamps_on_one_line_make_several_lines()
     {
