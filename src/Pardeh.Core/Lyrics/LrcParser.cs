@@ -273,6 +273,10 @@ public static class LrcParser
             secondsText = default;
         }
 
+        // Minutes may exceed 59 in LRC, but the seconds field must remain a real clock second.
+        if (seconds > 59)
+            return false;
+
         if (fractionText.Length > 0 || dot >= 0)
         {
             if (!TryDigits(fractionText, 1, 3, out var fraction))
