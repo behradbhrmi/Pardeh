@@ -187,9 +187,6 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
     /// </summary>
     private static string? SaveSidecar(string source, Lyrics lyrics, bool overwrite)
     {
-        if (overwrite)
-            throw new IOException("Replacing an existing lyrics document is not supported safely by this document provider. The original file was left unchanged.");
-
         var uri = AndroidUri.Parse(source)!;
         if (uri.PathSegments is not { } segments || !segments.Contains("tree"))
             throw new IOException("Saving lyrics requires a writable folder picked through Android's folder picker.");
@@ -205,7 +202,9 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
             throw new IOException("The selected document has no writable parent folder.");
 
         if (Siblings(source, [".lrc", ".txt"]).Count > 0)
-            throw new IOException("A lyrics sidecar already exists for this song. The existing document was left unchanged.");
+            throw new IOException(overwrite
+                ? "Replacing an existing lyrics document is not supported safely by this document provider. The original file was left unchanged."
+                : "A lyrics sidecar already exists for this song. The existing document was left unchanged.");
 
         var extension = lyrics.Synced ? ".lrc" : ".txt";
         var destinationName = Path.GetFileNameWithoutExtension(name) + extension;
