@@ -421,17 +421,19 @@ public sealed class LyricsServiceTests : IDisposable
     public async Task Deleting_an_override_does_not_allow_an_in_flight_lookup_to_restore_it()
     {
         var item = Track();
-        var service = Service([Source("embedded", Plain("fresh"))]);
-        service.SaveOverride(item, Plain("deleted"));
-
         var enteredTabSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var continueLookup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        service.TabSource = (_, _) =>
+        var service = new LyricsService(new LyricsStore(Path.Combine(_data, "lyrics")),
+            [Source("embedded", Plain("fresh"))])
         {
-            enteredTabSource.TrySetResult();
-            continueLookup.Task.GetAwaiter().GetResult();
-            return null;
+            TabSource = (_, _) =>
+            {
+                enteredTabSource.TrySetResult();
+                continueLookup.Task.GetAwaiter().GetResult();
+                return null;
+            }
         };
+        service.SaveOverride(item, Plain("deleted"));
 
         var pending = service.GetAsync(item, TestContext.Current.CancellationToken);
         await enteredTabSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
