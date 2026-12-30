@@ -374,7 +374,7 @@ public sealed class TagEditor : ITagEditor
         Field("track count", false, tag.TrackCount);
         Field("disc", false, tag.Disc);
         Field("disc count", false, tag.DiscCount);
-        Field("lyrics", change.EmbeddedLyrics?.Any(t => t.Id == "tag:lyrics") == true, tag.Lyrics);
+        Field("lyrics", change.EmbeddedLyrics is { Length: > 0 }, tag.Lyrics);
         var texts = new HashSet<string>(change.Texts?.Select(t => t.Id) ?? [], StringComparer.Ordinal);
         Field("conductor", texts.Overlaps(["id3v2:TPE3", "xiph:CONDUCTOR", "asf:WM/Conductor"]), tag.Conductor);
         Field("grouping",
