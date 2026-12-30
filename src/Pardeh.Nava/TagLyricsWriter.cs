@@ -44,7 +44,7 @@ internal static class TagLyricsWriter
                         throw new TagEditException("A SYLT frame must contain synchronized LRC timestamps.");
                     frame.Format = TimestampFormat.AbsoluteMilliseconds;
                     frame.Text = [.. lyrics.Lines.Select(line =>
-                        new SynchedText((uint)Math.Clamp((long)line.At.TotalMilliseconds, 0, uint.MaxValue), line.Text))];
+                        new SynchedText((uint)Math.Clamp((long)line.Time.TotalMilliseconds, 0, uint.MaxValue), line.Text))];
                 }
 
                 continue;
