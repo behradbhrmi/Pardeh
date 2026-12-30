@@ -33,7 +33,11 @@ internal static partial class PhoneSkin
 
                                          var g_exp = false;
 
-                                         function ToggleSheet() { g_exp = !g_exp; Relayout(); }
+                                         function ToggleSheet() {
+                                             if (g_minimap) { ShowPane("queue"); return; }
+                                             g_exp = !g_exp;
+                                             Relayout();
+                                         }
 
                                          function BackNow() {
                                              if (g_pane == "now" && g_exp) { g_exp = false; Relayout(); return true; }
@@ -101,7 +105,10 @@ internal static partial class PhoneSkin
                                              // A landscape view leaves no room under the collapsed header: no list then (a sliver of its first row showed above the bar).
                                              var room = ch - y;
                                              ipl.visible = room >= 40;
-                                             ipl.left = cx; ipl.top = y; ipl.width = cw; ipl.height = Math.max(44, room);
+                                             ipl.left = cx; ipl.top = y; ipl.width = cw;
+                                             // Keep the Now Playing queue as a compact, touch-scrollable preview.
+                                             // The header opens the full Playlist page in the minimap edition.
+                                             ipl.height = g_minimap ? Math.min(132, Math.max(44, room)) : Math.max(44, room);
                                          }
                                          """;
 
