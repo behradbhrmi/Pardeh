@@ -291,7 +291,12 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
     [Fact]
     public void New_format_level_field_refuses_to_replace_existing_MP4_lyrics()
     {
-        var path = Make("existing.m4a", "aac", ("title", "Song"), ("lyrics", "existing lyrics"));
+        var path = Make("existing.m4a", "aac", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            file.Tag.Lyrics = "existing lyrics";
+            file.Save();
+        }
         var editor = new TagEditor();
 
         Assert.Throws<TagEditException>(() =>
