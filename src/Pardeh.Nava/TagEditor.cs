@@ -124,13 +124,13 @@ public sealed class TagEditor : ITagEditor
 
             using (var written = Open(path, name))
             {
-                if (!Arrived(All(written, rawAfter), effective))
+                if (!Arrived(before, All(written, rawAfter), effective))
                     throw new TagEditException(
                         "This kind of file could not store the new details, so it was left as it was.");
                 var kept = restoreTagKinds is { } wanted ? onDisk & (TagTypes)wanted : onDisk;
                 if (raw is not null && kept.HasFlag(TagTypes.Id3v2))
                     CheckFrames(raw, rawAfter ?? [], effective);
-                var now = Untouched(written, kept, effective, raw is null);
+                var now = Untouched(written, kept, effective, raw is null, after: true);
 
                 foreach (var (key, value) in untouched)
                 {
@@ -314,7 +314,7 @@ public sealed class TagEditor : ITagEditor
     }
 
     // Some containers don't keep a picture's type or description (MP4), so pictures are compared by their bytes.
-    private static bool Arrived(TagFields read, TagFields wanted)
+    private static bool Arrived(TagFields before, TagFields read, TagFields wanted)
     {
         var missing = read.Differences(wanted);
         if (missing.Pictures is { } pictures && pictures.Length == (read.Pictures?.Length ?? 0)
@@ -324,8 +324,66 @@ public sealed class TagEditor : ITagEditor
         // With the comment cleared, another comment frame the file keeps is read in its place.
         if (missing.Comment is { Length: 0 } && wanted.Texts?.Any(t => t.Value == read.Comment) != true)
             missing = missing with { Comment = null };
+        missing = missing with { EmbeddedLyrics = null };
 
-        return missing.IsEmpty;
+        return missing.IsEmpty && LyricsArrived(before, read, wanted);
+    }
+
+    private static bool LyricsArrived(TagFields before, TagFields read, TagFields wanted)
+    {
+        var changes = wanted.EmbeddedLyrics;
+        if (changes is null)
+            return true;
+
+        var byId = changes.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        var removed = changes.Where(f => f.Value.Length == 0).ToArray();
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var original in before.EmbeddedLyrics ?? [])
+        {
+            if (byId.TryGetValue(original.Id, out var edit) && edit.Value.Length == 0)
+                continue;
+
+            var id = original.Id;
+            var index = FieldIndex(id);
+            if (index >= 0)
+            {
+                var collection = LyricsCollection(id);
+                var shift = removed.Count(f => LyricsCollection(f.Id) == collection && FieldIndex(f.Id) < index);
+                id = WithFieldIndex(id, index - shift);
+            }
+
+            expected[id] = byId.TryGetValue(original.Id, out edit) ? edit.Value : original.Value;
+        }
+
+        var actual = (read.EmbeddedLyrics ?? []).ToDictionary(f => f.Id, f => f.Value, StringComparer.Ordinal);
+        return expected.Count == actual.Count && expected.All(pair =>
+            actual.TryGetValue(pair.Key, out var value) && value == pair.Value);
+    }
+
+    private static string LyricsCollection(string id)
+    {
+        if (id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal)) return "id3v2:SYLT";
+        if (id.StartsWith("id3v2:USLT:", StringComparison.Ordinal)) return "id3v2:USLT";
+        if (id.StartsWith("id3v2:TXXX:", StringComparison.Ordinal)) return "id3v2:TXXX";
+        if (id.StartsWith("xiph:", StringComparison.Ordinal))
+        {
+            var last = id.LastIndexOf(':');
+            return last > 5 ? id[..last] : id;
+        }
+
+        return id;
+    }
+
+    private static int FieldIndex(string id)
+    {
+        var last = id.LastIndexOf(':');
+        return last >= 0 && int.TryParse(id[(last + 1)..], out var index) ? index : -1;
+    }
+
+    private static string WithFieldIndex(string id, int index)
+    {
+        var last = id.LastIndexOf(':');
+        return last >= 0 ? id[..(last + 1)] + index : id;
     }
 
     private static bool IsOfKinds(string key, TagTypes kinds)
@@ -341,7 +399,7 @@ public sealed class TagEditor : ITagEditor
 
     /// <summary>Everything in the tags that the change must leave as it is.</summary>
     /// <param name="frames">Compare ID3v2 frames as TagLib# sees them: only for a tag <see cref="RawId3" /> can't read.</param>
-    private static Dictionary<string, string> Untouched(File file, TagTypes kinds, TagFields change, bool frames)
+    private static Dictionary<string, string> Untouched(File file, TagTypes kinds, TagFields change, bool frames, bool after = false)
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         var tag = file.Tag;
@@ -413,22 +471,66 @@ public sealed class TagEditor : ITagEditor
             Frames(change.Composers is not null, "TCOM");
             Frames(change.Copyright is not null, "TCOP");
             Frames(change.Pictures is not null, "APIC");
-            var lyricsIds = new HashSet<string>(change.EmbeddedLyrics?.Select(t => t.Id) ?? [], StringComparer.Ordinal);
+            var lyricsChanges = change.EmbeddedLyrics ?? [];
             var selectedLyricsFrames = new HashSet<Frame>();
-            var syltIndex = 0;
-            var usltIndex = 0;
-            var txxxIndex = 0;
-            foreach (var frame in id3.GetFrames())
+            if (!after)
             {
-                var fieldId = frame switch
+                var lyricsIds = new HashSet<string>(lyricsChanges.Select(t => t.Id), StringComparer.Ordinal);
+                var syltIndex = 0;
+                var usltIndex = 0;
+                var txxxIndex = 0;
+                foreach (var frame in id3.GetFrames())
                 {
-                    SynchronisedLyricsFrame => $"id3v2:SYLT:{syltIndex++}",
-                    UnsynchronisedLyricsFrame lyrics => $"id3v2:USLT:{lyrics.Language}:{lyrics.Description}:{usltIndex++}",
-                    UserTextInformationFrame custom => $"id3v2:TXXX:{custom.Description}:{txxxIndex++}",
-                    _ => null
-                };
-                if (fieldId is not null && lyricsIds.Contains(fieldId))
-                    selectedLyricsFrames.Add(frame);
+                    var fieldId = frame switch
+                    {
+                        SynchronisedLyricsFrame => $"id3v2:SYLT:{syltIndex++}",
+                        UnsynchronisedLyricsFrame lyrics => $"id3v2:USLT:{lyrics.Language}:{lyrics.Description}:{usltIndex++}",
+                        UserTextInformationFrame custom => $"id3v2:TXXX:{custom.Description}:{txxxIndex++}",
+                        _ => null
+                    };
+                    if (fieldId is not null && lyricsIds.Contains(fieldId))
+                        selectedLyricsFrames.Add(frame);
+                }
+            }
+            else
+            {
+                foreach (var field in lyricsChanges.Where(f => f.Value.Length > 0))
+                {
+                    if (field.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
+                    {
+                        var frame = id3.GetFrames<SynchronisedLyricsFrame>()
+                            .FirstOrDefault(f => TagLyricsSource.ToLrc(f) == field.Value);
+                        if (frame is not null) selectedLyricsFrames.Add(frame);
+                    }
+                    else if (field.Id.StartsWith("id3v2:USLT:", StringComparison.Ordinal))
+                    {
+                        var rest = field.Id["id3v2:USLT:".Length..];
+                        var first = rest.IndexOf(':');
+                        var last = rest.LastIndexOf(':');
+                        if (first > 0 && last > first)
+                        {
+                            var language = rest[..first];
+                            var description = rest[(first + 1)..last];
+                            var frame = id3.GetFrames<UnsynchronisedLyricsFrame>().FirstOrDefault(f =>
+                                f.Language == language && f.Description == description && f.Text == field.Value &&
+                                !selectedLyricsFrames.Contains(f));
+                            if (frame is not null) selectedLyricsFrames.Add(frame);
+                        }
+                    }
+                    else if (field.Id.StartsWith("id3v2:TXXX:", StringComparison.Ordinal))
+                    {
+                        var rest = field.Id["id3v2:TXXX:".Length..];
+                        var last = rest.LastIndexOf(':');
+                        if (last >= 0)
+                        {
+                            var description = rest[..last];
+                            var frame = id3.GetFrames<UserTextInformationFrame>().FirstOrDefault(f =>
+                                f.Description == description && string.Join("\n", f.Text) == field.Value &&
+                                !selectedLyricsFrames.Contains(f));
+                            if (frame is not null) selectedLyricsFrames.Add(frame);
+                        }
+                    }
+                }
             }
 
             var main = tag.Comment;
