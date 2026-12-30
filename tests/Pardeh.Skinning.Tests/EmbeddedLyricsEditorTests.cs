@@ -1,0 +1,172 @@
+// ====================================================
+//
+// > Solution: Pardeh
+//
+// > Project: Pardeh.Skinning.Tests
+//
+// > FileName: EmbeddedLyricsEditorTests.cs
+//
+// ====================================================
+
+using Pardeh.Core.Changes;
+using Pardeh.Nava;
+using TagLib.Id3v2;
+using TagLib.Ogg;
+using static Pardeh.Skinning.Tests.LyricsTestData;
+
+namespace Pardeh.Skinning.Tests;
+
+[Collection("MediaSources statics")]
+public sealed class EmbeddedLyricsEditorTests : IDisposable
+{
+    private readonly string _folder = NewTempFolder("pardeh-embedded-lyrics-edit-");
+
+    public EmbeddedLyricsEditorTests() =>
+        Assert.SkipWhen(FfmpegTool.Tool is null, "ffmpeg is not in tools/ffmpeg (scripts/get-ffmpeg.ps1)");
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string Make(string name, string codec, params (string Key, string Value)[] tags)
+    {
+        var path = Path.Combine(_folder, name);
+        FfmpegTool.MakeAudio(path, codec, tags.ToDictionary(t => t.Key, t => t.Value));
+        return path;
+    }
+
+    [Fact]
+    public void Edits_one_USLT_frame_and_keeps_other_lyrics_and_custom_frames()
+    {
+        var path = Make("song.mp3", "libmp3lame", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            id3.AddFrame(new UnsynchronisedLyricsFrame("main", "eng", TagLib.StringType.UTF8) { Text = "original main" });
+            id3.AddFrame(new UnsynchronisedLyricsFrame("alternate", "eng", TagLib.StringType.UTF8) { Text = "keep alternate" });
+            UserTextInformationFrame.Get(id3, "Lyrics source", true).Text = ["old credit"];
+            UserTextInformationFrame.Get(id3, "custom_note", true).Text = ["keep custom note"];
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "song.mp3");
+        var target = Assert.Single(before.EmbeddedLyrics!.Where(f => f.Id.StartsWith("id3v2:USLT:eng:main:", StringComparison.Ordinal)));
+        var edit = editor.Edit(path, "song.mp3", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = "replacement main" }]
+        });
+
+        Assert.True(edit.Written);
+        var now = editor.Read(path, "song.mp3");
+        Assert.Contains(now.EmbeddedLyrics!, f => f.Id == target.Id && f.Value == "replacement main");
+        Assert.Contains(now.EmbeddedLyrics!, f => f.Id.Contains(":alternate:", StringComparison.Ordinal) && f.Value == "keep alternate");
+        Assert.Contains(now.EmbeddedLyrics!, f => f.Id.StartsWith("id3v2:TXXX:Lyrics source:", StringComparison.Ordinal) && f.Value == "old credit");
+
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2);
+            Assert.Contains(id3.GetFrames<UserTextInformationFrame>(),
+                f => f.Description == "custom_note" && f.Text.Contains("keep custom note"));
+        }
+
+        editor.Edit(path, "song.mp3", edit.Before);
+        var restored = editor.Read(path, "song.mp3");
+        Assert.Contains(restored.EmbeddedLyrics!, f => f.Id == target.Id && f.Value == "original main");
+    }
+
+    [Fact]
+    public void Edits_a_SYLT_frame_without_losing_synchronization()
+    {
+        var path = Make("sync.mp3", "libmp3lame", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            id3.AddFrame(new SynchronisedLyricsFrame("lyrics", "eng", SynchedTextType.Lyrics)
+            {
+                Format = TimestampFormat.AbsoluteMilliseconds,
+                Text = [new SynchedText(1000, "old line"), new SynchedText(2500, "second line")]
+            });
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "sync.mp3");
+        var target = Assert.Single(before.EmbeddedLyrics!.Where(f => f.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal)));
+        const string replacement = "[00:02.00]new first line\n[00:04.50]new second line";
+        editor.Edit(path, "sync.mp3", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = replacement }]
+        });
+
+        var now = Assert.Single(editor.Read(path, "sync.mp3").EmbeddedLyrics!);
+        Assert.True(now.Synchronized);
+        Assert.Contains("[00:02.00]", now.Value);
+        Assert.Contains("new first line", now.Value);
+        Assert.Contains("[00:04.50]", now.Value);
+    }
+
+    [Fact]
+    public void Edits_one_Vorbis_lyrics_value_and_preserves_its_sibling_value()
+    {
+        var path = Make("song.flac", "flac", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var xiph = (XiphComment)file.GetTag(TagLib.TagTypes.Xiph, true);
+            xiph.SetField("LYRICS", ["first value", "second value"]);
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "song.flac");
+        var target = Assert.Single(before.EmbeddedLyrics!.Where(f => f.Id == "xiph:LYRICS:1"));
+        editor.Edit(path, "song.flac", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = "edited second value" }]
+        });
+
+        var now = editor.Read(path, "song.flac").EmbeddedLyrics!;
+        Assert.Contains(now, f => f.Id == "xiph:LYRICS:0" && f.Value == "first value");
+        Assert.Contains(now, f => f.Id == "xiph:LYRICS:1" && f.Value == "edited second value");
+    }
+
+    [Fact]
+    public void Removing_a_lyrics_field_removes_only_that_field()
+    {
+        var path = Make("song.mp3", "libmp3lame", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var id3 = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2, true);
+            id3.AddFrame(new UnsynchronisedLyricsFrame("main", "eng", TagLib.StringType.UTF8) { Text = "remove me" });
+            id3.AddFrame(new UnsynchronisedLyricsFrame("alternate", "eng", TagLib.StringType.UTF8) { Text = "keep me" });
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "song.mp3");
+        var target = Assert.Single(before.EmbeddedLyrics!.Where(f => f.Id.StartsWith("id3v2:USLT:eng:main:", StringComparison.Ordinal)));
+        editor.Edit(path, "song.mp3", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = string.Empty }]
+        });
+
+        var now = editor.Read(path, "song.mp3").EmbeddedLyrics!;
+        Assert.DoesNotContain(now, f => f.Id == target.Id);
+        Assert.Contains(now, f => f.Value == "keep me");
+    }
+
+    [Fact]
+    public void Edits_format_level_MP4_lyrics()
+    {
+        var path = Make("song.m4a", "aac", ("title", "Song"), ("lyrics", "old words"));
+        var editor = new TagEditor();
+        var before = editor.Read(path, "song.m4a");
+        var target = Assert.Single(before.EmbeddedLyrics!);
+        Assert.Equal("tag:lyrics", target.Id);
+
+        editor.Edit(path, "song.m4a", new TagFields
+        {
+            EmbeddedLyrics = [target with { Value = "new words" }]
+        });
+
+        Assert.Contains(editor.Read(path, "song.m4a").EmbeddedLyrics!, f => f.Id == "tag:lyrics" && f.Value == "new words");
+    }
+}
