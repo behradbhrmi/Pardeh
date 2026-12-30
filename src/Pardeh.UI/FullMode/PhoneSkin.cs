@@ -263,7 +263,7 @@ internal static partial class PhoneSkin
     ];
 
     public static readonly string[] Keys = BaseKeys
-        .Concat(["luna-plus-phone", "winamp-plus-phone"])
+        .Concat(["luna-plus-phone", "winamp-plus-phone", "glass-minimap-phone", "glass-panel-phone", "glass-combined-phone"])
         .Concat(BaseKeys.Where(key => key != "glass-phone").SelectMany(key =>
         {
             var stem = key[..^6];
@@ -360,7 +360,7 @@ internal static partial class PhoneSkin
     /// <summary>Colours behind the system bars: status bar, the gap, and the gesture bar. Neutral dark for other skins.</summary>
     public static (Color Top, Color Middle, Color Bottom) Backdrop(string? key)
     {
-        if (key == "glass-phone")
+        if (key is "glass-phone" or "glass-minimap-phone" or "glass-panel-phone" or "glass-combined-phone")
         {
             var screen = GlassPalette.Parse("#040A1E"); // the skin colour tints the near-black screen a little
 
@@ -543,8 +543,8 @@ internal static partial class PhoneSkin
 
     public static SkinPackage Build(string key)
     {
-        if (key == GlassKey)
-            return BuildGlass();
+        if (key is GlassKey or "glass-minimap-phone" or "glass-panel-phone" or "glass-combined-phone")
+            return BuildGlass(key);
         var p = Pal(key) ?? throw new ArgumentException("Unknown phone look: " + key);
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         AddChrome(files, p);
