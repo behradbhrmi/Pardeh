@@ -575,4 +575,72 @@ public sealed class LyricsServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(path, to.Hash + ".txt")));
     }
 
+
+    private static void ForceIndexSaveFailure(string folder)
+    {
+        File.Delete(Path.Combine(folder, "index.json"));
+        Directory.CreateDirectory(Path.Combine(folder, "index.json"));
+    }
+
+    [Fact]
+    public void Delete_override_keeps_the_file_and_restores_index_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "delete-override-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveOverride(key, Plain("keep me"));
+        ForceIndexSaveFailure(folder);
+
+        Assert.False(store.DeleteOverride(key));
+        Assert.Equal("keep me", store.GetOverride(key)!.Lines[0].Text);
+        Assert.True(File.Exists(Path.Combine(folder, key.Hash + ".txt")));
+    }
+
+    [Fact]
+    public void Delete_chords_keeps_the_file_and_restores_index_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "delete-chords-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveChordsText(key, "C G Am F");
+        ForceIndexSaveFailure(folder);
+
+        Assert.False(store.DeleteChordsText(key));
+        Assert.Equal("C G Am F", store.GetChordsText(key));
+        Assert.True(File.Exists(Path.Combine(folder, key.Hash + ".cho")));
+    }
+
+    [Fact]
+    public void Clear_overrides_keeps_all_files_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "clear-overrides-failure");
+        var store = new LyricsStore(folder);
+        var first = new LyricsTrackKey("First", "Artist", "Album", 200);
+        var second = new LyricsTrackKey("Second", "Artist", "Album", 200);
+        store.SaveOverride(first, Plain("first"));
+        store.SaveOverride(second, Plain("second"));
+        ForceIndexSaveFailure(folder);
+
+        Assert.Equal(0, store.ClearOverrides());
+        Assert.Equal("first", store.GetOverride(first)!.Lines[0].Text);
+        Assert.Equal("second", store.GetOverride(second)!.Lines[0].Text);
+        Assert.True(File.Exists(Path.Combine(folder, first.Hash + ".txt")));
+        Assert.True(File.Exists(Path.Combine(folder, second.Hash + ".txt")));
+    }
+
+    [Fact]
+    public void Clear_fetched_keeps_cached_files_and_index_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "clear-fetched-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveFetched(key, Synced("online lyrics"), "test-provider", _now);
+        ForceIndexSaveFailure(folder);
+
+        store.ClearFetched();
+
+        Assert.Equal("online lyrics", store.GetFetched(key)!.Lines[0].Text);
+        Assert.True(File.Exists(Path.Combine(folder, "online", key.Hash + ".lrc")));
+    }
+
 }
