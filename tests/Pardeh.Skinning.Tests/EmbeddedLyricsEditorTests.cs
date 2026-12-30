@@ -161,6 +161,32 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
         Assert.Contains(now, f => f.Id == "xiph:LYRICS:1" && f.Value == "edited second value");
     }
 
+
+    [Fact]
+    public void Applies_multiple_duplicate_Vorbis_edits_from_highest_index_down()
+    {
+        var path = Make("batch.flac", "flac", ("title", "Song"));
+        using (var file = TagLib.File.Create(path))
+        {
+            var xiph = (XiphComment)file.GetTag(TagLib.TagTypes.Xiph, true);
+            xiph.SetField("LYRICS", ["remove first", "edit second", "keep third"]);
+            file.Save();
+        }
+
+        var editor = new TagEditor();
+        var before = editor.Read(path, "batch.flac");
+        var first = Assert.Single(before.EmbeddedLyrics!.Where(f => f.Id == "xiph:LYRICS:0"));
+        var second = Assert.Single(before.EmbeddedLyrics.Where(f => f.Id == "xiph:LYRICS:1"));
+        editor.Edit(path, "batch.flac", new TagFields
+        {
+            EmbeddedLyrics = [first with { Value = string.Empty }, second with { Value = "edited second" }]
+        });
+
+        var now = editor.Read(path, "batch.flac").EmbeddedLyrics!;
+        Assert.Contains(now, f => f.Id == "xiph:LYRICS:0" && f.Value == "edited second");
+        Assert.Contains(now, f => f.Id == "xiph:LYRICS:1" && f.Value == "keep third");
+    }
+
     [Fact]
     public void Removing_a_lyrics_field_removes_only_that_field()
     {
