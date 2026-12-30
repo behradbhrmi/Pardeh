@@ -156,7 +156,7 @@ public sealed class SidecarLyricsWriterTests : IDisposable
     public void Rejects_content_uris_and_empty_lyrics()
     {
         var lyrics = new Lyrics([new LyricLine(TimeSpan.Zero, "words")], false);
-        Assert.Throws<ArgumentException>(() => SidecarLyricsWriter.Save("content://media/song.mp3", lyrics));
+        Assert.Throws<IOException>(() => SidecarLyricsWriter.Save("content://media/song.mp3", lyrics));
         Assert.Throws<InvalidDataException>(() => SidecarLyricsWriter.Save(Song(), new Lyrics([], false)));
     }
 }
