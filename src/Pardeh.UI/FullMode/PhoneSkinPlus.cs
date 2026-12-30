@@ -277,7 +277,7 @@ internal static partial class PhoneSkin
                            <SUBVIEW id="cover" left="10" top="10" width="76" height="76" backgroundImage="cover_frame.png">
                              <SUBVIEW left="2" top="2" width="72" height="72" backgroundImage="WMPImage_AlbumArtLarge" coverScale="{{ArtScale}}"/>
                            </SUBVIEW>
-                           {{LyricsElementXml("lyr", 344, 170, p.TitleInk, Hex(p.Accent), p.ListInk, false, f, Hex(p.StageGlow))}}
+                           {{LyricsElementXml("lyr", 344, 170, p.TitleInk, Hex(p.Accent), p.ListInk, p.Modern, f, Hex(p.StageGlow))}}
                          </SUBVIEW>
 
                          <!-- Luna's info strip: title, artist, and the time in green. -->
