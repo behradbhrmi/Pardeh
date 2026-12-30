@@ -12,6 +12,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Pardeh.Core.LyricsKit;
+using Pardeh.Core.Library;
 using Pardeh.Skinning.Runtime;
 using Pardeh.UI.LyricsKit;
 using Pardeh.UI.Rendering;
@@ -87,6 +88,10 @@ internal sealed partial class PlayerView
                 break;
             case "import":
                 await ImportLyrics();
+
+                break;
+            case "save":
+                await SaveLyricsBesideSong();
 
                 break;
             case "chords":
@@ -248,6 +253,52 @@ internal sealed partial class PlayerView
         }
 
         return true;
+    }
+
+    /// <summary>Saves the currently displayed lyrics beside the playing local audio file.</summary>
+    private async Task SaveLyricsBesideSong()
+    {
+        if (_lyrics.Item is not { } item || _lyrics.Current is not { HasText: true } current)
+        {
+            ShowMessage("There are no lyrics to save for this song.");
+
+            return;
+        }
+
+        if (MediaSources.IsContent(item.Source))
+        {
+            ShowMessage("This song is opened through Android storage access. Saving beside content-URI tracks needs writable folder permission, which is not available for this selection yet.");
+
+            return;
+        }
+
+        if (item.Source.Contains("://", StringComparison.Ordinal))
+        {
+            ShowMessage("Lyrics can only be saved beside a local audio file.");
+
+            return;
+        }
+
+        var destination = Path.ChangeExtension(item.Source, current.Synced ? ".lrc" : ".txt");
+        var overwrite = false;
+        if (File.Exists(destination))
+        {
+            overwrite = await ConfirmAsync("Replace existing lyrics file?",
+                $"A file named {Path.GetFileName(destination)} already exists beside this song. Replace it?",
+                "Replace", "Keep existing");
+            if (!overwrite)
+                return;
+        }
+
+        try
+        {
+            var saved = SidecarLyricsWriter.Save(item.Source, current, overwrite);
+            ShowMessage("Lyrics saved: " + Path.GetFileName(saved));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            ShowMessage("The lyrics could not be saved: " + ex.Message);
+        }
     }
 
     private async Task ImportLyrics()
