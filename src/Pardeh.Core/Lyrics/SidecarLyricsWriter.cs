@@ -37,15 +37,19 @@ public static class SidecarLyricsWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(audioPath);
         ArgumentNullException.ThrowIfNull(lyrics);
 
-        if (MediaSources.IsContent(audioPath) || audioPath.Contains("://", StringComparison.Ordinal))
+        if (!lyrics.HasText)
+            throw new InvalidDataException("There are no lyrics to save.");
+
+        if (MediaSources.IsContent(audioPath))
+            return MediaSources.ContentSidecarWriter?.Invoke(audioPath, lyrics, overwrite)
+                   ?? throw new IOException("This Android document provider does not support writing a lyrics sidecar.");
+
+        if (audioPath.Contains("://", StringComparison.Ordinal))
             throw new ArgumentException("Sidecar export requires a writable local audio path.", nameof(audioPath));
 
         var source = Path.GetFullPath(audioPath);
         if (!File.Exists(source))
             throw new FileNotFoundException("The audio file was not found.", source);
-        if (!lyrics.HasText)
-            throw new InvalidDataException("There are no lyrics to save.");
-
         var destination = Path.ChangeExtension(source, lyrics.Synced ? ".lrc" : ".txt");
         var alternate = Path.ChangeExtension(source, lyrics.Synced ? ".txt" : ".lrc");
         if (File.Exists(alternate))
