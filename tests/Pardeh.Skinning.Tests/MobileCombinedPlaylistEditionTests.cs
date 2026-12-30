@@ -9,6 +9,7 @@
 // ====================================================
 
 using System.Reflection;
+using Pardeh.Skinning.Model;
 
 namespace Pardeh.Skinning.Tests;
 
@@ -26,6 +27,10 @@ public sealed class MobileCombinedPlaylistEditionTests
         Assert.True((bool)isPhoneKey.Invoke(null, ["luna-combined-phone"])!);
         var source = (string)sourcePathOf.Invoke(null, ["luna-combined-phone"])!;
         Assert.Equal("luna-combined-phone", keyOf.Invoke(null, [source]));
-        Assert.NotNull(build.Invoke(null, ["luna-combined-phone"]));
+        var package = Assert.IsType<SkinPackage>(build.Invoke(null, ["luna-combined-phone"]));
+        var script = package.ReadText("phone.js")!;
+        Assert.Contains("var g_combined = true;", script);
+        Assert.Contains("ipl.height = g_combined && !g_exp", script);
+        Assert.Contains("Math.min(88, Math.max(44, room))", script);
     }
 }
