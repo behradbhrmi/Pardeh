@@ -357,7 +357,22 @@ public sealed class TagEditor : ITagEditor
 
         var actual = (read.EmbeddedLyrics ?? []).ToDictionary(f => f.Id, f => f.Value, StringComparer.Ordinal);
         return expected.Count == actual.Count && expected.All(pair =>
-            actual.TryGetValue(pair.Key, out var value) && value == pair.Value);
+            actual.TryGetValue(pair.Key, out var value) && LyricsValuesEqual(pair.Key, pair.Value, value));
+    }
+
+    private static bool LyricsValuesEqual(string id, string expected, string actual)
+    {
+        if (expected == actual)
+            return true;
+        if (!id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
+            return false;
+
+        var left = TagLyricsSource.ParseText(expected);
+        var right = TagLyricsSource.ParseText(actual);
+        return left is { Synced: true } && right is { Synced: true } &&
+               left.Lines.Count == right.Lines.Count &&
+               left.Lines.Zip(right.Lines).All(pair =>
+                   pair.First.Time == pair.Second.Time && pair.First.Text == pair.Second.Text);
     }
 
     private static string LyricsCollection(string id)
