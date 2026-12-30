@@ -32,8 +32,14 @@ internal static partial class PhoneSkin
     private const string PlusNowScript = """
 
                                          var g_exp = false;
+                                         var g_minimap = __MINIMAP__;
+                                         var g_combined = __COMBINED__;
 
-                                         function ToggleSheet() { g_exp = !g_exp; Relayout(); }
+                                         function ToggleSheet() {
+                                             if (g_minimap) { ShowPane("queue"); return; }
+                                             g_exp = !g_exp;
+                                             Relayout();
+                                         }
 
                                          function BackNow() {
                                              if (g_pane == "now" && g_exp) { g_exp = false; Relayout(); return true; }
@@ -101,7 +107,10 @@ internal static partial class PhoneSkin
                                              // A landscape view leaves no room under the collapsed header: no list then (a sliver of its first row showed above the bar).
                                              var room = ch - y;
                                              ipl.visible = room >= 40;
-                                             ipl.left = cx; ipl.top = y; ipl.width = cw; ipl.height = Math.max(44, room);
+                                             ipl.left = cx; ipl.top = y; ipl.width = cw;
+                                             // Combined editions show a compact minimap until expanded; minimap-only opens the full Playlist page.
+                                             ipl.height = g_combined && !g_exp ? Math.min(88, Math.max(44, room))
+                                                 : g_minimap ? Math.min(132, Math.max(44, room)) : Math.max(44, room);
                                          }
                                          """;
 
