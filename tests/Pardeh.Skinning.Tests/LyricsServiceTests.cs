@@ -576,6 +576,58 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
 
+    [Fact]
+    public void Replacing_override_keeps_previous_file_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "replace-override-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveOverride(key, Plain("original"));
+        var originalFile = Directory.GetFiles(folder, "*.txt").Single();
+        ForceIndexSaveFailure(folder);
+
+        store.SaveOverride(key, Plain("replacement"));
+
+        Assert.Equal("original", store.GetOverride(key)!.Lines[0].Text);
+        Assert.True(File.Exists(originalFile));
+        Assert.Single(Directory.GetFiles(folder, "*.txt"));
+    }
+
+    [Fact]
+    public void Replacing_fetched_lyrics_keeps_previous_file_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "replace-fetched-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveFetched(key, Synced("original"), "provider", DateTime.UtcNow);
+        var online = Path.Combine(folder, "online");
+        var originalFile = Directory.GetFiles(online, "*.lrc").Single();
+        ForceIndexSaveFailure(folder);
+
+        store.SaveFetched(key, Synced("replacement"), "provider", DateTime.UtcNow.AddMinutes(1));
+
+        Assert.Equal("original", store.GetFetched(key)!.Lines[0].Text);
+        Assert.True(File.Exists(originalFile));
+        Assert.Single(Directory.GetFiles(online, "*.lrc"));
+    }
+
+    [Fact]
+    public void Replacing_chords_keeps_previous_file_when_index_save_fails()
+    {
+        var folder = Path.Combine(_data, "replace-chords-failure");
+        var store = new LyricsStore(folder);
+        var key = new LyricsTrackKey("Song", "Artist", "Album", 200);
+        store.SaveChordsText(key, "C G Am F");
+        var originalFile = Directory.GetFiles(folder, "*.cho").Single();
+        ForceIndexSaveFailure(folder);
+
+        store.SaveChordsText(key, "Dm Bb F C");
+
+        Assert.Equal("C G Am F", store.GetChordsText(key));
+        Assert.True(File.Exists(originalFile));
+        Assert.Single(Directory.GetFiles(folder, "*.cho"));
+    }
+
     private static void ForceIndexSaveFailure(string folder)
     {
         File.Delete(Path.Combine(folder, "index.json"));
