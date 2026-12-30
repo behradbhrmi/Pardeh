@@ -1,0 +1,100 @@
+// ====================================================
+//
+// > Solution: Pardeh
+//
+// > Project: Pardeh.Skinning.Tests
+//
+// > FileName: SidecarLyricsWriterTests.cs
+//
+// ====================================================
+
+using System.Text;
+using Pardeh.Core.LyricsKit;
+using static Pardeh.Skinning.Tests.LyricsTestData;
+
+namespace Pardeh.Skinning.Tests;
+
+public sealed class SidecarLyricsWriterTests : IDisposable
+{
+    private readonly string _folder = NewTempFolder("pardeh-sidecar-write-");
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string Song()
+    {
+        var path = Path.Combine(_folder, "song.mp3");
+        File.WriteAllBytes(path, "audio"u8.ToArray());
+        return path;
+    }
+
+    [Fact]
+    public void Saves_synchronized_lyrics_as_utf8_lrc_and_preserves_timestamps_and_persian()
+    {
+        var song = Song();
+        var lyrics = new Lyrics(
+        [
+            new LyricLine(TimeSpan.FromMilliseconds(1250), "سلام دنیا"),
+            new LyricLine(TimeSpan.FromSeconds(4), "خط دوم")
+        ], true);
+
+        var path = SidecarLyricsWriter.Save(song, lyrics);
+
+        Assert.Equal(Path.Combine(_folder, "song.lrc"), path);
+        var bytes = File.ReadAllBytes(path);
+        Assert.False(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble));
+        var read = SidecarLyricsSource.ParseFile(LyricsDecoder.Decode(bytes), path)!;
+        Assert.True(read.Synced);
+        Assert.Equal(["سلام دنیا", "خط دوم"], read.Lines.Select(line => line.Text));
+        Assert.Equal(TimeSpan.FromMilliseconds(1250), read.Lines[0].Time);
+    }
+
+    [Fact]
+    public void Saves_plain_lyrics_as_txt()
+    {
+        var song = Song();
+        var lyrics = new Lyrics([new LyricLine(TimeSpan.Zero, "First line"), new LyricLine(TimeSpan.Zero, "Second line")], false);
+
+        var path = SidecarLyricsWriter.Save(song, lyrics);
+
+        Assert.Equal(Path.Combine(_folder, "song.txt"), path);
+        Assert.Equal(["First line", "Second line"],
+            SidecarLyricsSource.ParseFile(LyricsDecoder.Decode(File.ReadAllBytes(path)), path)!.Lines.Select(line => line.Text));
+    }
+
+    [Fact]
+    public void Does_not_overwrite_an_existing_sidecar_without_explicit_permission()
+    {
+        var song = Song();
+        var existing = Path.Combine(_folder, "song.lrc");
+        File.WriteAllText(existing, "[00:01.00]keep this");
+
+        Assert.Throws<IOException>(() => SidecarLyricsWriter.Save(song,
+            new Lyrics([new LyricLine(TimeSpan.FromSeconds(2), "replacement")], true)));
+        Assert.Equal("[00:01.00]keep this", File.ReadAllText(existing));
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
+    }
+
+    [Fact]
+    public void Replaces_an_existing_sidecar_only_when_requested()
+    {
+        var song = Song();
+        var existing = Path.Combine(_folder, "song.lrc");
+        File.WriteAllText(existing, "[00:01.00]old");
+
+        var path = SidecarLyricsWriter.Save(song,
+            new Lyrics([new LyricLine(TimeSpan.FromSeconds(2), "new")], true), overwrite: true);
+
+        Assert.Equal(existing, path);
+        Assert.Contains("new", File.ReadAllText(path));
+        Assert.DoesNotContain("old", File.ReadAllText(path));
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
+    }
+
+    [Fact]
+    public void Rejects_content_uris_and_empty_lyrics()
+    {
+        var lyrics = new Lyrics([new LyricLine(TimeSpan.Zero, "words")], false);
+        Assert.Throws<ArgumentException>(() => SidecarLyricsWriter.Save("content://media/song.mp3", lyrics));
+        Assert.Throws<InvalidDataException>(() => SidecarLyricsWriter.Save(Song(), new Lyrics([], false)));
+    }
+}
