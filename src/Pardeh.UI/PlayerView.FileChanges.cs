@@ -184,9 +184,9 @@ internal sealed partial class PlayerView
             var result = await changes.ApplyAsync("Embed lyrics: " + name,
                 [ChangeRequest.EditTags(item.Source, new TagFields { EmbeddedLyrics = [field] })],
                 AskBeforeInterrupting());
-            var outcome = result.Results.FirstOrDefault();
-            if (outcome is null)
+            if (result.Results.Count == 0)
                 return;
+            var outcome = result.Results[0];
 
             switch (outcome.Status)
             {
