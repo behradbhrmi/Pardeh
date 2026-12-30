@@ -52,7 +52,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         if (folder.StartsWith("mediastore:", StringComparison.Ordinal))
             return QueryStore(folder == MediaSources.DeviceVideo
                 ? MediaStore.Video.Media.ExternalContentUri!
-                : MediaStore.Audio.Media.ExternalContentUri!);
+                : MediaStore.Audio.Media.ExternalContentUri!, cancel);
 
         return WalkTree(folder, cancel);
     }
@@ -283,9 +283,10 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         }
     }
 
-    private static IEnumerable<SourceFile> QueryStore(AndroidUri table)
+    private static IEnumerable<SourceFile> QueryStore(AndroidUri table, CancellationToken cancel)
     {
         var rows = new List<SourceFile>();
+        cancel.ThrowIfCancellationRequested();
 
         try
         {
@@ -294,10 +295,11 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
             using var cursor = AppContext.ContentResolver?.Query(table, columns, null, null, null);
 
             if (cursor is null)
-                return rows;
+                throw new IOException("Android MediaStore did not provide a readable cursor.");
 
             while (cursor.MoveToNext())
             {
+                cancel.ThrowIfCancellationRequested();
                 var path = cursor.GetString(0);
 
                 if (string.IsNullOrEmpty(path))
@@ -308,9 +310,18 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
             }
 #pragma warning restore CA1422
         }
-        catch (Exception)
+        catch (OperationCanceledException)
         {
-            // No permission (yet): nothing to list.
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // A failed query is not an empty library; let the library retain its last complete snapshot.
+            throw new IOException("Android MediaStore could not be enumerated.", ex);
         }
 
         return rows;
@@ -340,7 +351,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
                 using var cursor = AppContext.ContentResolver?.Query(children, columns, null, null, null);
 
                 if (cursor is null)
-                    continue;
+                    throw new IOException("The Android document provider did not return a readable folder cursor.");
 
                 while (cursor.MoveToNext())
                 {
@@ -359,9 +370,14 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
                         DateTimeOffset.FromUnixTimeMilliseconds(cursor.GetLong(4)).UtcDateTime, name));
                 }
             }
-            catch (Exception)
+            catch (OperationCanceledException)
             {
-                // A folder that cannot be listed is skipped.
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // A folder that cannot be listed makes this scan incomplete, not an empty result.
+                throw new IOException("The Android document provider could not enumerate a folder.", ex);
             }
 
             foreach (var file in found)
