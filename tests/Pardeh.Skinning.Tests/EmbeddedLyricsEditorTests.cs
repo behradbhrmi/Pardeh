@@ -9,6 +9,7 @@
 // ====================================================
 
 using Pardeh.Core.Changes;
+using Pardeh.Core.LyricsKit;
 using Pardeh.Nava;
 using TagLib.Id3v2;
 using TagLib.Ogg;
@@ -99,9 +100,12 @@ public sealed class EmbeddedLyricsEditorTests : IDisposable
 
         var now = Assert.Single(editor.Read(path, "sync.mp3").EmbeddedLyrics!);
         Assert.True(now.Synchronized);
-        Assert.Contains("[00:02.00]", now.Value);
-        Assert.Contains("new first line", now.Value);
-        Assert.Contains("[00:04.50]", now.Value);
+        var parsed = LrcParser.Parse(now.Value, LyricsSources.Embedded);
+        Assert.Equal(2, parsed.Lines.Count);
+        Assert.Equal(TimeSpan.FromSeconds(2), parsed.Lines[0].Time);
+        Assert.Equal("new first line", parsed.Lines[0].Text);
+        Assert.Equal(TimeSpan.FromMilliseconds(4500), parsed.Lines[1].Time);
+        Assert.Equal("new second line", parsed.Lines[1].Text);
     }
 
 
