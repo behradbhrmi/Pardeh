@@ -1006,25 +1006,48 @@ internal sealed partial class MobileSettingsView : UserControl
         thumbs.Sort((a, b) =>
             (a.Key == current ? 0 : 1).CompareTo(b.Key == current ? 0 : 1));
 
-        // Render one thumbnail at a time. Completion drives the next request: no timer or repeated polling.
+        // Start the active look first so it is ready as soon as possible. Then keep a small
+        // pipeline of background loads in flight: SkinPreview still serializes UI-thread rendering,
+        // while archive/cache work for the next thumbnails can overlap the current render.
         var nextThumb = 0;
-        var thumbRequestPending = false;
+        var inFlight = 0;
+        var activePreviewReady = false;
+        const int maxConcurrentLoads = 3;
         void LoadNextThumb()
         {
-            // Re-attaching the page must not start a second request while the previous preview
-            // is still rendering. Its completion will resume the queue.
-            if (!panel.IsVisible || thumbRequestPending || nextThumb >= thumbs.Count)
+            if (!panel.IsVisible || nextThumb >= thumbs.Count)
                 return;
 
-            var (image, key) = thumbs[nextThumb++];
-            thumbRequestPending = true;
-            _host.RequestSkinPicture(key, bitmap =>
+            if (!activePreviewReady)
             {
-                if (bitmap is not null)
-                    image.Source = bitmap;
-                thumbRequestPending = false;
-                Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
-            }, maxDimension: 180);
+                if (inFlight != 0)
+                    return;
+
+                var (image, key) = thumbs[nextThumb++];
+                inFlight++;
+                _host.RequestSkinPicture(key, bitmap =>
+                {
+                    if (bitmap is not null)
+                        image.Source = bitmap;
+                    inFlight--;
+                    activePreviewReady = true;
+                    Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
+                }, maxDimension: 180);
+                return;
+            }
+
+            while (panel.IsVisible && inFlight < maxConcurrentLoads && nextThumb < thumbs.Count)
+            {
+                var (image, key) = thumbs[nextThumb++];
+                inFlight++;
+                _host.RequestSkinPicture(key, bitmap =>
+                {
+                    if (bitmap is not null)
+                        image.Source = bitmap;
+                    inFlight--;
+                    Dispatcher.UIThread.Post(LoadNextThumb, DispatcherPriority.Background);
+                }, maxDimension: 180);
+            }
         }
 
         panel.AttachedToVisualTree += (_, _) => LoadNextThumb();
