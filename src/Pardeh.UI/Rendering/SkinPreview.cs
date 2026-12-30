@@ -44,6 +44,12 @@ internal sealed class SkinPreview(
     private readonly Dictionary<string, List<Action<SkinBitmap?>>> _waiters =
         new(StringComparer.OrdinalIgnoreCase);
 
+    // Package creation for built-in looks and offscreen rendering touch Avalonia and must run on the UI thread.
+    // Queue one preview at a time at Background priority so a cold chooser load yields to input and animation.
+    private readonly Queue<PreviewWork> _renderQueue = [];
+
+    private bool _renderScheduled;
+
     /// <summary>
     ///     Returns a cached preview or schedules its creation. External skin archives are parsed away from the UI
     ///     thread; Avalonia session creation and rasterization remain on the UI thread.
@@ -105,27 +111,56 @@ internal sealed class SkinPreview(
                 var loadTimer = Stopwatch.StartNew();
                 var package = await Task.Run(() => SkinLoaders.Load(path));
                 log($"Skin preview package loaded for {Path.GetFileName(path)} in {loadTimer.ElapsedMilliseconds} ms.");
-                Dispatcher.UIThread.Post(() => Complete(key, path, maxDimension, package), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => EnqueueRender(new PreviewWork(key, path, maxDimension, package, null)),
+                    DispatcherPriority.Background);
             }
             else
-                Dispatcher.UIThread.Post(() =>
-                {
-                    try
-                    {
-                        Complete(key, path, maxDimension, builtIn?.Invoke(path));
-                    }
-                    catch (Exception ex)
-                    {
-                        log($"Skin preview build failed for {path}: {ex.Message}");
-                        Finish(key, path, maxDimension, null);
-                    }
-                }, DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(
+                    () => EnqueueRender(new PreviewWork(key, path, maxDimension, null, () => builtIn?.Invoke(path))),
+                    DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
             log($"Skin preview load failed for {path}: {ex.Message}");
             Dispatcher.UIThread.Post(() => Finish(key, path, maxDimension, null), DispatcherPriority.Background);
         }
+    }
+
+    private void EnqueueRender(PreviewWork work)
+    {
+        _renderQueue.Enqueue(work);
+        ScheduleNextRender();
+    }
+
+    private void ScheduleNextRender()
+    {
+        if (_renderScheduled || _renderQueue.Count == 0)
+            return;
+
+        _renderScheduled = true;
+        Dispatcher.UIThread.Post(ProcessNextRender, DispatcherPriority.Background);
+    }
+
+    private void ProcessNextRender()
+    {
+        _renderScheduled = false;
+        if (_renderQueue.Count == 0)
+            return;
+
+        var work = _renderQueue.Dequeue();
+        try
+        {
+            var package = work.Package ?? work.Build?.Invoke();
+            Complete(work.Key, work.Path, work.MaxDimension, package);
+        }
+        catch (Exception ex)
+        {
+            log($"Skin preview build failed for {work.Path}: {ex.Message}");
+            Finish(work.Key, work.Path, work.MaxDimension, null);
+        }
+
+        // Yield back to Avalonia before starting another full offscreen render.
+        ScheduleNextRender();
     }
 
     private void Complete(string key, string path, int maxDimension, SkinPackage? package)
@@ -324,6 +359,9 @@ internal sealed class SkinPreview(
 
         return new SkinBitmap(w, h, pixels);
     }
+
+    private sealed record PreviewWork(string Key, string Path, int MaxDimension, SkinPackage? Package,
+        Func<SkinPackage?>? Build);
 
     private sealed class SilentEngine : IPlaybackEngine
     {
