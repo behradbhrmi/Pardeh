@@ -149,6 +149,29 @@ public sealed class FileChangeServiceTests : IDisposable
         Assert.Empty(_f.Leftovers());
     }
 
+
+    [Fact]
+    public async Task Newly_embedded_lyrics_are_saved_and_undo_removes_the_new_field_after_restart()
+    {
+        var path = _f.Make("new-embedded.mp3", "Song");
+        await _f.ScanAsync();
+        var field = new TagEditor().NewEmbeddedLyricsField(path, "new-embedded.mp3", "[00:01.00]new synced lyrics");
+        var result = await _f.Apply(ChangeRequest.EditTags(path, new TagFields
+        {
+            EmbeddedLyrics = [field]
+        }));
+
+        ChangeFixture.AssertAll(ResultStatus.Done, result);
+        Assert.Contains(new TagEditor().Read(path, "new-embedded.mp3").EmbeddedLyrics!,
+            f => f.Id == field.Id && f.Value.Contains("new synced lyrics", StringComparison.Ordinal));
+
+        _f.Build();
+        ChangeFixture.AssertAll(ResultStatus.Done, await _f.Service.UndoAsync(result.BatchId!));
+        Assert.DoesNotContain(new TagEditor().Read(path, "new-embedded.mp3").EmbeddedLyrics!,
+            f => f.Id == field.Id);
+        Assert.Empty(_f.Leftovers());
+    }
+
     [Fact]
     public async Task Undo_puts_back_tags_name_history_and_lyrics()
     {
