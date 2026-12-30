@@ -83,7 +83,7 @@ internal static class TagEditorDialog
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal, Spacing = 8,
-                        HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel }
+                        HorizontalAlignment = HorizontalAlignment.Right, Children = { lyrics, ok, cancel }
                     }
                 }
             }
