@@ -216,6 +216,8 @@ public sealed class TagLyricsSource : ILyricsSource
     }
 
     internal static Lyrics? ParseText(string? text) => FromText(text);
+    
+    internal static string? ToLrc(SynchronisedLyricsFrame frame) => FromSylt(frame)?.ToLrc(false);
 
     /// <summary>A SYLT frame in absolute milliseconds as synchronised lyrics (frame-counted stamps are not supported).</summary>
     private static Lyrics? FromSylt(SynchronisedLyricsFrame frame)
