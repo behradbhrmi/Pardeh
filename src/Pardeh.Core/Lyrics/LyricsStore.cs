@@ -144,6 +144,15 @@ public sealed class LyricsStore
         }
     }
 
+    private static byte[] EncodeWithinLimit(string text)
+    {
+        var bytes = new UTF8Encoding(false).GetBytes(text);
+        if (bytes.Length > LyricsLimits.MaxBytes)
+            throw new IOException($"Lyrics text exceeds the {LyricsLimits.MaxBytes:N0}-byte storage limit.");
+
+        return bytes;
+    }
+
     private static void WriteAtomic(string path, byte[] data)
     {
         var temp = path + ".tmp";
@@ -254,7 +263,7 @@ public sealed class LyricsStore
             Directory.CreateDirectory(Folder);
             try
             {
-                WriteAtomic(path, new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
+                WriteAtomic(path, EncodeWithinLimit(lyrics.ToLrc(false)));
                 var entry = Entry(key);
                 entry.OverrideFile = name;
                 entry.OffsetMs = lyrics.OffsetMs;
@@ -332,7 +341,7 @@ public sealed class LyricsStore
             Directory.CreateDirectory(Folder);
             try
             {
-                WriteAtomic(path, new UTF8Encoding(false).GetBytes(text));
+                WriteAtomic(path, EncodeWithinLimit(text));
                 Entry(key).ChordsFile = name;
                 if (!SaveIndex())
                 {
@@ -416,7 +425,7 @@ public sealed class LyricsStore
             Directory.CreateDirectory(OnlineFolder);
             try
             {
-                WriteAtomic(path, new UTF8Encoding(false).GetBytes(lyrics.ToLrc(false)));
+                WriteAtomic(path, EncodeWithinLimit(lyrics.ToLrc(false)));
                 var entry = Entry(key);
                 entry.FetchedFile = name;
                 entry.Provider = provider;
