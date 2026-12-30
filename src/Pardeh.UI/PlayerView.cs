@@ -695,6 +695,10 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
                 return null;
             case "skinpreview":
                 return SkinPreviews.Get(Arg(0));
+            case "requestskinpreview":
+                if (args.Count > 1 && args[1] is Action<SkinBitmap?> completed)
+                    SkinPreviews.Request(Arg(0), completed, 180);
+                return true;
             case "fullscreen":
                 Dispatcher.UIThread.Post(() => SetFullScreen(true));
 

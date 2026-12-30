@@ -23,6 +23,10 @@ public sealed class SkinChooserModel : ListPaneModel
     private readonly Dictionary<string, (SkinPackage? Package, SkinBitmap? Preview)> _loaded =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, SkinBitmap?> _previews = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly HashSet<string> _previewPending = new(StringComparer.OrdinalIgnoreCase);
+
     private List<string> _paths = [];
 
     private List<string[]> _rows = [];
@@ -68,9 +72,24 @@ public sealed class SkinChooserModel : ListPaneModel
     // The host draws the whole skin offscreen; until that is ready (or without such a host), its largest picture.
     public override SkinBitmap? Preview(int row)
     {
-        return row < 0 || row >= _paths.Count
-            ? null
-            : Session.Host.RunCommand("skinPreview", [_paths[row]]) as SkinBitmap ?? Load(_paths[row]).Preview;
+        if (row < 0 || row >= _paths.Count)
+            return null;
+
+        var path = _paths[row];
+        if (_previews.TryGetValue(path, out var cached))
+            return cached;
+        if (_previewPending.Add(path))
+            Session.Host.RunCommand("requestSkinPreview",
+                [path, (Action<SkinBitmap?>)(preview =>
+                {
+                    _previews[path] = preview;
+                    _previewPending.Remove(path);
+                    OnChanged();
+                })]);
+
+        // Preview work is deliberately asynchronous. Never parse an archive and decode its largest
+        // image synchronously while the chooser is drawing its rows.
+        return null;
     }
 
     public override void Activate(int row)
@@ -108,6 +127,8 @@ public sealed class SkinChooserModel : ListPaneModel
         _rows = _paths.Select(p => new[] { IsFullModeEntry(p) ? FullModeName(p) : Path.GetFileNameWithoutExtension(p) })
             .ToList();
         _loaded.Clear();
+        _previews.Clear();
+        _previewPending.Clear();
         OnChanged();
     }
 
