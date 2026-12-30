@@ -249,7 +249,7 @@ public sealed class LyricsStore
             var snapshot = SnapshotIndex();
             var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.OverrideFile : null;
             var extension = lyrics.Synced ? ".lrc" : ".txt";
-            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
+            var name = oldName is null ? key.Hash + extension : key.Hash + "." + Guid.NewGuid().ToString("N") + extension;
             var path = Path.Combine(Folder, name);
             Directory.CreateDirectory(Folder);
             try
@@ -327,7 +327,7 @@ public sealed class LyricsStore
         {
             var snapshot = SnapshotIndex();
             var oldName = Index.TryGetValue(key.Hash, out var previous) ? previous.ChordsFile : null;
-            var name = key.Hash + "." + Guid.NewGuid().ToString("N") + ".cho";
+            var name = oldName is null ? key.Hash + ".cho" : key.Hash + "." + Guid.NewGuid().ToString("N") + ".cho";
             var path = Path.Combine(Folder, name);
             Directory.CreateDirectory(Folder);
             try
