@@ -243,7 +243,7 @@ internal static partial class PhoneSkin
         var down = state == State.Down;
         var brush = state == State.Disabled ? Vertical((C("#F7F9FC"), 0), (C("#DCE2EE"), 1))
             : down ? Vertical((p.OrbBottom, 0), (p.OrbTop, 1)) : Vertical((p.OrbTop, 0), (p.OrbBottom, 1));
-        g.DrawEllipse(brush, Pen(on ? C("#0E7C10") : p.OrbRim, on ? 2 : 1.4), c, r, r);
+        g.DrawEllipse(brush, Pen(on ? p.Accent : p.OrbRim, on ? 2 : 1.4), c, r, r);
         g.DrawEllipse(Vertical((WithAlpha(Colors.White, 220), 0), (WithAlpha(Colors.White, 0), 1)), null,
             new Point(c.X, c.Y - r * 0.38), r * 0.7, r * 0.45);
         glyph(state == State.Disabled ? WithAlpha(p.Glyph, 90) : p.Glyph);
