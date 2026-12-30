@@ -32,6 +32,7 @@ internal static partial class PhoneSkin
     private const string PlusNowScript = """
 
                                          var g_exp = false;
+                                         var g_combined = __COMBINED__;
 
                                          function ToggleSheet() { g_exp = !g_exp; Relayout(); }
 
