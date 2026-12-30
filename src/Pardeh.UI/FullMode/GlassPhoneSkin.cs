@@ -57,7 +57,7 @@ internal static partial class PhoneSkin
                                            OnOpenState(player.openState);
                                        }
                                        function OnClose() { theme.savePreference("Pane", g_pane); }
-                                       function IsHidden(name) { return name != "now" && name != "skins" && ("," + pardeh.command("hiddenPages") + ",").indexOf("," + name + ",") >= 0; }
+                                       function IsHidden(name) { return name != "now" && name != "skins" && name != "queue" && ("," + pardeh.command("hiddenPages") + ",").indexOf("," + name + ",") >= 0; }
                                        function ApplyPages() { if (g_pane != "" && IsHidden(g_pane)) ShowPane("now"); else Relayout(); }
                                        function OnBack() {
                                            if (g_pane == "library" && library.back()) return true;
@@ -102,7 +102,7 @@ internal static partial class PhoneSkin
                                            return true;
                                        }
                                        function ShowPane(name) {
-                                           if ((!TABS[name] && name != "queue") || IsHidden(name)) name = "now";
+                                           if ((!TABS[name] && name != "queue") || (name != "queue" && IsHidden(name))) name = "now";
                                            g_pane = name;
                                            for (var i = 0; i < KEYS.length; i++) {
                                                var key = KEYS[i];
@@ -1032,13 +1032,14 @@ internal static partial class PhoneSkin
                        </SUBVIEW>
 
                        <SUBVIEW id="paneQueue" left="0" top="0" width="{{W - 12}}" height="{{h}}" visible="false" backgroundColor="#0A2569">
-                         <SUBVIEW id="queueHeader" left="8" top="6" width="{{W - 28}}" height="36" backgroundImage="hdr_m.png" backgroundTiled="true" onClick="ShowPane('now');">
-                           <TEXT id="queueBack" left="12" top="7" width="{{W - 52}}" height="22" fontType="{{f}}" fontSize="11" fontStyle="bold" foregroundColor="#FFFFFF" value="‹  Now Playing  /  Playlist"/>
+                         <SUBVIEW id="queueHeader" left="8" top="6" width="{{W - 28}}" height="36" backgroundImage="hdr_m.png" backgroundTiled="true">
+                           <SUBVIEW id="queueBack" left="8" top="4" width="28" height="28" backgroundImage="chev_up.png" onClick="ShowPane('now');"/>
+                           <TEXT id="queueTitle" left="44" top="7" width="{{W - 180}}" height="22" fontType="{{f}}" fontSize="11" fontStyle="bold" foregroundColor="#FFFFFF" value="Playlist"/>
                          </SUBVIEW>
                          <PLAYLIST id="queueList" left="1" top="48" width="{{W - 14}}" height="{{h - 60}}" touch="true" numbered="true" backgroundColor="#0A2569" foregroundColor="#D6E6FF"
                              itemPlayingColor="#8FE3FF" itemSelectedBackgroundColor="#1648B8" itemPlayingBackgroundColor="#1648B8" horizontalAlignment="stretch" verticalAlignment="stretch"/>
-                         <QUEUEFILTERBUTTON id="queueFilter" left="{{W - 98}}" top="8" image="qfilter.png" hoverImage="qfilter.png" downImage="qfilter_down.png" upToolTip="Filter the playlist"/>
-                         <QUEUESORTBUTTON id="queueSort" left="{{W - 58}}" top="8" image="qsort.png" hoverImage="qsort.png" downImage="qsort_down.png" disabledImage="qsort_disabled.png" upToolTip="Sort the playlist"/>
+                         <QUEUEFILTERBUTTON id="queueFilter" left="{{W - 98}}" top="8" image="hfilt.png" hoverImage="hfilt.png" downImage="hfilt_down.png" upToolTip="Filter the playlist"/>
+                         <QUEUESORTBUTTON id="queueSort" left="{{W - 58}}" top="8" image="hsort.png" hoverImage="hsort.png" downImage="hsort.png" disabledImage="hsort.png" upToolTip="Sort the playlist"/>
                        </SUBVIEW>
 
                        <SUBVIEW id="paneLibrary" left="0" top="0" width="{{W - 12}}" height="{{h}}" visible="false" backgroundColor="#1648B8">
