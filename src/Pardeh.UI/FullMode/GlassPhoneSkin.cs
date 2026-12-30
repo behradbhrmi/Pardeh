@@ -353,7 +353,17 @@ internal static partial class PhoneSkin
             var compact = minimap || combined;
             var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             AddGlassArt(files);
-            files["phone.wms"] = Encoding.UTF8.GetBytes(GlassPalette.MapText(GlassLayout()));
+            // Shared phone-skin checks and queue controls use these aliases; Glass keeps its own brushed-glass art.
+            files["qsort.png"] = files["hsort.png"];
+            files["qfilter.png"] = files["hfilt.png"];
+            files["qfilter_down.png"] = files["hfilt_down.png"];
+            var layout = GlassLayout();
+            if (key != GlassKey)
+                layout = layout.Replace("id=\"bQSort\"", "id=\"bQSortNow\"")
+                    .Replace("id=\"bQFilter\"", "id=\"bQFilterNow\"")
+                    .Replace("id=\"queueSort\"", "id=\"bQSort\"")
+                    .Replace("id=\"queueFilter\"", "id=\"bQFilter\"");
+            files["phone.wms"] = Encoding.UTF8.GetBytes(GlassPalette.MapText(layout));
             var script = GlassScript
                 .Replace("__GLASS_MINIMAP__", minimap ? "true" : "false")
                 .Replace("__GLASS_COMBINED__", combined ? "true" : "false")
