@@ -25,7 +25,10 @@ internal static class TagLyricsWriter
 {
     public static void Write(File file, IReadOnlyList<TagLyricsField> changes)
     {
-        foreach (var change in changes)
+        // Removing a value shifts later indexes in the same frame/key collection. Apply higher indexes first so
+        // a batch can safely edit and remove several duplicate fields at once.
+        foreach (var change in changes.OrderBy(CollectionKey, StringComparer.Ordinal)
+                     .ThenByDescending(FieldIndex))
         {
             if (change.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
             {
@@ -120,6 +123,29 @@ internal static class TagLyricsWriter
 
             throw new TagEditException("Pardeh does not support editing this embedded lyrics field.");
         }
+    }
+
+    private static string CollectionKey(TagLyricsField field)
+    {
+        if (field.Id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
+            return "id3v2:SYLT";
+        if (field.Id.StartsWith("id3v2:USLT:", StringComparison.Ordinal))
+            return "id3v2:USLT";
+        if (field.Id.StartsWith("id3v2:TXXX:", StringComparison.Ordinal))
+            return "id3v2:TXXX";
+        if (field.Id.StartsWith("xiph:", StringComparison.Ordinal))
+        {
+            var last = field.Id.LastIndexOf(':');
+            return last > 5 ? field.Id[..last] : field.Id;
+        }
+
+        return field.Id;
+    }
+
+    private static int FieldIndex(TagLyricsField field)
+    {
+        var last = field.Id.LastIndexOf(':');
+        return last >= 0 && int.TryParse(field.Id[(last + 1)..], out var index) ? index : -1;
     }
 
     private static int Index(string id, string prefix)
