@@ -92,8 +92,8 @@ internal static partial class PhoneSkin
                                                  y += DECK + 4;
                                                  var x0 = Math.round((cw - 216) / 2);
                                                  bPlay.left = x0; bPause.left = x0;
-                                                 bStop.left = x0 + 74; bPrev.left = x0 + 124; bNext.left = x0 + 170;
-                                                 bSkipB.left = Math.max(2, x0 - 44); bSkipF.left = Math.min(cw - 42, x0 + 220);
+                                                 bStop.left = x0 + 74; bPrev.left = x0 + 118; bNext.left = x0 + 174;
+                                                 bSkipB.left = Math.max(2, x0 - 44); bSkipF.left = Math.min(cw - 48, x0 + 228);
                                                  bMute.left = 12;
                                                  bShuffle.left = cw - 88; bRepeat.left = cw - 48;
                                                  vol.left = 56; vol.width = cw - 152;
