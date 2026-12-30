@@ -68,7 +68,7 @@ internal static class EmbeddedLyricsDialog
             {
                 new TextBlock
                 {
-                    Text = "Each entry is a separate field stored inside the audio file. Synchronized timestamps are kept when editing SYLT or LRC content.",
+                    Text = "Each entry is a separate field stored inside the audio file. Synchronized timestamps are kept when editing SYLT or LRC content. Use the checkbox to remove a field; leaving its editor blank will keep the original value.",
                     TextWrapping = TextWrapping.Wrap,
                     FontFamily = UiTheme.Family,
                     Foreground = Brushes.Black
@@ -148,7 +148,9 @@ internal static class EmbeddedLyricsDialog
         {
             result = entries.Select(entry => entry.field with
             {
-                Value = entry.remove.IsChecked == true ? string.Empty : entry.editor.Text ?? string.Empty
+                Value = entry.remove.IsChecked == true || string.IsNullOrEmpty(entry.editor.Text)
+                    ? entry.remove.IsChecked == true ? string.Empty : entry.field.Value
+                    : entry.editor.Text
             }).ToArray();
             dialog.Close();
         };
