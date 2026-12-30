@@ -316,10 +316,10 @@ public sealed class MediaLibrary
     private void Scan(CancellationToken cancel)
     {
         Interlocked.Increment(ref _scanning);
+        Dictionary<string, LibraryItem> known = [];
 
         try
         {
-            Dictionary<string, LibraryItem> known;
 
             lock (_gate)
             {
@@ -370,6 +370,18 @@ public sealed class MediaLibrary
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A source that cannot be read is not an empty library. Restore the last complete snapshot
+            // (while retaining edits made during the scan) rather than publishing a destructive partial result.
+            try
+            {
+                Publish(known.Values.ToList(), known, false, cancel);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
         finally
         {

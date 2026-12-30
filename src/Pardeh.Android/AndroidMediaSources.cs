@@ -295,7 +295,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
             using var cursor = AppContext.ContentResolver?.Query(table, columns, null, null, null);
 
             if (cursor is null)
-                return rows;
+                throw new IOException("Android MediaStore did not provide a readable cursor.");
 
             while (cursor.MoveToNext())
             {
@@ -314,9 +314,10 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // No permission (yet): nothing to list.
+            // A failed query is not an empty library; let the library retain its last complete snapshot.
+            throw new IOException("Android MediaStore could not be enumerated.", ex);
         }
 
         return rows;
@@ -346,7 +347,7 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
                 using var cursor = AppContext.ContentResolver?.Query(children, columns, null, null, null);
 
                 if (cursor is null)
-                    continue;
+                    throw new IOException("The Android document provider did not return a readable folder cursor.");
 
                 while (cursor.MoveToNext())
                 {
@@ -365,9 +366,10 @@ internal sealed class AndroidMediaSources : ILibrarySourceProvider
                         DateTimeOffset.FromUnixTimeMilliseconds(cursor.GetLong(4)).UtcDateTime, name));
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // A folder that cannot be listed is skipped.
+                // A folder that cannot be listed makes this scan incomplete, not an empty result.
+                throw new IOException("The Android document provider could not enumerate a folder.", ex);
             }
 
             foreach (var file in found)
