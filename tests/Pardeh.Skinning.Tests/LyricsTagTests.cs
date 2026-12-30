@@ -121,6 +121,8 @@ public sealed class LyricsTagTests : IDisposable
 
         Assert.Contains(fields, f => f.Id.StartsWith("id3v2:USLT:", StringComparison.Ordinal) && f.Value == "plain USLT");
         Assert.Contains(fields, f => f.Id.StartsWith("id3v2:TXXX:SYNCEDLYRICS:", StringComparison.Ordinal) && f.Synchronized);
+        Assert.Contains(fields, f => f.Id.StartsWith("id3v2:TXXX:Lyrics source:", StringComparison.Ordinal) &&
+                                     f.Value == "lyrics credit");
     }
 
     [Fact]
