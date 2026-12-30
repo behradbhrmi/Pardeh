@@ -31,6 +31,16 @@ public sealed class TagEditor : ITagEditor
     /// <summary>The digest of the sound and picture data (tests replace it). Null result: not available for this file.</summary>
     public Func<string, string?> Digest { get; init; } = AudioDigest.Compute;
 
+    /// <summary>Chooses a new, non-overwriting embedded lyrics field for the file's native tag format.</summary>
+    public TagLyricsField NewEmbeddedLyricsField(string path, string name, string text)
+    {
+        return Guard(() =>
+        {
+            using var file = Open(path, name);
+            return TagLyricsWriter.NewField(file, name, text);
+        });
+    }
+
     public TagFields Read(string path, string name)
     {
         return Guard(() =>
