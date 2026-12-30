@@ -81,11 +81,14 @@ public sealed class MobilePlaylistThemeFamilyTests
         var isPhoneKey = type.GetMethod("IsPhoneKey", BindingFlags.Public | BindingFlags.Static)!;
         var backdrop = type.GetMethod("Backdrop", BindingFlags.Public | BindingFlags.Static)!;
 
+        var parents = keys.Where(k => k.EndsWith("-phone", StringComparison.Ordinal) &&
+                                      !k.Contains("-minimap-phone", StringComparison.Ordinal) &&
+                                      !k.Contains("-panel-phone", StringComparison.Ordinal) &&
+                                      !k.Contains("-combined-phone", StringComparison.Ordinal) &&
+                                      !k.StartsWith("glass-", StringComparison.Ordinal) &&
+                                      k is not "luna-plus-phone" and not "winamp-plus-phone");
         foreach (var suffix in new[] { "-minimap-phone", "-panel-phone", "-combined-phone" })
-        foreach (var parent in keys.Where(k => k.EndsWith("-phone", StringComparison.Ordinal) &&
-                                                !k.EndsWith(suffix, StringComparison.Ordinal) &&
-                                                !k.StartsWith("glass-", StringComparison.Ordinal) &&
-                                                k is not "luna-plus-phone" and not "winamp-plus-phone"))
+        foreach (var parent in parents)
         {
             var stem = parent[..^6];
             var edition = stem + suffix;
