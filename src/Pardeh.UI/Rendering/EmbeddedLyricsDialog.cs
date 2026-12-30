@@ -161,14 +161,15 @@ internal static class EmbeddedLyricsDialog
     private static string Label(TagLyricsField field)
     {
         var id = field.Id;
+        var timing = field.Synchronized ? " · timestamped" : " · plain text";
         if (id.StartsWith("id3v2:SYLT:", StringComparison.Ordinal))
             return "ID3v2 · SYLT · synchronized lyrics";
         if (id.StartsWith("id3v2:USLT:", StringComparison.Ordinal))
-            return "ID3v2 · USLT · " + id["id3v2:USLT:".Length..];
+            return "ID3v2 · USLT" + timing + " · " + id["id3v2:USLT:".Length..];
         if (id.StartsWith("id3v2:TXXX:", StringComparison.Ordinal))
-            return "ID3v2 · custom text · " + id["id3v2:TXXX:".Length..];
+            return "ID3v2 · custom text" + timing + " · " + id["id3v2:TXXX:".Length..];
         if (id.StartsWith("xiph:", StringComparison.Ordinal))
-            return "Vorbis / FLAC · " + id["xiph:".Length..];
-        return "Container lyrics · " + id;
+            return "Vorbis / FLAC" + timing + " · " + id["xiph:".Length..];
+        return "Container lyrics" + timing + " · " + id;
     }
 }
