@@ -12,6 +12,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using Pardeh.Core.Changes;
 using Pardeh.Core.Library;
+using Pardeh.Core.LyricsKit;
 using Pardeh.Nava;
 using Pardeh.UI.Menus;
 using Pardeh.UI.Rendering;
