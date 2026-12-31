@@ -1,3 +1,4 @@
+# Alpha build trigger: 1.1.5-alpha.1
 # Builds the Windows and Android packages. Pushing a tag like v1.2.0 publishes them as a GitHub release.
 # A run without such a tag (a change to this file or the packaging scripts, or "Run workflow") only builds:
 # the packages stay with the run as artifacts and nothing is released. See docs/releasing.md.
