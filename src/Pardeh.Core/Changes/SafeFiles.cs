@@ -16,6 +16,19 @@ namespace Pardeh.Core.Changes;
 public static class SafeFiles
 {
 
+    /// <summary>
+    ///     Copies into a destination already opened in a truncating replacement mode (for example Android SAF "rwt").
+    ///     The destination may be non-seekable; truncation is the opener's responsibility, not a second SetLength call.
+    /// </summary>
+    public static void CopyToTruncatingStream(Stream from, Stream target)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(target);
+        if (!target.CanWrite)
+            throw new IOException("The replacement stream is not writable.");
+        from.CopyTo(target);
+    }
+
     public static string Hash(Stream stream)
     {
         return Convert.ToHexString(SHA256.HashData(stream));
