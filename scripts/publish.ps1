@@ -88,11 +88,16 @@ if (-not $SkipWidget) { Write-Host "It also installs the Windows 11 Widgets boar
 
 if ($Installer) {
     # Inno Setup file-version metadata must be numeric; keep the SemVer prerelease in AppVersion.
-    $fileVersion = if ($Version -match '^(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)
-    if ($LASTEXITCODE -ne 0) { throw "building the installer failed" }
-    Write-Host "Installer: $(Join-Path $root "dist\Pardeh-$Version-$Runtime-setup.exe")"
-}
-) { "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])" } else { "$Version.0" }
+    if ($Version -match '^(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)$') {
+        $fileVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])"
+    }
+    elseif ($Version -match '^(\d+)\.(\d+)\.(\d+)$') {
+        $fileVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+    }
+    else {
+        throw "Version '$Version' cannot be represented in Windows installer metadata."
+    }
+
     & $iscc /Qp "/DAppVersion=$Version" "/DVersionInfoVersion=$fileVersion" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'dist')" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) { throw "building the installer failed" }
     Write-Host "Installer: $(Join-Path $root "dist\Pardeh-$Version-$Runtime-setup.exe")"
