@@ -24,6 +24,12 @@ internal sealed class InPlaceBackend(LocalFileBackend inner) : IFileBackend
     /// <summary>How many of the next writes fail half way.</summary>
     public int FailingWrites { get; set; }
 
+    /// <summary>Simulates a document provider that accepts a write but silently stores only its first half.</summary>
+    public bool TruncateWrites { get; set; }
+
+    /// <summary>Simulates a revoked provider grant when the replacement stream is opened.</summary>
+    public bool RefuseWriteOpen { get; set; }
+
     public List<(FileAccessKind Kind, int Count)> Requests { get; } = [];
     public Func<string, bool>? Deny { get; set; }
 
@@ -38,11 +44,16 @@ internal sealed class InPlaceBackend(LocalFileBackend inner) : IFileBackend
 
     public void ReplaceContent(string source, string localFile)
     {
+        if (RefuseWriteOpen)
+            throw new IOException("The document provider refused the write (grant revoked).");
+
         var bytes = File.ReadAllBytes(localFile);
         using var target = new FileStream(source, FileMode.Open, FileAccess.Write);
         target.SetLength(0);
         target.Write(bytes, 0, bytes.Length / 2);
         target.Flush(true);
+        if (TruncateWrites)
+            return;
         if (FailingWrites > 0)
         {
             FailingWrites--;
@@ -299,6 +310,39 @@ public sealed class FileChangeServiceTests : IDisposable
         var path = _f.Make("a.mp3", "Old");
         var bytes = File.ReadAllBytes(path);
         var backend = new InPlaceBackend(new LocalFileBackend(HoldingFolder.At(_f.HeldFolder))) { FailingWrites = 1 };
+        _f.Build(backend);
+
+        var result = await _f.Apply(ChangeRequest.EditTags(path, Title("New")));
+
+        Assert.Equal(ResultStatus.Failed, result.Results[0].Status);
+        Assert.Contains("put back", result.Results[0].Message);
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Empty(_f.Leftovers());
+    }
+
+    [Fact]
+    public async Task A_revoked_document_provider_write_grant_leaves_the_original_untouched()
+    {
+        var path = _f.Make("a.mp3", "Old");
+        var bytes = File.ReadAllBytes(path);
+        var backend = new InPlaceBackend(new LocalFileBackend(HoldingFolder.At(_f.HeldFolder)))
+            { RefuseWriteOpen = true };
+        _f.Build(backend);
+
+        var result = await _f.Apply(ChangeRequest.EditTags(path, Title("New")));
+
+        Assert.Equal(ResultStatus.Failed, result.Results[0].Status);
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Empty(_f.Leftovers());
+    }
+
+    [Fact]
+    public async Task A_document_provider_that_silently_truncates_a_write_is_detected_and_restored()
+    {
+        var path = _f.Make("a.mp3", "Old");
+        var bytes = File.ReadAllBytes(path);
+        var backend = new InPlaceBackend(new LocalFileBackend(HoldingFolder.At(_f.HeldFolder)))
+            { TruncateWrites = true };
         _f.Build(backend);
 
         var result = await _f.Apply(ChangeRequest.EditTags(path, Title("New")));
