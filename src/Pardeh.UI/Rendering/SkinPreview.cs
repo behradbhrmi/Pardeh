@@ -98,7 +98,9 @@ internal sealed class SkinPreview(
         try
         {
             // A small raw-pixel cache avoids both archive parsing and offscreen rendering on later launches.
+            var cacheTimer = Stopwatch.StartNew();
             var cached = await Task.Run(() => ReadCache(path, maxDimension));
+            log($"Skin preview cache {(cached is null ? "miss" : "hit")} for {Path.GetFileName(path)} in {cacheTimer.Elapsed.TotalMilliseconds:0.0} ms.");
             if (cached is not null)
             {
                 Dispatcher.UIThread.Post(() => Finish(key, path, maxDimension, cached), DispatcherPriority.Background);
@@ -128,6 +130,7 @@ internal sealed class SkinPreview(
 
     private void EnqueueRender(PreviewWork work)
     {
+        work = work with { QueuedAt = Stopwatch.GetTimestamp() };
         _renderQueue.Enqueue(work);
         ScheduleNextRender();
     }
@@ -148,6 +151,7 @@ internal sealed class SkinPreview(
             return;
 
         var work = _renderQueue.Dequeue();
+        log($"Skin preview render queue wait for {Path.GetFileName(work.Path)}: {Stopwatch.GetElapsedTime(work.QueuedAt).TotalMilliseconds:0.0} ms; {_renderQueue.Count} item(s) remain.");
         try
         {
             var package = work.Package ?? work.Build?.Invoke();
@@ -361,7 +365,10 @@ internal sealed class SkinPreview(
     }
 
     private sealed record PreviewWork(string Key, string Path, int MaxDimension, SkinPackage? Package,
-        Func<SkinPackage?>? Build);
+        Func<SkinPackage?>? Build)
+    {
+        public long QueuedAt { get; init; }
+    }
 
     private sealed class SilentEngine : IPlaybackEngine
     {
