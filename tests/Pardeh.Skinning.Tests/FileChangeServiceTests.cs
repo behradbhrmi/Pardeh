@@ -53,7 +53,10 @@ internal sealed class InPlaceBackend(LocalFileBackend inner) : IFileBackend
         target.Write(bytes, 0, bytes.Length / 2);
         target.Flush(true);
         if (TruncateWrites)
+        {
+            TruncateWrites = false; // fail one replacement; allow the retained backup to be restored
             return;
+        }
         if (FailingWrites > 0)
         {
             FailingWrites--;
