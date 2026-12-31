@@ -437,9 +437,12 @@ internal sealed class AndroidTreeFileBackend : IFileBackend
 
     private static void Write(AndroidUri document, Stream contents)
     {
+        // Android's rwt mode already opens the document read/write and truncates it.
+        // Avoid SetLength(0): some document providers expose a non-seekable descriptor
+        // even when they accept rwt. FileChangeService verifies the read-back hash and
+        // restores its retained backup if the provider did not replace the content.
         using var target = Open(document, "rwt");
-        target.SetLength(0);
-        contents.CopyTo(target);
+        SafeFiles.CopyToTruncatingStream(contents, target);
         target.Flush(true);
     }
 
