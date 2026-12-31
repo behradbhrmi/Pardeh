@@ -42,8 +42,7 @@ if (-not (Test-Path $props["storeFile"])) { throw "Keystore not found: $($props[
 $apksigner = Get-ChildItem (Join-Path $AndroidSdk "build-tools") -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } -Descending |
     ForEach-Object { Join-Path $_.FullName "apksigner.bat" } | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-# Version. A release version X.Y.Z gets versionCode X*1000000 + Y*1000 + Z, so a later release always installs over an
-# earlier one. Without -Version the latest "vX.Y.Z" tag is used; with no such tag, the csproj base and the commit count.
+# Version. Stable versions reserve slot 19 within each patch; alpha.N uses slot N (1-18), so stable updates can replace alpha. Without -Version the latest "vX.Y.Z" tag is used; with no such tag, the csproj base and the commit count.
 $shortHash = ""
 try {
     $shortHash = (& git -C $root rev-parse --short HEAD 2>$null)
@@ -53,9 +52,15 @@ try {
     }
 } catch { }
 if ($Version) {
-    if ($Version -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$') { throw "-Version must look like 1.2.3 (each part 0 to 999)." }
-    $versionCode = [int]$Matches[1] * 1000000 + [int]$Matches[2] * 1000 + [int]$Matches[3]
-    if ($versionCode -lt 1) { throw "-Version must be above 0.0.0." }
+    if ($Version -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:-alpha\.((?:[1-9]|1[0-8])))?$') { throw "-Version must look like 1.2.3 or 1.2.3-alpha.N (each part 0 to 999; N 1 to 18)." }
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    $patch = [int]$Matches[3]
+    # Reserve the final slot in each patch version for stable. Alpha.N occupies slots 1-18.
+    $suffix = if ($Matches[4]) { [int]$Matches[4] } else { 19 }
+    if ($suffix -lt 1 -or $suffix -gt 19) { throw "Alpha sequence must be from 1 to 18." }
+    $versionCode = $major * 2000000 + $minor * 2000 + $patch * 20 + $suffix
+    if ($versionCode -lt 1 -or $versionCode -gt 2100000000) { throw "Version produces an Android versionCode outside the supported range." }
 } else {
     $base = ([xml](Get-Content (Join-Path $project "Pardeh.Android.csproj"))).Project.PropertyGroup.ApplicationDisplayVersion | Where-Object { $_ } | Select-Object -First 1
     if (-not $base) { $base = "0.0.0" }

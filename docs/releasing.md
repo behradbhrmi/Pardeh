@@ -19,16 +19,13 @@ The workflow runs the tests, builds the packages and publishes them on the repos
 | `Pardeh-<version>-arm64-v8a.apk` | Android 7.0 or newer (only with the signing secrets below) |
 | `SHA256SUMS.txt` | checksums |
 
-If a job fails, nothing is published. A tag has the form `vX.Y.Z`, each number from 0 to 999. The Android version code is
-`X*1000000 + Y*1000 + Z`, so use a higher version for every release.
+If a job fails, nothing is published. A tag has the form `vX.Y.Z` for stable releases or `vX.Y.Z-alpha.N` for alpha releases (each numeric component is 0 to 999; alpha N is 1 to 18). Android version codes reserve slots within each patch: alpha N uses N and stable uses 19, with the version code calculated as `X*2000000 + Y*2000 + Z*20 + suffix`. This lets an alpha install over the preceding stable release and the matching stable release install over the alpha.
 
 The Windows 11 Widgets board widget is not part of these packages.
 
 ## Try the build without releasing
 
-**Actions > Release > Run workflow** builds everything and releases nothing; download the packages from the run's page.
-The same happens when a push to `main` changes the workflow, the packaging scripts or the tests. These builds are numbered
-0.0.1.
+**Actions > Release > Run workflow** builds everything and releases nothing; enter the desired version (default `1.1.5-alpha.1`) and download the packages from the run's page. Pushes to `main` and pull requests still use the local build version `0.0.1`.
 
 ## Android signing
 
