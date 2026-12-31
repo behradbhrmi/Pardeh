@@ -442,7 +442,7 @@ internal sealed class AndroidTreeFileBackend : IFileBackend
         // even when they accept rwt. FileChangeService verifies the read-back hash and
         // restores its retained backup if the provider did not replace the content.
         using var target = Open(document, "rwt");
-        contents.CopyTo(target);
+        SafeFiles.CopyToTruncatingStream(contents, target);
         target.Flush(true);
     }
 
