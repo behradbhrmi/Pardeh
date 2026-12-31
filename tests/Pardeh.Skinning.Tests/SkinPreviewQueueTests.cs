@@ -54,8 +54,10 @@ public sealed class SkinPreviewQueueTests
         var queue = new SkinPreviewQueue<Work>(work => work.Path);
         queue.Enqueue(new Work("a.wsz", 180));
         queue.Prioritize("b.wsz");
+        queue.Enqueue(new Work("b.wsz", 180));
         queue.Enqueue(new Work("b.wsz", 360));
 
+        Assert.Equal(new Work("b.wsz", 180), queue.Dequeue());
         Assert.Equal(new Work("b.wsz", 360), queue.Dequeue());
         Assert.Equal(new Work("a.wsz", 180), queue.Dequeue());
     }
