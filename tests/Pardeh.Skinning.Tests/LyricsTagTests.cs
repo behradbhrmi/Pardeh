@@ -287,7 +287,7 @@ public sealed class LyricsTagTests : IDisposable
     public void Writes_and_reads_back_synchronized_lyrics_in_supported_tag_formats(string extension, string codec)
     {
         var path = Make("roundtrip." + extension, codec, ("title", "Song"), ("artist", "Artist"));
-        var value = "[00:01.25]سلام دنیا\\n[00:05.00]این یک آزمایش است";
+        var value = "[00:01.25]سلام دنیا\n[00:05.00]این یک آزمایش است";
         using (var file = TagLib.File.Create(path))
         {
             var field = TagLyricsWriter.NewField(file, path, value);
