@@ -155,20 +155,9 @@ internal sealed partial class PlayerView
             return;
         }
 
-        if (MediaSources.IsContent(item.Source))
-        {
-            ShowMessage("Embedded tag editing is not available for Android document URIs yet. You can save a sidecar beside the song instead.");
-
-            return;
-        }
-
-        if (item.Source.Contains("://", StringComparison.Ordinal))
-        {
-            ShowMessage("Lyrics can only be embedded in a local audio file.");
-
-            return;
-        }
-
+        // Let the selected file backend decide whether this source is writable. Android folder-tree
+        // document URIs use the same staged, verified tag-edit transaction as local files; unsupported
+        // content URIs are rejected by WhyUnchangeable before any read or write is attempted.
         if (changes.WhyUnchangeable(item.Source) is { } why)
         {
             ShowMessage("This file cannot be changed. " + why);
