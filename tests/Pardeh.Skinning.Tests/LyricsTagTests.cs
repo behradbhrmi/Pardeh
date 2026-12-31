@@ -277,4 +277,33 @@ public sealed class LyricsTagTests : IDisposable
         var lyrics = await new LyricsService(null, [new TagLyricsSource()]).GetAsync(item, TestContext.Current.CancellationToken);
         AssertSynced(lyrics);
     }
+    [Theory]
+    [InlineData("mp3", "libmp3lame")]
+    [InlineData("flac", "flac")]
+    [InlineData("ogg", "libvorbis")]
+    [InlineData("opus", "libopus")]
+    [InlineData("m4a", "aac")]
+    [InlineData("wma", "wmav2")]
+    public void Writes_and_reads_back_synchronized_lyrics_in_supported_tag_formats(string extension, string codec)
+    {
+        var path = Make("roundtrip." + extension, codec, ("title", "Song"), ("artist", "Artist"));
+        var value = "[00:01.25]سلام دنیا\n[00:05.00]این یک آزمایش است";
+        using (var file = TagLib.File.Create(path))
+        {
+            var field = TagLyricsWriter.NewField(file, path, value);
+            TagLyricsWriter.Write(file, [field]);
+            file.Save();
+        }
+
+        var lyrics = Read(path);
+        Assert.NotNull(lyrics);
+        Assert.True(lyrics.Synced);
+        Assert.Equal(["سلام دنیا", "این یک آزمایش است"], lyrics.Lines.Select(line => line.Text));
+        Assert.Equal(TimeSpan.FromMilliseconds(1250), lyrics.Lines[0].Time);
+        Assert.Equal(TimeSpan.FromSeconds(5), lyrics.Lines[1].Time);
+        using var check = TagLib.File.Create(path);
+        Assert.Equal("Song", check.Tag.Title);
+        Assert.Equal("Artist", check.Tag.Performers.FirstOrDefault());
+    }
+
 }
