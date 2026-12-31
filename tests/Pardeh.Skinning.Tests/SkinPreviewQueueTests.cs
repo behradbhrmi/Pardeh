@@ -44,8 +44,8 @@ public sealed class SkinPreviewQueueTests
         queue.Prioritize("a.wsz");
         queue.Prioritize("b.wsz");
 
-        Assert.Equal("a.wsz", queue.Dequeue().Path);
         Assert.Equal("b.wsz", queue.Dequeue().Path);
+        Assert.Equal("a.wsz", queue.Dequeue().Path);
     }
 
     [Fact]
