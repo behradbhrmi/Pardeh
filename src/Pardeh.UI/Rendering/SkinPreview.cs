@@ -48,19 +48,19 @@ internal sealed class SkinPreview(
     // Queue one preview at a time at Background priority so a cold chooser load yields to input and animation.
     private readonly Queue<PreviewWork> _renderQueue = [];
 
-    private readonly HashSet<string> _priorityPaths = new(StringComparer.OrdinalIgnoreCase);
+    private string? _priorityPath;
 
-    /// <summary>Marks the currently selected skin urgent at every thumbnail size.</summary>
+    /// <summary>Marks only the currently selected skin urgent at every thumbnail size.</summary>
     public void Prioritize(string path)
     {
-        _priorityPaths.Add(path);
+        _priorityPath = path;
 
         if (_renderQueue.Count < 2 || !_renderQueue.Any(work => PathsEqual(work.Path, path)))
             return;
 
         var queued = _renderQueue.ToArray();
         _renderQueue.Clear();
-        foreach (var work in queued.OrderByDescending(work => _priorityPaths.Contains(work.Path)))
+        foreach (var work in queued.OrderByDescending(work => PathsEqual(work.Path, _priorityPath)))
             _renderQueue.Enqueue(work);
     }
 
@@ -150,7 +150,7 @@ internal sealed class SkinPreview(
     private void EnqueueRender(PreviewWork work)
     {
         work = work with { QueuedAt = Stopwatch.GetTimestamp() };
-        if (_priorityPaths.Contains(work.Path))
+        if (PathsEqual(work.Path, _priorityPath ?? string.Empty))
         {
             var queued = _renderQueue.ToArray();
             _renderQueue.Clear();
