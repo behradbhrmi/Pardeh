@@ -50,7 +50,10 @@ internal sealed class SkinPreview(
 
     // Package creation for built-in looks and offscreen rendering touch Avalonia and must run on the UI thread.
     // Queue one preview at a time at Background priority so a cold chooser load yields to input and animation.
-    private readonly Queue<PreviewWork> _renderQueue = [];
+    private readonly SkinPreviewQueue<PreviewWork> _renderQueue = new(work => work.Path);
+
+    /// <summary>Marks the currently selected skin urgent at every thumbnail size.</summary>
+    public void Prioritize(string path) => _renderQueue.Prioritize(path);
 
     private bool _renderScheduled;
 
