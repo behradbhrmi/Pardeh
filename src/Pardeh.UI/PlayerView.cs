@@ -518,7 +518,10 @@ internal sealed partial class PlayerView : UserControl, ISkinHost, ISettingsHost
 
     string? ISettingsHost.CurrentSkinEntry()
     {
-        return IsFullMode ? FullModePrefix + CurrentFullModeKey() : SkinLibrary.LastUsed();
+        var current = IsFullMode ? FullModePrefix + CurrentFullModeKey() : SkinLibrary.LastUsed();
+        if (current is not null)
+            SkinPreviews.Prioritize(current);
+        return current;
     }
 
     void ISettingsHost.ApplySkinEntry(string key)
