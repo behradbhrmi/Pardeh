@@ -29,8 +29,10 @@ internal sealed class SkinPreviewQueue<T>(Func<T, string> pathOf)
         {
             var queued = _items.ToArray();
             _items.Clear();
+            foreach (var pending in queued.Where(pending => SamePath(pathOf(pending), _priorityPath)))
+                _items.Enqueue(pending);
             _items.Enqueue(item);
-            foreach (var pending in queued)
+            foreach (var pending in queued.Where(pending => !SamePath(pathOf(pending), _priorityPath)))
                 _items.Enqueue(pending);
         }
         else
