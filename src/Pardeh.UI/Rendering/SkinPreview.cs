@@ -41,6 +41,10 @@ internal sealed class SkinPreview(
 
     private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, long> _requestedAt = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool _firstPreviewLogged;
+
     private readonly Dictionary<string, List<Action<SkinBitmap?>>> _waiters =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -61,7 +65,10 @@ internal sealed class SkinPreview(
         if (_cache.TryGetValue(key, out var preview))
             return preview;
         if (_pending.Add(key))
+        {
+            _requestedAt[key] = Stopwatch.GetTimestamp();
             _ = LoadOrBuildAsync(path, maxDimension, key);
+        }
 
         return null;
     }
@@ -191,6 +198,16 @@ internal sealed class SkinPreview(
         else
             _cache.Remove(key);
         _pending.Remove(key);
+        if (_requestedAt.Remove(key, out var requestedAt))
+        {
+            var elapsed = Stopwatch.GetElapsedTime(requestedAt).TotalMilliseconds;
+            log($"Skin preview ready for {Path.GetFileName(path)} in {elapsed:0.0} ms ({(preview is null ? "unavailable" : "usable")}).");
+            if (preview is not null && !_firstPreviewLogged)
+            {
+                _firstPreviewLogged = true;
+                log($"Skin chooser first usable preview available after {elapsed:0.0} ms.");
+            }
+        }
         if (preview is not null)
             _ = Task.Run(() => WriteCache(path, maxDimension, preview));
         if (_waiters.Remove(key, out var waiters))
