@@ -87,7 +87,13 @@ Write-Host "Install: unzip it, then right-click install.ps1 > Run with PowerShel
 if (-not $SkipWidget) { Write-Host "It also installs the Windows 11 Widgets board widget (Windows asks once for administrator rights to trust it)." }
 
 if ($Installer) {
-    & $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'dist')" (Join-Path $PSScriptRoot "installer.iss")
+    # Inno Setup file-version metadata must be numeric; keep the SemVer prerelease in AppVersion.
+    $fileVersion = if ($Version -match '^(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)
+    if ($LASTEXITCODE -ne 0) { throw "building the installer failed" }
+    Write-Host "Installer: $(Join-Path $root "dist\Pardeh-$Version-$Runtime-setup.exe")"
+}
+) { "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])" } else { "$Version.0" }
+    & $iscc /Qp "/DAppVersion=$Version" "/DVersionInfoVersion=$fileVersion" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'dist')" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) { throw "building the installer failed" }
     Write-Host "Installer: $(Join-Path $root "dist\Pardeh-$Version-$Runtime-setup.exe")"
 }
