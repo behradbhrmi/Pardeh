@@ -1,0 +1,59 @@
+name: Performance benchmarks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/performance.yml"
+      - "docs/performance-benchmarks.md"
+      - "tests/Pardeh.Skinning.Tests/PerfBench.cs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-library:
+    name: Windows x64 — library and skin benchmarks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Download FFmpeg
+        shell: pwsh
+        run: ./scripts/get-ffmpeg.ps1
+
+      - name: Run tests and opt-in benchmarks
+        shell: pwsh
+        env:
+          PARDEH_BENCH: "1"
+          PARDEH_BENCH_OUT: performance-results.txt
+        run: |
+          dotnet run --project tests/Pardeh.Skinning.Tests 2>&1 | Tee-Object -FilePath test.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path test.log -Pattern '\\[FAIL\\]' -Context 0, 1 | Select-Object -First 10 | ForEach-Object {
+              Write-Output "::error::$($_.Line.Trim()) $("$($_.Context.PostContext)".Trim())"
+            }
+            exit 1
+          }
+          if (-not (Test-Path performance-results.txt)) {
+            throw "The benchmark suite did not produce performance-results.txt."
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pardeh-performance-windows-${{ github.run_number }}
+          path: |
+            performance-results.txt
+            test.log
+          if-no-files-found: warn
+          retention-days: 30
